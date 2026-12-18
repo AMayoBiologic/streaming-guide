@@ -59,7 +59,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
           const o = (x.overview || "").trim();
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
-            pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null,
+            pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: x.backdrop_path || null,
             o: o.length > 180 ? o.slice(0, 177).replace(/\s+\S*$/, "") + "…" : o, s: []};
           titles.set(key, t);
         }
