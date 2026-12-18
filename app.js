@@ -5,7 +5,7 @@ const AVATARS = ["#ff4d4d", "#5b8cff", "#2fd6c5", "#b48cff", "#ff9a3d", "#ffd84a
 const app = document.getElementById("app");
 const detail = document.getElementById("detail");
 
-let DATA, S = load(), q = "", type = "all";
+let DATA, S = load(), q = "", type = "all", expanded = null, shown = 60;
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.profiles)) return s; } catch (e) {}
@@ -30,6 +30,9 @@ async function init() {
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   for (const t of DATA.titles) t.free = t.s.some(id => DATA.svc[id]?.free);
+  const byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
+  DATA.bigSeries = byVotes.filter(t => t.t === "s");
+  DATA.blockbusters = byVotes.filter(t => t.t === "m");
   route();
 }
 function route() {
@@ -162,10 +165,14 @@ function home() {
   qEl.addEventListener("keydown", e => { if (e.key === "Enter") qEl.blur(); });
   app.querySelector(".pills").addEventListener("click", e => {
     const b = e.target.closest(".pill"); if (!b) return;
-    type = b.dataset.t; draw();
+    type = b.dataset.t; expanded = null; draw();
   });
   app.querySelector("#content").addEventListener("click", e => {
-    const b = e.target.closest(".card"); if (b) openDetail(b.dataset.k);
+    const b = e.target.closest(".card"); if (b) return openDetail(b.dataset.k);
+    const all = e.target.closest("[data-all]");
+    if (all) { expanded = all.dataset.all; shown = 60; draw(); app.querySelector("#content").scrollIntoView(); return; }
+    if (e.target.closest("#back")) { const id = expanded; expanded = null; draw(); document.getElementById(id)?.scrollIntoView(); return; }
+    if (e.target.closest("#more")) { shown += 60; draw(); }
   });
   draw();
 }
@@ -198,8 +205,27 @@ function draw() {
       : `<p class="none">Nothing on these services matches “${esc(q.trim())}”. <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(q.trim())}" rel="noopener">Look it up on JustWatch</a> to see if it is anywhere else.</p>`;
     return;
   }
+  if (expanded) {
+    const r = per.find(x => x.s.id === expanded);
+    if (r) {
+      content.innerHTML = `<article class="ch" style="--c:${r.s.color}">
+        <div class="slab"><h2><span class="no">${r.match.length} IN YOUR GENRES · BEST FIRST</span>${esc(r.s.name)}</h2>
+          <div class="from">${r.s.free ? `<small>cost</small><b>Free</b>` : r.s.from ? `<small>from</small><b>${money(r.s.from)}</b>` : `<small>price</small><b>?</b>`}</div></div>
+        <div class="meta"><div class="actions"><button class="ghost" type="button" id="back">← Back to all services</button></div></div>
+        <div class="results pad">${r.match.slice(0, shown).map(t => card(t, false)).join("")}</div>
+        ${r.match.length > shown ? `<div class="meta endpad"><button class="primary" type="button" id="more">Show more (${r.match.length - shown} left)</button></div>` : ""}
+      </article>`;
+      return;
+    }
+    expanded = null;
+  }
   const mine = p.list.map(k => DATA.byKey.get(k)).filter(Boolean);
-  content.innerHTML = (mine.length ? `<article class="ch" style="--c:var(--gold)">
+  const feature = (label, title, list) => list.length ? `<section class="feat"><h2><span class="no">${label}</span>${title}</h2>
+      <div class="rail">${list.slice(0, 40).map(t => card(t, true)).join("")}</div></section>` : "";
+  content.innerHTML = feature("STREAMING IN AUSTRALIA", "Trending now", DATA.titles.filter(t => type === "all" || t.t === type))
+    + (type !== "m" ? feature("ALL-TIME", "The big series", DATA.bigSeries) : "")
+    + (type !== "s" ? feature("ALL-TIME", "Blockbuster films", DATA.blockbusters) : "")
+    + (mine.length ? `<article class="ch" style="--c:var(--gold)">
       <div class="slab"><h2><span class="no">YOUR PICKS</span>My list</h2><div class="from"><small>titles</small><b>${mine.length}</b></div></div>
       <div class="rail">${mine.map(t => card(t, true)).join("")}</div></article>` : "")
     + per.map((r, n) => `<article class="ch" id="${r.s.id}" style="--c:${r.s.color}">
@@ -207,7 +233,8 @@ function draw() {
         <div class="from">${r.s.free ? `<small>cost</small><b>Free</b>` : r.s.from ? `<small>from</small><b>${money(r.s.from)}</b>` : `<small>price</small><b>?</b>`}</div></div>
       <div class="meta"><p><strong>${r.match.length}</strong> ${r.match.length === 1 ? "match" : "matches"} ${inGenres}${DATA.sample ? "" : `, <strong>${r.good}</strong> rated 7 or higher`}</p>
         <p class="tiers">${esc(r.s.tiers)}</p></div>
-      ${r.match.length ? `<div class="rail">${r.match.slice(0, 30).map(t => card(t, false)).join("")}</div>` : `<p class="empty">Nothing here in your genres.</p>`}
+      ${r.match.length ? `<div class="rail">${r.match.slice(0, 30).map(t => card(t, false)).join("")}${r.match.length > 30 ? `<button class="seeall" type="button" data-all="${r.s.id}"><b>${r.match.length - 30}</b>more</button>` : ""}</div>
+        <div class="meta endpad"><button class="ghost" type="button" data-all="${r.s.id}">See all ${r.match.length} on ${esc(r.s.name)}</button></div>` : `<p class="empty">Nothing here in your genres.</p>`}
     </article>`).join("");
 }
 

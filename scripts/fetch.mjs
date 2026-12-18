@@ -7,7 +7,7 @@ const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token)."); process.exit(1); }
 const BEARER = KEY.length > 40;          // v4 read access tokens are long JWTs
 const REGION = "AU";
-const PAGES = Number(process.env.PAGES || 15);   // 20 titles a page, per service, per type
+const PAGES = Number(process.env.PAGES || 15);   // 20 titles a page, per service, per type, per sort (trending and all-time)
 
 const GENRES = ["Action","Adventure","Animation","Comedy","Crime","Documentary","Drama","Family","Fantasy","History",
   "Horror","Kids","Music","Mystery","Reality","Romance","Sci-Fi","Thriller","War","Western"];
@@ -45,10 +45,10 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
     if (!mine.length) { console.warn(`! ${svc.name}: no ${type} provider found in ${REGION}`); continue; }
     console.log(`${svc.name} (${type}): ${mine.map(p => p.provider_name).join(", ")}`);
     let got = 0;
-    for (let page = 1; page <= PAGES; page++) {
+    for (const sort of ["popularity.desc", "vote_count.desc"]) for (let page = 1; page <= PAGES; page++) {
       const d = await api(`/discover/${type}`, {
         watch_region: REGION, with_watch_providers: mine.map(p => p.provider_id).join("|"),
-        with_watch_monetization_types: "flatrate|ads|free", sort_by: "popularity.desc",
+        with_watch_monetization_types: "flatrate|ads|free", sort_by: sort,
         include_adult: "false", language: "en-AU", page
       });
       for (const x of d.results || []) {
@@ -60,7 +60,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
             pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null,
-            o: o.length > 230 ? o.slice(0, 227).replace(/\s+\S*$/, "") + "…" : o, s: []};
+            o: o.length > 180 ? o.slice(0, 177).replace(/\s+\S*$/, "") + "…" : o, s: []};
           titles.set(key, t);
         }
         if (!t.s.includes(svc.id)) { t.s.push(svc.id); got++; }

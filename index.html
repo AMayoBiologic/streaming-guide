@@ -98,6 +98,14 @@ button{cursor:pointer}
 .none{background:var(--panel);border-radius:12px;padding:22px}
 .none a,footer a{color:var(--gold)}
 .empty{padding:14px 18px 18px;color:var(--muted)}
+.feat{display:flex;flex-direction:column;gap:4px;min-width:0}
+.feat h2{font-size:clamp(1.9rem,5vw,2.6rem);font-weight:900}
+.feat .no{display:block;font-family:var(--body);font-size:.72rem;font-weight:700;letter-spacing:.14em;color:var(--gold);margin-bottom:5px}
+.feat .rail{padding:12px 0 6px;margin:0 -2px}
+.results.pad{padding:16px 18px 18px}
+.endpad{padding:0 18px 18px}
+.seeall{flex:0 0 120px;aspect-ratio:2/3;align-self:flex-start;border:2px dashed var(--line);border-radius:8px;background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;color:var(--muted);font-weight:700}
+.seeall b{font-family:var(--display);font-size:2.2rem;color:var(--ink);line-height:1}
 
 dialog{border:0;border-radius:16px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
 dialog::backdrop{background:rgba(5,7,14,.75)}
@@ -126,6 +134,9 @@ footer{color:var(--muted);font-size:.85rem;display:flex;flex-direction:column;ga
   .rail{padding:12px 14px 16px;gap:10px}
   .rail .card{flex-basis:118px}
   .results{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
+  .results.pad{padding:12px 14px 16px}
+  .endpad{padding:0 14px 16px}
+  .seeall{flex-basis:104px}
   .sheet{grid-template-columns:96px 1fr;gap:14px;padding:16px}
   .sheet h2{font-size:1.6rem}
 }
