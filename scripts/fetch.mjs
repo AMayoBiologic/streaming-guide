@@ -39,8 +39,6 @@ const titles = new Map();
 
 for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
   const providers = (await api(`/watch/providers/${type}`, {watch_region: REGION})).results || [];
-  const looks = providers.map(p => p.provider_name).filter(n => /abc|iview|sbs|7|9|10|seven|nine|ten\b/i.test(n));
-  console.log(`Free-TV-like providers (${type}): ${looks.join(" | ")}`);
   for (const svc of services) {
     const re = new RegExp(svc.match, "i");
     const mine = providers.filter(p => re.test(p.provider_name) && !/channel/i.test(p.provider_name));

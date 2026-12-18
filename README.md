@@ -3,7 +3,7 @@
 A small static site: what's on each Australian streaming service, matched to the genres you like, so a household can pick which one to pay for this month.
 
 - `index.html`, `app.js`: the site. Profiles and lists are stored in the visitor's browser only.
-- `services.json`: the services, their colours and prices (edit prices here).
+- `services.json`: the paid and free services, their colours and prices (edit prices here).
 - `scripts/fetch.mjs`: builds `data/catalogue.json` from TMDB. Needs `TMDB_API_KEY`.
 - `.github/workflows/refresh.yml`: runs the fetch weekly and on demand.
 
