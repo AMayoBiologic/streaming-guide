@@ -2,11 +2,17 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Which one this month?</title>
 <meta name="description" content="What's on each Australian streaming service, matched to the genres you like, so you can pick which one to pay for this month.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0a0e1a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Which one">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Public+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -22,7 +28,7 @@
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45}
-#app{max-width:1240px;margin:0 auto;padding:20px 20px 80px;display:flex;flex-direction:column;gap:28px}
+#app{max-width:1240px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(80px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:28px}
 h1,h2,h3{font-family:var(--display);margin:0;text-transform:uppercase;line-height:.94;text-wrap:balance}
 h1{font-size:clamp(2.8rem,9vw,5.5rem);font-weight:900}
 h1 em{font-style:normal;color:var(--gold)}
@@ -118,6 +124,34 @@ dialog::backdrop{background:rgba(5,7,14,.75)}
 .on span{display:flex;justify-content:space-between;gap:10px;border-left:5px solid var(--c);background:var(--row);border-radius:6px;padding:8px 12px;font-weight:700}
 .on small{font-weight:400;color:var(--muted)}
 
+/* plan, toggles and extras */
+.topr{display:flex;gap:8px;align-items:center}
+.tog{padding:8px 14px}
+.tog[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--slab-ink);font-weight:700}
+.tog[aria-pressed="true"]::before{content:"✓ "}
+.person small{color:var(--muted);font-weight:400;font-size:.75rem}
+.step{font-weight:700;margin-bottom:10px}
+.lede{max-width:58ch;color:var(--muted);font-size:1.05rem}
+.small{font-size:.85rem}
+.plan{display:flex;flex-direction:column;gap:2px}
+.plan:empty{display:none}
+.plan ol{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.plan li{--c:#fff;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.plan .when{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.plan li b{font-family:var(--display);font-size:1.6rem;font-weight:900;text-transform:uppercase;line-height:1;color:var(--c)}
+.plan li span:not(.when){font-size:.9rem}
+.plan li small{color:var(--muted);font-variant-numeric:tabular-nums}
+.divider{font-size:clamp(1.9rem,5vw,2.6rem);font-weight:900;border-top:1px solid var(--line);padding-top:26px;margin-top:6px}
+.dot.more{background:var(--row);color:var(--muted)}
+.badge.seen{width:auto;padding:0 8px;border-radius:999px;background:var(--ink);font-size:.72rem}
+.also{color:var(--gold);font-weight:700}
+.link{color:var(--gold);font-weight:700;text-decoration:none}
+.link:hover{text-decoration:underline}
+.sheet.one{grid-template-columns:1fr}
+.sheet h2 .av{vertical-align:middle;margin-right:4px}
+.block{background:var(--row);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.block .step{margin:0}
+.sheet .actions button[aria-pressed="true"]{border-color:var(--ink)}
 footer{color:var(--muted);font-size:.85rem;display:flex;flex-direction:column;gap:8px;max-width:80ch}
 @media (max-width:1100px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:520px){
@@ -128,6 +162,15 @@ footer{color:var(--muted);font-size:.85rem;display:flex;flex-direction:column;ga
   .tile small{display:none}
   .tile .count{font-size:1.6rem}
   .tiles.free{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .plan ol{grid-template-columns:1fr}
+  .plan li{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:baseline}
+  .plan li .when{grid-column:1/-1}
+  .plan li b{font-size:1.4rem}
+  .plan li span:not(.when){grid-column:1/-1}
+  .plan li small{grid-row:2;grid-column:2;justify-self:end}
+  .top .who > span:not(.av){display:none}
+  .brand{font-size:1rem}
+  .top .who{padding:5px}
   .tools .field{flex-basis:100%;max-width:none}
   .slab{padding:12px 14px 10px}
   .meta{padding:10px 14px 0}
