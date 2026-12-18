@@ -1,0 +1,10 @@
+[
+  {"id": "netflix", "name": "Netflix", "color": "#ff4d4d", "from": 9.99, "tiers": "$9.99 with ads · $20.99 standard · $28.99 premium", "match": "^Netflix"},
+  {"id": "stan", "name": "Stan", "color": "#5b8cff", "from": 12, "tiers": "$12 · $17 · $22", "match": "^Stan$"},
+  {"id": "disney", "name": "Disney+", "color": "#2fd6c5", "from": 9.99, "tiers": "$9.99 with ads · $17.99 standard · $24.99 premium", "match": "^Disney ?(Plus|\\+)"},
+  {"id": "hbomax", "name": "HBO Max", "color": "#b48cff", "from": 11.99, "tiers": "$11.99 with ads · $15.99 standard · $21.99 premium", "match": "^(HBO )?Max$"},
+  {"id": "binge", "name": "Binge", "color": "#ff9a3d", "from": 10, "tiers": "$10 with ads · $19 standard · $22 premium", "match": "^Binge$"},
+  {"id": "prime", "name": "Prime Video", "color": "#6fd3ff", "from": 9.99, "tiers": "About $9.99, included with Amazon Prime", "match": "^Amazon Prime Video( with Ads)?$"},
+  {"id": "apple", "name": "Apple TV", "color": "#d5dae3", "from": null, "tiers": "Price not confirmed. Check Apple", "match": "^Apple TV ?(Plus|\\+)?$"},
+  {"id": "paramount", "name": "Paramount+", "color": "#ffd84a", "from": 7.99, "tiers": "$7.99 with ads · $12.99 standard", "match": "^Paramount ?(Plus|\\+)"}
+]
