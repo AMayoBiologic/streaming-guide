@@ -16,6 +16,7 @@ const me = () => S.profiles.find(p => p.id === S.current);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const key = t => t.t + t.i;
 const money = n => "$" + n.toFixed(2).replace(/\.00$/, "");
+const priceShort = s => s.free ? "Free" : s.from ? "from " + money(s.from) : "price to check";
 const avatar = (p, small) => `<span class="av${small ? " sm" : ""}" style="--c:${AVATARS[p.colour % AVATARS.length]}" aria-hidden="true">${esc(p.name[0] || "?")}</span>`;
 
 init();
@@ -28,6 +29,7 @@ async function init() {
   }
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
+  for (const t of DATA.titles) t.free = t.s.some(id => DATA.svc[id]?.free);
   route();
 }
 function route() {
@@ -106,12 +108,13 @@ function stats() {
       if (inList) r.listed++;
       if (m && typed) {
         r.match.push([Math.min(m, 2) * 1.2 + (t.r || 6) * 0.7 + Math.log10(t.v + 10) * 0.9 + Math.log10(t.pop + 1) * 0.6, t]);
-        if (DATA.sample || t.r >= 7) r.good++;
+        if ((DATA.sample || t.r >= 7) && (r.s.free || !t.free)) r.good++;
       }
     }
   }
   for (const r of per) r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]);
-  return per.sort((a, b) => b.listed - a.listed || b.good - a.good);
+  const rank = (a, b) => b.listed - a.listed || b.good - a.good;
+  return [...per.filter(r => !r.s.free).sort(rank), ...per.filter(r => r.s.free).sort(rank)];
 }
 
 function card(t, showServices) {
@@ -133,7 +136,9 @@ function home() {
     <section class="hero">
       <h1>Which one <em>this month?</em></h1>
       <p class="verdict" id="verdict" aria-live="polite"></p>
-      <nav class="tiles" id="tiles" aria-label="Services, best match first"></nav>
+      <nav class="tiles" id="tiles" aria-label="Paid services, best match first"></nav>
+      <h3 class="sub">Free to watch, no subscription</h3>
+      <nav class="tiles free" id="free-tiles" aria-label="Free services"></nav>
       <p class="muted" id="basis"></p>
     </section>
     ${DATA.sample ? `<p class="banner"><strong>Sample data.</strong> This is a short list of December highlights. The full Australian catalogue appears here once the data feed is switched on.</p>` : ""}
@@ -167,20 +172,24 @@ function home() {
 
 function draw() {
   const p = me(), per = stats(), top = per[0];
+  const paid = per.filter(r => !r.s.free), free = per.filter(r => r.s.free);
   app.querySelectorAll(".pill").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === type));
   const word = DATA.sample ? "titles" : "well-rated titles";
   const price = s => s.from ? `, from ${money(s.from)} a month` : "";
+  const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
   const inGenres = p.genres.length ? "in your genres" : "overall";
   app.querySelector("#verdict").textContent =
     top.listed ? `${top.s.name} has ${top.listed} of the ${p.list.length} on your list, and ${top.good} ${word} ${inGenres}${price(top.s)}.`
     : top.good ? `${top.s.name} has the most for you: ${top.good} ${word} ${inGenres}${price(top.s)}.`
     : "Nothing matches yet. Try adding more genres.";
+  if (bestFree?.good) app.querySelector("#verdict").textContent += ` Free meanwhile: ${bestFree.s.name} has ${bestFree.good}.`;
   app.querySelector("#basis").textContent = DATA.sample ? "The number is how many listed titles match your genres."
-    : "The number is how many titles rated 7 or higher match your genres. Titles on your list count first.";
-  app.querySelector("#tiles").innerHTML = per.map((r, i) =>
-    `<a class="tile${i === 0 && (r.good || r.listed) ? " lead" : ""}" href="#${r.s.id}" style="--c:${r.s.color}">
+    : "The number is how many titles rated 7 or higher match your genres. Titles on your list count first, and paid services don't get credit for anything you can watch free.";
+  const tile = (r, lead) => `<a class="tile${lead ? " lead" : ""}" href="#${r.s.id}" style="--c:${r.s.color}">
       <span class="count">${r.good}</span><b>${esc(r.s.name)}</b>
-      <small>${r.listed ? `✓ ${r.listed} on your list · ` : ""}${r.s.from ? "from " + money(r.s.from) : "price to check"}</small></a>`).join("");
+      <small>${r.listed ? `✓ ${r.listed} on your list · ` : ""}${priceShort(r.s)}</small></a>`;
+  app.querySelector("#tiles").innerHTML = paid.map((r, i) => tile(r, i === 0 && (r.good || r.listed))).join("");
+  app.querySelector("#free-tiles").innerHTML = free.map(r => tile(r, false)).join("");
 
   const content = app.querySelector("#content"), ql = q.trim().toLowerCase();
   if (ql) {
@@ -194,8 +203,8 @@ function draw() {
       <div class="slab"><h2><span class="no">YOUR PICKS</span>My list</h2><div class="from"><small>titles</small><b>${mine.length}</b></div></div>
       <div class="rail">${mine.map(t => card(t, true)).join("")}</div></article>` : "")
     + per.map((r, n) => `<article class="ch" id="${r.s.id}" style="--c:${r.s.color}">
-      <div class="slab"><h2><span class="no">NO. ${n + 1} FOR YOU</span>${esc(r.s.name)}</h2>
-        <div class="from">${r.s.from ? `<small>from</small><b>${money(r.s.from)}</b>` : `<small>price</small><b>?</b>`}</div></div>
+      <div class="slab"><h2><span class="no">${r.s.free ? "FREE TO WATCH" : `NO. ${n + 1} FOR YOU`}</span>${esc(r.s.name)}</h2>
+        <div class="from">${r.s.free ? `<small>cost</small><b>Free</b>` : r.s.from ? `<small>from</small><b>${money(r.s.from)}</b>` : `<small>price</small><b>?</b>`}</div></div>
       <div class="meta"><p><strong>${r.match.length}</strong> ${r.match.length === 1 ? "match" : "matches"} ${inGenres}${DATA.sample ? "" : `, <strong>${r.good}</strong> rated 7 or higher`}</p>
         <p class="tiers">${esc(r.s.tiers)}</p></div>
       ${r.match.length ? `<div class="rail">${r.match.slice(0, 30).map(t => card(t, false)).join("")}</div>` : `<p class="empty">Nothing here in your genres.</p>`}
@@ -216,7 +225,7 @@ function openDetail(k) {
         <p class="muted">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? "★ " + t.r.toFixed(1) : "", t.g.map(g => DATA.genres[g]).join(", ")].filter(Boolean).join(" · ")}</p>
         ${t.o ? `<p>${esc(t.o)}</p>` : ""}
         <div class="on">${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
-          `<span style="--c:${s.color}">${esc(s.name)}<small>${s.from ? "from " + money(s.from) + " a month" : "price to check"}</small></span>`).join("")}</div>
+          `<span style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : s.from ? "from " + money(s.from) + " a month" : "price to check"}</small></span>`).join("")}</div>
         <div class="actions"><button class="${on ? "ghost" : "primary"}" type="button" id="toggle">${on ? "Remove from my list" : "Add to my list"}</button></div>
       </div></div>`;
     detail.querySelector(".x").onclick = () => detail.close();

@@ -65,6 +65,8 @@ button{cursor:pointer}
 .tile small{color:var(--muted);font-size:.78rem;font-variant-numeric:tabular-nums}
 .tile.lead{background:var(--c);border-color:var(--c);color:var(--slab-ink)}
 .tile.lead .count,.tile.lead small{color:var(--slab-ink)}
+.sub{font-size:1.15rem;font-weight:900;color:var(--muted);margin-top:4px}
+.tiles.free{grid-template-columns:repeat(5,minmax(0,1fr))}
 .tools{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0;margin:-12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .tools .field{flex:1 1 260px;max-width:520px}
 .pills{display:flex;gap:8px}
@@ -117,6 +119,7 @@ footer{color:var(--muted);font-size:.85rem;display:flex;flex-direction:column;ga
   .tile b{font-size:.72rem}
   .tile small{display:none}
   .tile .count{font-size:1.6rem}
+  .tiles.free{grid-template-columns:repeat(3,minmax(0,1fr))}
   .tools .field{flex-basis:100%;max-width:none}
   .slab{padding:12px 14px 10px}
   .meta{padding:10px 14px 0}
