@@ -56,12 +56,10 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
         let t = titles.get(key);
         if (!t) {
           const g = [...new Set((x.genre_ids || []).flatMap(id => GENRE_MAP[id] || []))].map(n => GENRES.indexOf(n));
-          const o = (x.overview || "").trim();
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
             pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: x.backdrop_path || null,
-            l: x.original_language || null,
-            o: o.length > 180 ? o.slice(0, 177).replace(/\s+\S*$/, "") + "…" : o, s: []};
+            l: x.original_language || null, s: []};      // overviews live in data/t/NN.json, loaded on demand
           titles.set(key, t);
         }
         if (!t.s.includes(svc.id)) { t.s.push(svc.id); got++; }

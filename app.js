@@ -164,6 +164,11 @@ if (location.search.includes("debug")) {
 
 /* ============================== start ============================== */
 init();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search)))
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// Android Chrome offers its own install prompt; keep it for the banner's button.
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (app.dataset.mode === "shell" && V.tab === "home") renderView(true); });
 async function init() {
   if (location.hash.startsWith("#share=")) {
     try { pendingShare = dec(location.hash.slice(7)); } catch (e) {}
@@ -480,6 +485,9 @@ function globalClick(e) {
     case "together": S.together = !S.together; save(); V.expanded = null; renderView(); break;
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
+    case "tonight": tonightSheet(); break;
+    case "noinstall": S.noInstall = 1; save(); renderView(true); break;
+    case "install": installEvt?.prompt(); installEvt = null; break;
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
     case "quick": quickRate(); break;
     case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") location.hash = "#home"; renderView(); scrollTo(0, 0); break;
@@ -574,8 +582,21 @@ function vHome() {
     return row({eyebrow: "Because you loved", gold: true, title: esc(x.n), items});
   }).join("");
 
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+  const install = !S.noInstall && !matchMedia("(display-mode: standalone)").matches && (ios || installEvt) ? `<div class="install">
+      <img src="apple-touch-icon.png" alt="" width="44" height="44">
+      <span><b>Put it on your Home Screen</b>${ios ? `<span>Tap ${icon("share")} Share, then <b>Add to Home Screen</b>. It opens like an app and works offline.</span>` : `<span>Opens like an app and works offline.</span>`}</span>
+      ${installEvt ? `<button class="btn sm primary" type="button" data-act="install">Install</button>` : ""}
+      <button class="x sm" type="button" data-act="noinstall" aria-label="Dismiss">${icon("x")}</button></div>` : "";
+  const tn = tonightPool(3);
+  const tonight = tn.length ? `<button class="tonight-card" type="button" data-act="tonight">
+      <span class="tn-fan">${tn.filter(t => t.p).slice(0, 3).map(t => img(POSTER_SM + t.p, "", true)).join("")}</span>
+      <span class="tn-txt"><span class="eyebrow gold">Tonight${c.together ? `, for ${who}` : ""}</span><b>What should we watch?</b><span>Picks from what ${c.together ? "you both" : "you"} can watch right now, for the time you've got.</span></span>
+      <span class="qr-go">${icon("play")}</span></button>` : "";
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
+    ${install}
     <section class="hero-wrap">${hero}${freeNote}</section>
+    ${tonight}
     ${qr}
     ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
@@ -1093,7 +1114,7 @@ function openDetail(k) {
   let ex;
   extra(t).then(x => { ex = x || {}; if (sheet.open && $(`.sbody[data-k="${k}"]`, sheet)) paint(); });
   const paint = () => {
-    const air = airing(t), ov = ex?.ov || t.o;
+    const air = airing(t), ov = ex?.ov;
     const p = me(), e = p.log[k], on = p.list.includes(k), hid = p.hidden.includes(k);
     const st = e?.s === "w" ? "watched" : e?.s === "p" ? "watching" : hid ? "hidden" : on ? "want" : "";
     const scrollTop = $(".sheet", sheet)?.scrollTop || 0;
@@ -1119,7 +1140,7 @@ function openDetail(k) {
             ${e.s === "p" ? `<div class="season"><span>Season</span><button type="button" data-se="-1" aria-label="Previous season">${icon("minus")}</button><b>${e.se || 1}</b><button type="button" data-se="1" aria-label="Next season">${icon("plus")}</button><span>${t.ss ? `of ${t.ss}` : ""}</span><button class="btn sm" type="button" data-st="watched">${icon("check")}Finished it</button></div>` : ""}
           </div>` : `<p class="hint">${icon("star")}<span>Mark it <b>Watched</b> to rate it and earn XP.</span></p>`}
         ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
-        ${ov ? `<p class="ov">${esc(ov)}</p>` : ""}
+        ${ov ? `<p class="ov">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
         ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${esc(ex.by.join(", "))}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${esc(ex.cast.join(", "))}</dd></div>` : ""}</dl>` : ""}
         <div class="where"><span class="eyebrow">Where to watch</span>${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
           `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
@@ -1134,6 +1155,73 @@ function openDetail(k) {
     };
   };
   refreshers = [paint];
+  paint();
+}
+
+/* ============================== Tonight ============================== */
+// Something to start now: on a service someone here has (or a free one), not seen by anyone in the group,
+// matched to the group's taste, and short enough for the time picked. Watchlists count most.
+const TONIGHT = {time: "any", mood: null, seed: 0};
+const MOODS = [["Laugh", ["Comedy"]], ["Edge of my seat", ["Thriller", "Mystery", "Crime"]], ["Big and fun", ["Action", "Adventure", "Sci-Fi", "Fantasy"]],
+  ["Something real", ["Documentary", "History"]], ["Feel something", ["Drama", "Romance"]], ["Easy watching", ["Family", "Animation", "Reality"]], ["Scare me", ["Horror"]]];
+function tonightPool(n, o = TONIGHT) {
+  const c = C.c, score = C.score, ps = c.ps;
+  const can = t => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
+  const seen = k => ps.some(p => p.log[k] || p.hidden.includes(k));
+  const moodG = o.mood !== null ? MOODS[o.mood][1].map(g => DATA.genres.indexOf(g)) : null;
+  const fits = t => o.time === "any" ? true
+    : o.time === "short" ? (t.t === "m" ? t.rt && t.rt <= 105 : t.er && t.er <= 35)
+    : o.time === "film" ? t.t === "m" && (!t.rt || t.rt <= 160)
+    : t.t === "s" && t.ss;
+  let rnd = o.seed * 9301 + 49297;
+  const rand = () => (rnd = (rnd * 9301 + 49297) % 233280) / 233280;
+  const out = [];
+  for (const t of DATA.titles) {
+    const k = key(t);
+    if (!t.p || !can(t) || seen(k) || !fits(t) || (t.r && t.r < 6.3)) continue;
+    if (moodG && !t.g.some(g => moodG.includes(g))) continue;
+    const listed = ps.filter(p => p.list.includes(k));
+    const sc = score(t);
+    if (sc === null && !listed.length && !moodG) continue;          // picking a mood overrides your usual genres
+    out.push({t, listed, w: (sc || 8) + listed.length * 4 + (t.r || 6.5) * .4 + rand() * 3});
+  }
+  return out.sort((a, b) => b.w - a.w).slice(0, n || 30).map(x => n ? x.t : x);
+}
+function tonightSheet() {
+  let i = 0, picks = [];
+  const reshuffle = () => { picks = tonightPool(0); i = 0; };
+  TONIGHT.seed = Date.now() % 1000; reshuffle();
+  const paint = () => {
+    const x = picks[i], t = x?.t, c = C.c;
+    const svc = t && DATA.svc[t.s.find(id => c.owned.has(id)) || t.s.find(id => DATA.svc[id]?.free)];
+    const why = t ? [x.listed.length ? `On ${x.listed.map(p => p === me() ? "your" : esc(p.name) + "'s").join(" and ")} list` : null,
+      t.g.slice(0, 2).map(g => DATA.genres[g]).join(" · "), runtime(t)].filter(Boolean) : [];
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="sbody plain tonight">
+        <div><span class="eyebrow gold">Tonight${c.together ? `, for ${esc(groupName())}` : ""}</span><h2>What should we watch?</h2></div>
+        <div class="seg wide" role="group" aria-label="Time">${[["any", "Anything"], ["short", "Quick one"], ["film", "A film"], ["series", "New series"]].map(([v, l]) =>
+          `<button type="button" data-time="${v}" aria-pressed="${TONIGHT.time === v}">${l}</button>`).join("")}</div>
+        <div class="chips moods">${MOODS.map(([l], j) => `<button class="chip sm" type="button" data-mood="${j}" aria-pressed="${TONIGHT.mood === j}">${l}</button>`).join("")}</div>
+        ${t ? `<div class="tn-pick" style="--c:${svc?.color || "var(--gold)"}">
+            <div class="tn-art">${t.b ? backdrop(t.b) : img(POSTER + t.p, "blur", true)}<span class="tn-count">${i + 1} of ${picks.length}</span></div>
+            <div class="tn-body"><span class="poster">${img(POSTER + t.p, "", true)}</span>
+              <div><b>${esc(t.n)}</b><span class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : ""].filter(Boolean).join('<span class="dotsep"></span>')}</span>
+                <span class="tn-why">${why.join(" · ")}</span>
+                ${svc ? `<span class="on1" style="--c:${svc.color}">${esc(svc.name)}${svc.free ? " · free" : ""}</span>` : ""}</div></div>
+          </div>
+          <div class="tn-btns"><button class="btn" type="button" id="tnno">${icon("x")}Not tonight</button><button class="btn" type="button" id="tnmore">More about it</button><button class="btn primary" type="button" id="tnyes">${icon("play")}Watch this</button></div>`
+        : `<div class="emptystate">${icon("tv", "big")}<b>Nothing fits</b><p>Try another mood or time, or add services you pay for in Spend.</p></div>`}
+      </div>`);
+    $(".seg", sheet).onclick = e => { const b = e.target.closest("[data-time]"); if (b) { TONIGHT.time = b.dataset.time; reshuffle(); paint(); } };
+    $(".moods", sheet).onclick = e => { const b = e.target.closest("[data-mood]"); if (b) { const m = Number(b.dataset.mood); TONIGHT.mood = TONIGHT.mood === m ? null : m; reshuffle(); paint(); } };
+    $("#tnno")?.addEventListener("click", () => { i = (i + 1) % picks.length; paint(); });
+    $("#tnmore")?.addEventListener("click", () => openDetail(key(t)));
+    $("#tnyes")?.addEventListener("click", () => {
+      act(p => setStatus(p, key(t), t.t === "s" ? "watching" : "watched"), t.n);
+      sheet.close(); note(t.t === "s" ? `${t.n} is on the go` : `Enjoy ${t.n}`, t.t === "s" ? "Find it in Continue watching" : "Rate it after, for XP");
+    });
+  };
+  refreshers = [];
   paint();
 }
 
