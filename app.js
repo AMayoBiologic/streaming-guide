@@ -2833,10 +2833,10 @@ function bestYears() {
 }
 // Every list: id, words, default filters and a function giving its items ({t, note} or, for an unknown title, {t: null, n, note}).
 function listDefs() {
-  const c = C.c, ours = c.owned.size ? "your services" : "free services";
+  const c = C.c, ours = c.owned.size ? "your services" : "streaming services";
   const yrs = bestYears();
   const cur = id => LISTDATA?.lists.find(l => l.id === id);
-  const curated = id => ({curated: true, where: "any", seen: false, src: () => cur(id)?.sources || [],
+  const curated = id => ({curated: true, where: "any", seen: false, src: () => cur(id)?.sources || [], rule: cur(id)?.rule,
     items: () => { const l = cur(id); if (!l) return null; listPlaceholders(l); return LISTS.resolve(l, DATA.byKey); }});
   const comp = (fn, note) => () => fn(listPool()).map(t => ({t, note: note ? note(t) : ""}));
   const imdb = t => `IMDb ${t.ir.toFixed(1)}`;
@@ -2852,7 +2852,7 @@ function listDefs() {
     {id: "weekend", single: true, eyebrow: "Short series", name: "Finish in a weekend", where: "any", seen: true,
       blurb: "Series rated 7.8 or more on IMDb that you can watch from start to finish in 8 hours or less.",
       items: comp(LISTS.COMPUTED.weekend, t => `${plural(t.ep, "episode")} · ${LISTS.hours(t.ep * t.er)}`)},
-    {id: "gems", eyebrow: "Under the radar", name: `Hidden gems on ${ours}`, where: c.owned.size ? "ours" : "any", seen: true,
+    {id: "gems", eyebrow: "Under the radar", name: `Hidden gems${c.owned.size ? " on your services" : ""}`, where: c.owned.size ? "ours" : "any", seen: true,
       blurb: "Rated 7.5 or more on IMDb, but by fewer than 20,000 people.", items: comp(LISTS.COMPUTED.gems, imdb)},
     {id: "short", single: true, eyebrow: "Under 100 minutes", name: "Short films, highly rated", where: "any", seen: true,
       blurb: "Films from an hour to under 100 minutes, rated 7.5 or more on IMDb by 10,000 people or more.",
@@ -2897,14 +2897,15 @@ function newRow() {
 function listsBrowse() {
   if (!LISTDATA) loadLists();
   return `<section class="row" id="lists"><div class="rh"><div><span class="eyebrow">Worth a look</span><h2>Lists</h2></div></div>
-    <div class="ltiles">${listDefs().map(d => listTile(d)).join("")}</div></section>`;
+    <div class="ltiles">${listDefs().sort((a, b) => !!(a.isNew && !hasChanges()) - !!(b.isNew && !hasChanges())).map(d => listTile(d)).join("")}</div></section>`;
 }
+const hasChanges = () => Object.keys(DATA.changes?.added || {}).length + Object.keys(DATA.changes?.left || {}).length > 0;
 function redrawListsRow() { const el = $("#lists"); if (el) el.outerHTML = listsBrowse(); }
 function listTile(d) {
   let items, sub;
   if (d.isNew) { const wk = newWeeks(d.where), n = new Set(wk.flatMap(w => w.added.map(x => x.t))).size;
-    items = LISTS.rank(wk.flatMap(w => w.added), C.score); sub = n ? `${plural(n, "title")} in ${wk.length === 1 ? "a week" : "the last few weeks"}` : "Starts after the next weekly update"; }
-  else { items = d.items(); if (items) { const tot = items.length, on = items.filter(x => x.t?.s?.length).length;
+    items = LISTS.rank(wk.flatMap(w => w.added), C.score); sub = n ? `${plural(n, "title")} in ${wk.length === 1 ? "a week" : "the last few weeks"}` : hasChanges() ? "Nothing new lately" : "Starts after the next weekly update"; }
+  else { items = d.items(); if (items) items = items.filter(x => !x.t || okForGroup(x.t)); if (items) { const tot = items.length, on = items.filter(x => x.t?.s?.length).length;
     sub = d.curated ? `${fmt(tot)} titles${ALL ? ` · ${fmt(on)} streaming` : ""}` : plural(LISTS.filter(items, listFilterOpts(d)).length, "title"); } }
   const art = (items || []).map(x => x.t).filter(t => t?.p).slice(0, 3);
   return `<button class="ltile" type="button" data-list="${d.id}">
@@ -2947,15 +2948,15 @@ function vList() {
     ${d.blurb ? `<p class="rsub">${esc(d.blurb)}</p>` : ""}
     <div class="lfilters">${d.single ? "" : typeSeg()}
       <div class="seg" role="group" aria-label="Where to watch">${wheres.map(([v, l]) => `<button type="button" data-lwhere="${v}" aria-pressed="${o.where === v}">${l}</button>`).join("")}</div>
-      <button class="chip sm" type="button" data-lseen aria-pressed="${o.hideSeen}">${icon(o.hideSeen ? "check" : "x")}Hide what ${many ? "I've" : "you've"} seen</button></div>
+      <button class="chip sm" type="button" data-lseen aria-pressed="${o.hideSeen}">${o.hideSeen ? icon("check") : ""}Hide what I've seen</button></div>
   </section>`;
   if (d.isNew) return head + vNewBody(o);
   const all = d.items();
   if (!all) return head + `<p class="none">${listsLoading || !LISTDATA ? "Loading the list…" : "Couldn't load this list. Check your connection and try again."}</p>`;
   if (d.curated && !ALL && !allFailed) { loadAll().then(() => { if (V.list === d.id && V.tab === "search") renderView(true); }); return head + `<p class="none">Checking where each one streams…</p>`; }
-  const items = LISTS.filter(all, o);
-  const on = all.filter(x => x.t?.s?.length).length, now = all.filter(x => x.t?.s?.some(id => C.c.owned.has(id) || DATA.svc[id]?.free)).length;
-  const count = d.curated ? `${fmt(on)} of ${fmt(all.length)} are streaming in Australia${C.c.owned.size || now ? `, and ${fmt(now)} ${now === 1 ? "is" : "are"} on ${C.c.owned.size ? "your services or free" : "free services"}` : ""}.${allFailed ? " Some couldn't be checked just now." : ""}`
+  const items = LISTS.filter(all, o), shown = LISTS.filter(all, {...o, where: "any", hideSeen: false});
+  const on = shown.filter(x => x.t?.s?.length).length, now = shown.filter(x => x.t?.s?.some(id => C.c.owned.has(id) || DATA.svc[id]?.free)).length;
+  const count = d.curated ? `${fmt(on)} of ${fmt(shown.length)}${o.type === "s" ? " series" : o.type === "m" && !d.single ? " films" : ""} are streaming in Australia${C.c.owned.size || now ? `, and ${fmt(now)} ${now === 1 ? "is" : "are"} on ${C.c.owned.size ? "your services or free" : "free services"}` : ""}.${allFailed ? " Some couldn't be checked just now." : ""}`
     : `${plural(items.length, "title")}${o.where !== "any" ? (o.where === "free" ? ", free to watch" : ` ${weWord()} can watch now`) : ""}.`;
   const src = d.curated ? d.src().filter(s => s && typeof s.name === "string") : [];
   return head + `<section class="row">
@@ -2963,7 +2964,7 @@ function vList() {
     ${items.length ? `<div class="grid">${items.slice(0, LV.shown).map(listCard).join("")}</div>
       ${items.length > LV.shown ? `<div class="center"><button class="btn" type="button" data-lmore>Show more · ${fmt(items.length - LV.shown)} left</button></div>` : ""}`
       : `<p class="none">Nothing here with these filters. Try “Any service”${o.hideSeen ? " or show what you've seen" : ""}.</p>`}
-    ${src.length ? `<div class="lsrc"><span class="eyebrow">Sources</span><ul>${src.map(s => { const u = safeUrl(s.url);
+    ${src.length ? `<div class="lsrc">${typeof d.rule === "string" ? `<p class="small muted">${esc(d.rule)}</p>` : ""}<span class="eyebrow">Sources</span><ul>${src.map(s => { const u = safeUrl(s.url);
       return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s.name)}</a>` : esc(s.name)}${checkedOn(s.checked) ? `<small>Checked ${esc(checkedOn(s.checked))}</small>` : ""}</li>`; }).join("")}</ul></div>` : ""}
   </section>`;
 }
@@ -2981,7 +2982,7 @@ function vNewBody(o) {
   const keep = x => LISTS.filter([x], o).length > 0 && !C.c.gone.has(key(x.t));
   const label = d => LISTS.weekLabel(d, GAME.today());
   const sections = all.map(w => ({w, items: LISTS.rank(w.added.filter(keep), C.score)})).filter(s => s.items.length);
-  const left = LISTS.rank(all.flatMap(w => w.left.map(x => ({...x, d: w.d}))).filter(x => LISTS.filter([x], {...o, hideSeen: false}).length), C.score)
+  const left = LISTS.rank(all.flatMap(w => w.left.map(x => ({...x, d: w.d}))).filter(x => LISTS.filter([x], {...o, where: "any", hideSeen: false}).length), C.score)
     .sort((a, b) => watchlisted(b.t) - watchlisted(a.t));
   const grid = (id, xs, note) => { const n = LV.more[id] ? xs.length : 24;
     return `<div class="grid">${xs.slice(0, n).map(x => card(x.t, {note: note(x)})).join("")}</div>
@@ -3007,7 +3008,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-list
 // Leaving Search closes the list; Back (or a back swipe) from a list returns to the browse page.
 addEventListener("hashchange", () => { if (V.list && location.hash !== "#search") { V.list = null; V.scrolls.search = LV.fromY; V.saved = true; } });
 addEventListener("popstate", () => {
-  if (V.list && app.dataset.mode === "shell" && !history.state?.list && location.hash === "#search" && !sheet.open) closeList();
+  // V.tab is still the old tab while a hash change is under way (a popstate comes first): only act inside Search.
+  if (V.list && app.dataset.mode === "shell" && V.tab === "search" && !history.state?.list && location.hash === "#search" && !sheet.open) closeList();
 });
 // Tapping the Search tab while on a list goes back to the browse page.
 document.addEventListener("click", e => {
