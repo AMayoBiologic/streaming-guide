@@ -1271,7 +1271,7 @@ function vSpend() {
       <button class="textlink" type="button" id="plancal">${icon("calendar")}Add to calendar</button></div>
     <div class="plan-opts"><div class="seg sm" role="group" aria-label="How far ahead">${[[6, "6 months"], [12, "12 months"]].map(([v, l]) => `<button type="button" data-pn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>
       <div class="seg sm" role="group" aria-label="Services at once">${[[1, "One at a time"], [2, "Two at a time"]].map(([v, l]) => `<button type="button" data-pk="${v}" aria-pressed="${K === v}">${l}</button>`).join("")}</div></div>
-    <p class="rsub">Best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Subscribe on the 1st, cancel before the next.</p>
+    <p class="rsub">${p.owned.some(id => !DATA.svc[id]?.free) ? `If you dropped ${esc(listJoin(p.owned.filter(id => !DATA.svc[id]?.free).map(id => DATA.svc[id].name)))} and rotated instead, so it can differ from Discover's pick, which assumes you keep them. ` : ""}Best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Subscribe on the 1st, cancel before the next.</p>
     <ol class="months">${six.map(m => { const i = m.m, d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1);
       const why = m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : `${m.listed ? `${m.listed} from ${C.c.together ? "your lists" : "your list"}, ` : ""}${plural(m.more, "great title")}`;
       return `<li style="--c:${m.s.color}"><span class="mo"><b>${i === 0 ? "Now" : d.toLocaleString("en-AU", {month: "short"})}</b><small>${i === 0 ? d.toLocaleString("en-AU", {month: "short"}) : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
@@ -2099,6 +2099,7 @@ function extra(t) {
   EXTRA[n] ||= fetch(`data/t/${n}.json`, {cache: "no-cache"}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   return EXTRA[n].then(x => x[key(t)] || null);
 }
+const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const shortDate = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {weekday: daysTo(d) < 7 ? "short" : undefined, day: "numeric", month: "short"});
 const daysTo = d => Math.round((new Date(d + "T12:00") - new Date(GAME.today() + "T12:00")) / 864e5);
 // What's next for a series: a season premiere or the next episode, if TMDB knows the date.
