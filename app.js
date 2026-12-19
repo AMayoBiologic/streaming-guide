@@ -775,7 +775,7 @@ function globalClick(e) {
           else if (n && !q.log[k]) { q.log[k] = {s: "w", r: 0, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } } },
         t?.n, n ? `Rated ${t?.n || "it"}` : "Skipped");
       break; }
-    case "startdone": me().startDone = 1; save(); renderView(true); break;
+    case "startdone": act(p => { p.startDone = 1; }, null, "Start here hidden"); break;      // Undo brings the tips back
     case "toprow": document.querySelector("#toppicks")?.scrollIntoView({behavior: "smooth", block: "start"}); break;
     case "sendpicks": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.classList.add("glow"); }, 60); break;
     case "cancelled": act(p => setOwned(p, arg, false), null, `${DATA.svc[arg].name} is off your bill`); break;
