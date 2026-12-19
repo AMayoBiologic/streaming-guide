@@ -1324,3 +1324,48 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 .yrange{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .yrange label{font-weight:600;font-size:.88rem;color:var(--ink2)}
 .yrange select{min-height:44px;padding:0 34px 0 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a9b0c2' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--ink);font:inherit;font-weight:700;font-size:1rem;-webkit-appearance:none;appearance:none}
+
+/* ===== Imports: bring in what you've watched ===== */
+.imp h2:focus{outline:none}
+.imp-lead{color:var(--ink2);margin:0}
+.imp-src{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.imp-src button{min-height:64px}
+.imp-src .ut b{display:block;font-size:1rem}
+.imp-have{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.imp-have p{margin:0;flex-basis:100%}
+.imp-steps{margin:0;padding:0;list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:12px}
+.imp-steps li{counter-increment:st;display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;color:var(--ink2);line-height:1.45}
+.imp-steps li::before{content:counter(st);width:30px;height:30px;border-radius:50%;background:var(--s3);color:var(--gold);display:grid;place-items:center;font-weight:800;font-size:.9rem}
+.imp-go .btn{width:100%}
+.imp-busy{display:flex;align-items:center;gap:10px;color:var(--ink2);margin:0}
+.imp-busy .spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--s3);border-top-color:var(--gold);animation:spin .8s linear infinite;flex:none}
+.imp-err{margin:0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--bad) 12%,var(--s2));color:var(--ink)}
+.imp-src-note summary,.imp-g summary,.imp-miss summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--gold);font-weight:700;font-size:.92rem}
+.imp-src-note ul,.imp-miss ul{margin:4px 0 8px;padding-left:18px;color:var(--ink2);font-size:.86rem;line-height:1.45;display:flex;flex-direction:column;gap:6px}
+.imp-src-note a{color:var(--gold)}
+.imp-sum{margin:0;color:var(--ink);line-height:1.5}
+.imp-sum .muted{display:block;font-size:.88rem}
+.imp-ask{gap:14px}
+.imp-q b{display:block;margin-bottom:6px}
+.imp-opts{display:flex;flex-wrap:wrap;gap:8px}
+.imp-opts .chip{height:auto;min-height:44px;white-space:normal;text-align:left;padding:8px 14px}
+.imp-g{background:var(--s2);border-radius:18px;padding:4px 14px}
+.imp-gh,.imp-it{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
+.imp-gh > span,.imp-it > span{flex:1;min-width:0}
+.imp-gh b{font-size:1rem}
+.imp-gh small{display:block;color:var(--muted);font-size:.82rem}
+.imp-g input,.imp-it input{width:22px;height:22px;flex:none;accent-color:var(--gold);margin:0}
+.imp-g details{border-top:1px solid var(--line)}
+.imp-g ul{list-style:none;margin:0 0 6px;padding:0}
+.imp-g li + li{border-top:1px solid var(--line)}
+.imp-it b{display:block;font-size:.94rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imp-it small{display:block;color:var(--muted);font-size:.8rem}
+.imp-stars{color:var(--gold);font-size:.85rem;letter-spacing:1px;flex:none}
+.imp-stars i{font-style:normal;color:var(--s3)}
+.imp-had{margin:0}
+.imp-foot{position:sticky;bottom:0;z-index:5;display:flex;flex-direction:column;gap:6px;margin:4px calc(-1 * var(--sp)) -26px;padding:12px var(--sp) calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(to bottom,transparent,var(--s1) 18px)}
+.imp-foot .btn{width:100%}
+.imp-done{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:10px 0}
+.imp-done .ic.big{width:52px;height:52px;padding:12px;border-radius:50%;background:var(--good);stroke:#06120a;stroke-width:3}
+.imp-done p{color:var(--ink2);max-width:40ch;margin:0}
+.start .start-imp{margin:2px 0 8px;font-size:.86rem;min-height:44px}
