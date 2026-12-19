@@ -649,6 +649,7 @@ function setStatus(p, k, st) {
     if (p.hidden.includes(k)) p.hidden = p.hidden.filter(x => x !== k);
     else { p.hidden.push(k); p.list = p.list.filter(x => x !== k); }
   }
+  colWatched(p, k);
 }
 function rate(p, k, r) {
   if (!p.log[k]) p.log[k] = {s: "w", r: 0, d: GAME.today()};
@@ -1267,7 +1268,7 @@ function drawResults() {
   const live = $("#srlive"); if (live) { clearTimeout(drawResults.t); const msg = !ql ? "" : hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : !ALL && !allFailed ? "Searching" : allFailed ? "Couldn't search everything just now" : "No results";
     drawResults.t = setTimeout(() => { live.textContent = msg; }, 600); }
   const dmLine = ql && !top && hits.length && !exactP && !Y ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
-  box.innerHTML = dmLine + ans + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${Y && hits.some(t => !Q.M.match(nm(t))) ? `${esc(Y.label)} · ` : ""}${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
+  box.innerHTML = dmLine + colAnswer(ql, ans, top) + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${Y && hits.some(t => !Q.M.match(nm(t))) ? `${esc(Y.label)} · ` : ""}${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
     : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql && !Y ? didYouMean(ql) : null;
@@ -1886,7 +1887,7 @@ sheet.addEventListener("close", () => {
   document.body.appendChild(document.getElementById("toasts"));
   if (behindDirty) { behindDirty = false; if (app.dataset.mode === "shell") renderView(true); }
   if (lastFocus && !lastFocus.isConnected && lastFocusKey) lastFocus = $$(lastFocusKey)[Math.max(0, lastFocusIdx)] || null;   // the opener was redrawn
-  const extra = detailStack.length + (returnTo ? 1 : 0); detailStack = []; detailK = null; returnTo = null;
+  const extra = detailStack.length + (returnTo ? returnTo.depth || 1 : 0); detailStack = []; detailK = null; returnTo = null;
   const ownEntry = !!history.state?.sheet;
   document.body.classList.remove("locked"); refreshers = [];
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
@@ -1978,6 +1979,7 @@ function openDetail(k, back) {
         ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
         <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${whereRows(t)}${t.mn ? `<p class="muted small">Checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}</div>
+        ${colLine(t)}
         ${e ? `<div class="rate">
             <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
             <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" aria-pressed="${e.r === i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
@@ -2805,4 +2807,182 @@ function confetti(n, accent) {
     }
     if (t - t0 < 2600) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })(t0);
+}
+
+/* ============================== Film series (franchises) ============================== */
+// Films in a series in the order they came out, and where each part streams: data/collections.json, built by the
+// weekly refresh from TMDB collections (shared logic and tests: collections.js). Until that file exists, none of this shows.
+//   Title page: "Part 2 of 8 in the Harry Potter collection" opens the series sheet.
+//   Series sheet: every part with where it streams (your services first), seen or rated, "Add the other five to my
+//   list", and the one service with the most parts ("6 of 8 are on HBO Max").
+//   Marking a film watched: a small "Next in Dune" card under the Undo toast, when there's a next part.
+//   Search: typing a series' name ("harry potter", "mad max") shows it as an answer card.
+let COLS = null, colsLoading = null, colsFailedAt = 0, colNextEl = null;
+function loadCols() {
+  if (COLS) return Promise.resolve(COLS);
+  if (!DATA?.byKey || (MANIFEST && !MANIFEST.collections) || Date.now() - colsFailedAt < 60000) return Promise.resolve(null);
+  colsLoading ||= fetch(dataUrl("data/collections.json", "collections"), {cache: dataCache("collections")})
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(x => {
+      const list = COL.clean(x, id => !!DATA.svc[id]);
+      const unknown = new Set(S.profiles.flatMap(p => [...p.list, ...Object.keys(p.log)]).filter(k => !DATA.byKey.has(k)));
+      let found = false;
+      // Parts beyond the catalogue open as plain title pages (like the search index's titles), and show on lists.
+      for (const c of list) for (const p of c.parts) if (!DATA.byKey.has(p.k)) {
+        DATA.byKey.set(p.k, {i: Number(p.k.slice(1)), t: "m", n: p.n, y: p.y, g: [], r: null, v: p.v, pop: 0, p: p.p, b: null, l: null, s: p.s, rb: p.rb, lite: 1});
+        if (unknown.has(p.k)) found = true;
+      }
+      COLS = {list, byKey: COL.index(list), byId: new Map(list.map(c => [c.id, c]))};
+      if (found && app.dataset.mode === "shell") { if (sheet.open) behindDirty = true; else renderView(true); }
+      return COLS;
+    }).catch(() => { colsLoading = null; colsFailedAt = Date.now(); return null; });
+  return colsLoading;
+}
+addEventListener("load", () => setTimeout(() => { if (DATA?.byKey) loadCols(); }, 2500));   // ready before the first title page, off the critical path
+const colView = c => COL.view(c, k => DATA.byKey.get(k) || null, GAME.today());
+const colName = c => COL.shortName(c.n);
+const colIn = c => `the ${colName(c).replace(/^the /i, "")} collection`;
+const NUM_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const numWord = n => NUM_WORDS[n] || fmt(n);
+const colSvcs = x => x.s.map(id => DATA.svc[id]).filter(Boolean).sort((a, b) => svcRank(a) - svcRank(b));
+const colSvcLabel = s => s.free ? "Free" : hasLabel(s.id) || (s.from ? `from ${money(s.from)}/month` : "");
+// "6 of 8 are on HBO Max": the one service with the most parts that are out, if it has two or more.
+function colBest(parts) {
+  const b = COL.best(parts, id => svcRank(DATA.svc[id]));
+  if (!b || b.n < 2) return null;
+  const s = DATA.svc[b.id];
+  return {...b, s, text: `${b.n === b.of ? (b.of === 2 ? "Both" : `All ${numWord(b.of)}`) : `${b.n} of ${b.of}`} ${b.n === 1 ? "is" : "are"} on ${s.name}`};
+}
+const colHave = parts => parts.filter(x => !x.up && x.s.some(id => DATA.svc[id]?.free || hhHas(id))).length;
+
+// The title page's line (the title page calls this; one line there).
+function colLine(t) {
+  if (t.t !== "m") return "";
+  if (!COLS) {
+    const k = key(t);
+    loadCols().then(c => { if (c?.byKey.has(k) && sheet.open && $(`.sbody[data-k="${k}"]`, sheet)) refreshers.forEach(f => f()); });
+    return "";
+  }
+  const c = COLS.byKey.get(key(t)); if (!c) return "";
+  const pos = COL.position(colView(c), key(t));
+  return `<button class="col-line" type="button" data-colopen="${c.id}">${icon("film")}<span>${pos ? `Part ${pos.i} of ${pos.of} in ` : "In "}<b>${esc(colIn(c))}</b></span>${icon("chev")}</button>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-colopen]"); if (!b) return;
+  e.preventDefault();
+  const id = Number(b.dataset.colopen), from = sheet.open && b.closest(".sbody[data-k]")?.dataset.k;
+  if (from) { colPush(DATA.byKey.get(from)?.n || "Back", () => openDetail(from, true)); }
+  colSheet(id);
+});
+// Back from the series sheet, or from a film opened in it, returns where you were. The chain lives in returnTo;
+// `depth` is how many history entries it stands for, so closing the sheet unwinds them all at once.
+function colPush(label, f) {
+  const prev = {stack: detailStack, ret: returnTo};
+  const depth = detailStack.length + (returnTo ? returnTo.depth || 1 : 0) + 1;
+  detailStack = [];
+  returnTo = {label, depth, f: () => { detailStack = prev.stack; returnTo = prev.ret; f(); }};
+  history.pushState({sheet: 1}, "");
+}
+
+// The series sheet.
+function colSheet(id) {
+  const c = COLS?.byId.get(id); if (!c) return;
+  let fresh = true;                                    // opening: from the top; repainting after a change: stay put
+  const paint = () => {
+    const p = me(), v = colView(c), out = v.filter(x => !x.up), soon = v.filter(x => x.up);
+    const seen = k => p.log[k]?.s === "w", nSeen = out.filter(x => seen(x.k)).length;
+    const nx = COL.upNext(v, seen), best = colBest(out), have = colHave(out);
+    const add = out.filter(x => !p.log[x.k] && !p.list.includes(x.k) && !p.hidden.includes(x.k));
+    const yrs = [out[0]?.y, out[out.length - 1]?.y].filter(Boolean);
+    const art = c.b || out.find(x => x.t?.b)?.t.b;
+    const st = fresh ? 0 : $(".sheet", sheet)?.scrollTop || 0; fresh = false;
+    const addLabel = add.length === 1 ? `Add ${add[0].n} to my list` : add.length === out.length ? `Add all ${numWord(add.length)} to my list` : `Add the other ${numWord(add.length)} to my list`;
+    const row = (x, i) => {
+      const e = p.log[x.k], on = p.list.includes(x.k), svcs = colSvcs(x);
+      const state = x.up ? "" : e?.r ? stars(e.r, "sm") : e?.s === "w" ? `<span class="cp-seen">${icon("check")}Seen</span>` : on ? `<span class="cp-on">${icon("bookmark")}On your list</span>` : "";
+      const where = x.up ? `<span class="cp-due">Due ${esc(monthLabel(x.d.slice(0, 7)))}</span>`
+        : svcs.length ? svcs.slice(0, 3).map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}</span>`).join("") + (svcs.length > 3 ? `<span class="cp-more">+${svcs.length - 3}</span>` : "")
+        : `<span class="on1 off">${x.rb ? "Rent or buy only" : GAME.daysSince(x.d) < 180 ? "Not streaming yet" : "Not streaming"}</span>`;
+      const inner = `<span class="cp-i" aria-hidden="true">${x.up ? "" : i + 1}</span>
+        <span class="poster">${x.p ? img(POSTER_SM + x.p) : `<span class="ph" aria-hidden="true">${esc(x.n)}</span>`}</span>
+        <span class="cp-t">${nx?.k === x.k ? `<span class="cp-tag">Up next for you</span>` : ""}<b>${x.up ? "" : `<span class="sr">Part ${i + 1}: </span>`}${esc(x.n)}</b>
+          <span class="cp-m">${[x.y, x.t && !x.t.lite ? runtime(x.t) : ""].filter(Boolean).join(" · ")}</span><span class="cp-s">${where}</span></span>
+        <span class="cp-st">${state}</span>`;
+      return `<li class="cp${x.up ? " is-up" : ""}${e?.s === "w" ? " is-seen" : ""}${nx?.k === x.k ? " is-next" : ""}">${x.up ? `<div class="cp-b">${inner}</div>` : `<button class="cp-b" type="button" data-colpart="${x.k}">${inner}${icon("chev")}</button>`}</li>`;
+    };
+    openSheet(`<div class="art">${art ? backdrop(art) : c.p ? img(POSTER + c.p, "blur", true) : ""}</div>
+      <button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      ${returnTo ? `<button class="sback" type="button" data-sback>${icon("back")}${esc(returnTo.label)}</button>` : ""}
+      <div class="sbody col-sheet" data-col="${c.id}">
+        <div class="shead">${c.p ? `<span class="poster">${img(POSTER + c.p, "", true)}</span>` : ""}
+          <div><span class="eyebrow gold">Film series</span><h2>${esc(colName(c))}</h2>
+            <div class="meta">${esc([plural(out.length, "film"), yrs.length ? (yrs[0] === yrs[1] ? yrs[0] : `${yrs[0]}–${yrs[1]}`) : "", soon.length ? `${numWord(soon.length)} more coming` : ""].filter(Boolean).join(" · "))}</div></div></div>
+        <div class="col-sum">
+          ${best ? `<p class="col-best" style="--c:${best.s.color}"><span class="sw"></span><span><b>${esc(best.text)}</b><small>${esc(colSvcLabel(best.s))}</small></span></p>` : ""}
+          ${have && !(best && best.n === best.of && (best.s.free || hhHas(best.s.id))) ? `<p>${icon("check")}<span>You can watch ${have === out.length ? `all ${numWord(have)}` : `${have} of ${out.length}`} with what you have now</span></p>` : ""}
+          ${nSeen ? `<p>${icon("film")}<span>You've seen ${nSeen === out.length ? (out.length === 2 ? "both" : `all ${numWord(nSeen)}`) : `${nSeen} of ${out.length}`}${nx ? `. Next: <b>${esc(nx.n)}</b>` : ""}</span></p>` : ""}
+        </div>
+        ${add.length ? `<div class="row-btns"><button class="btn primary" type="button" data-coladd>${icon("bookmark")}${esc(addLabel)}</button></div>`
+          : `<p class="muted small col-done" tabindex="-1">${nSeen === out.length ? "You've seen every film that's out." : "Every film you haven't seen is on your list."}</p>`}
+        <ol class="cp-list" aria-label="Films in the order they came out">${v.map((x, i) => row(x, i)).join("")}</ol>
+        <p class="muted small">In the order they came out. Where each one streams changes often: check before you subscribe.</p>
+        <a class="textlink" href="https://www.themoviedb.org/collection/${c.id}?language=en-AU" target="_blank" rel="noopener">The series on TMDB${icon("chev")}</a>
+      </div>`);
+    $(".sheet", sheet).scrollTop = st;
+    $(".col-sheet", sheet).onclick = ev => {
+      const b = ev.target.closest("[data-colpart]");
+      if (b) { colPush(colName(c), () => colSheet(c.id)); return openDetail(b.dataset.colpart); }
+      if (ev.target.closest("[data-coladd]")) {
+        const ks = add.map(x => x.k);
+        act(p2 => { for (const k of ks) if (!p2.list.includes(k) && !p2.log[k] && !p2.hidden.includes(k)) p2.list.push(k); }, colName(c), `${plural(ks.length, "film")} added to your list`);
+        if (!$("[data-coladd]", sheet)) $(".col-done", sheet)?.focus();
+      }
+    };
+  };
+  refreshers = [paint];
+  paint();
+}
+
+// After a film is marked watched (setStatus calls this; one line there): a small card offering the next part.
+function colWatched(p, k) {
+  if (p !== me() || k[0] !== "m" || p.log[k]?.s !== "w") return;
+  setTimeout(() => loadCols().then(cols => cols && colNextCard(k)), 0);     // after act() has shown its Undo toast
+}
+function colNextCard(k) {
+  const c = COLS.byKey.get(k), p = me(); if (!c || p.log[k]?.s !== "w") return;
+  const nx = COL.nextAfter(colView(c), k, x => !!p.log[x]); if (!nx) return;
+  colNextEl?.remove();
+  const svcs = colSvcs(nx), s = svcs[0];
+  const where = nx.up ? `Due ${monthLabel(nx.d.slice(0, 7))}` : s ? `On ${s.name}${svcs.length > 1 ? ` +${svcs.length - 1}` : ""}` : nx.rb ? "Rent or buy only" : GAME.daysSince(nx.d) < 180 ? "Not streaming yet" : "Not streaming";
+  const el = colNextEl = document.createElement("div");
+  el.className = "toast plain colnext"; el.setAttribute("role", "status");
+  const body = `${icon("film")}<span class="cn-t"><small>Next in ${esc(colName(c))}</small><b>${esc(nx.n)}</b><small class="cn-w">${esc(where)}</small></span>`;
+  el.innerHTML = nx.up ? `<div class="cn-b">${body}</div>` : `<button class="cn-b" type="button" data-open="${nx.k}" aria-label="Next in ${esc(colName(c))}: ${esc(nx.n)}, ${esc(where.replace(/ \+(\d+)$/, " and $1 more"))}. Open it">${body}${icon("chev")}</button>`;
+  const box = document.getElementById("toasts"), undo = box.querySelector(".toast.undo");
+  if (undo) undo.after(el); else box.prepend(el);
+  const go = () => { el.classList.add("out"); setTimeout(() => el.remove(), 450); if (colNextEl === el) colNextEl = null; };
+  let tm = setTimeout(go, 10000);
+  el.addEventListener("focusin", () => clearTimeout(tm));
+  el.addEventListener("focusout", () => { tm = setTimeout(go, 4000); });
+  el.addEventListener("click", () => setTimeout(go, 0));
+}
+document.getElementById("toasts")?.addEventListener("click", e => { if (e.target.closest(".toast.undo button")) { colNextEl?.remove(); colNextEl = null; } });
+
+// Search: a series named in the search box, as an answer card. drawResults passes its own answer (`ans`, for `top`):
+// the series goes first unless the search is exactly a film's name ("dune", "toy story").
+function colAnswer(ql, ans, top) {
+  if (!ql || V.person) return ans;
+  if (!COLS) { loadCols().then(c => { if (c && V.tab === "search") drawResults(); }); return ans; }
+  const Y = yearsIn(ql), q0 = Y ? Y.text : ql; if (!q0) return ans;
+  const q = Object.hasOwn(ALIAS, q0) ? ALIAS[q0] : q0;
+  const c = COL.match(COLS.list, q, norm); if (!c) return ans;
+  const out = colView(c).filter(x => !x.up); if (out.length < 2) return ans;
+  const best = colBest(out), have = colHave(out);
+  const card = `<button class="answer col-ans" type="button" data-colopen="${c.id}">
+      <span class="poster">${c.p ? img(POSTER_SM + c.p, "", true) : out[0].p ? img(POSTER_SM + out[0].p, "", true) : `<span class="ph">${esc(colName(c))}</span>`}</span>
+      <span class="an-txt"><span class="eyebrow">Film series · ${plural(out.length, "film")} · ${out[0].y}–${out[out.length - 1].y}</span><b>${esc(colName(c))}</b>
+        <span class="an-where">${icon("film")}${best ? esc(best.text) : "On different services"}</span>
+        <span class="col-ans-sub">${have ? `You can watch ${have === out.length ? `all ${numWord(have)}` : `${have} of ${out.length}`} with what you have` : "In order, with where each one streams"}</span></span>
+      ${icon("chev")}</button>`;
+  return top && nm(top) === q ? ans + card : card + ans;
 }
