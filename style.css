@@ -345,7 +345,7 @@ body.has-tabs #app{padding-bottom:calc(var(--tabh) + 40px + var(--sb))}
 .recap{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .recap div{display:flex;flex-direction:column;min-width:0}
 .recap b{font-family:var(--display);font-weight:900;font-size:var(--fs-5xl);line-height:1;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recap b.sm{font-size:var(--fs-3xl);line-height:1.1}
+.recap b.sm{font-size:var(--fs-2xl);line-height:1.1}
 .recap b small{font-size:var(--fs-base);color:var(--muted)}
 .recap span{font-size:var(--fs-xs);color:var(--muted);font-weight:600}
 .qlist{display:flex;flex-direction:column;gap:8px}
@@ -1617,3 +1617,6 @@ body::after{content:"";position:fixed;z-index:19;inset:0 0 auto;height:var(--st)
 .none.dym{border-style:solid}
 .emptystate{background:radial-gradient(90% 70% at 50% 0%,color-mix(in srgb,var(--gold) 7%,transparent),transparent 70%);border-color:var(--line);padding:var(--sp-8) var(--sp-5)}
 .emptystate .ic.big{width:56px;height:56px;padding:13px;border-radius:var(--r-lg);background:color-mix(in srgb,var(--gold) 12%,var(--s1));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 25%,transparent);margin-bottom:var(--sp-1)}
+/* One rhythm on Discover: the page gap does the spacing, not extra margins on single cards. */
+#view > :is(.koc,.start,.hww){margin-bottom:0}
+@media (max-width:360px){.qk{padding:10px;gap:8px}.qk-ic{width:32px;height:32px}}
