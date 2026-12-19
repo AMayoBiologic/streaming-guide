@@ -2960,7 +2960,7 @@ function pkResult() {
     const acts = `${me() ? `<button class="btn${lead ? " primary" : ""}" type="button" data-pkwatch="${pos}">${icon("play")}Watch it tonight</button>` : ""}${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Open in ${esc(sv.name)}</a>` : ""}`;
     return `<li class="pk-item${big ? " big" : ""}">${open}<div class="pk-info">${info}${!hits.includes(pos) ? `<span class="pk-who">${whoSaid(pos)} said yes</span>` : ""}</div>${acts ? `<div class="pk-acts">${acts}</div>` : ""}</li>`;
   };
-  const answered = Math.min(b.length, x.a.length);
+  const answered = PK.deck.filter(j => j < b.length).length;          // of the cards this guide still has, so never "20 of your 19"
   const lede = PK.role === "a"
     ? `${esc(Them)} swiped ${answered} of your ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`
     : `You swiped ${answered} of ${esc(x.an || "your partner")}'s ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`;
