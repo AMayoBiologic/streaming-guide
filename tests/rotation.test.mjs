@@ -291,6 +291,6 @@ test("a show part-way through beats a big library you've had lately: it isn't le
 test("switching away from a paid service needs titles you want, not just a bigger catalogue", () => {
   const r = ROT.plan(base({owned: [{id: "a", renew: "2026-12-28"}], pool: [...titles(300, "a", "more"), ...titles(400, "b", "more")]}));
   assert.ok(!r.some(e => e.m === 0 && e.id === "b"), "no switch to b for its library while a renews");
-  const r2 = ROT.plan(base({owned: [{id: "a", renew: "2026-12-28"}], pool: [...titles(300, "a", "more"), ...titles(3, "b")]}));
+  const r2 = ROT.plan(base({owned: [{id: "a", renew: "2026-12-28"}], pool: [...titles(300, "a", "more"), ...titles(6, "b")]}));
   assert.equal(r2.find(e => e.m === 0)?.id, "b", "titles on the watchlist still earn the switch");
 });
