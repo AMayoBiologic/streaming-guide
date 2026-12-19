@@ -178,10 +178,12 @@ function readLog(w) {
   for (const part of String(w || "").split(",").filter(Boolean)) {
     const [k, r, s, se, d, q, ep] = part.split(".");
     if (!/^[ms]\d+$/.test(k)) continue;
-    log[k] = {s: s === "p" ? "p" : "w", r: Math.max(0, Math.min(5, Number(r) || 0)), d: UNDAY(parseInt(d, 36) || DAY(GAME.today()))};
-    if (Number(se)) log[k].se = Number(se);
+    const n = /^[0-9a-z]{1,4}$/.test(d || "") ? parseInt(d, 36) : 0;      // days since 1970; anything else (or a missing day) is today
+    log[k] = {s: s === "p" ? "p" : "w", r: Math.max(0, Math.min(5, Math.round(Number(r)) || 0)), d: UNDAY(n || DAY(GAME.today()))};
+    const cnt = v => { const x = Number(v); return Number.isInteger(x) && x > 0 && x < 10000 ? x : 0; };
+    if (cnt(se)) log[k].se = cnt(se);
     if (q === "1") log[k].q = 1;
-    if (Number(ep)) log[k].ep = Number(ep);
+    if (cnt(ep)) log[k].ep = cnt(ep);
   }
   return log;
 }
