@@ -250,3 +250,34 @@ test("a service with a show part-way through isn't dropped at its renewal: it st
   assert.ok(!r.drops.some(d => d.id === "b" && d.m === 0), "b not dropped this month");
   assert.ok(r.drops.some(d => d.id === "b" && d.m === 1), "b dropped at the next renewal once finished");
 });
+
+test("shows in progress: hours left decide how long a service stays, at two hours a day", () => {
+  const going = h => [{k: "g", s: ["b"], kind: "going", q: 8, h}];
+  const plan = h => ROT.plan(base({owned: [{id: "b", renew: "2026-12-22"}], pool: [...titles(6, "a"), ...going(h)]}));
+  // 5 hours: watched in the three days before it renews, so cancel before the 22nd.
+  assert.ok(plan(5).drops.some(d => d.id === "b" && d.m === 0));
+  // 40 hours: 6 watched before the renewal, the rest in the month after it. Kept once, dropped at the next renewal.
+  const r40 = plan(40);
+  assert.ok(r40.some(e => e.id === "b" && e.m === 0 && e.kept));
+  assert.equal(r40.drops.find(d => d.id === "b").m, 1);
+  // 100 hours: two months.
+  const r100 = plan(100);
+  assert.ok(r100.some(e => e.id === "b" && e.m === 1 && e.kept));
+  assert.equal(r100.drops.find(d => d.id === "b").m, 2);
+});
+
+test("this month's pick still running: a service renewing before the plan starts is kept through it while a show there isn't finished", () => {
+  const I = (h) => base({from: 1, owned: [{id: "b", renew: "2026-12-23"}], pool: [...titles(4, "a"), ...(h ? [{k: "g", s: ["b"], kind: "going", q: 8, h}] : [])]});
+  const kept = ROT.plan(I(50));
+  assert.deepEqual(kept.gapKeeps.map(g => [g.id, g.on, g.m]), [["b", "2026-12-23", -1]]);
+  assert.ok(!kept.drops.some(d => d.on === "2026-12-23"), "not dropped mid-show");
+  assert.deepEqual(kept.drops.filter(d => d.id === "b").map(d => [d.on, d.m]), [["2027-01-23", 0]]);
+  const idle = ROT.plan(I(0));
+  assert.deepEqual(idle.gapKeeps, []);
+  assert.deepEqual(idle.drops.filter(d => d.id === "b").map(d => [d.on, d.m]), [["2026-12-23", -1]]);   // in the month before the plan
+});
+
+test("a service joined for a show in progress stays until it's finished, despite the gap rule", () => {
+  const r = ROT.plan(base({pool: [{k: "g", s: ["b"], kind: "going", q: 8, h: 100}, ...titles(3, "a", "more"), ...titles(3, "c", "more")]}));
+  assert.deepEqual(r.filter(e => e.id === "b").map(e => e.m), [0, 1]);
+});
