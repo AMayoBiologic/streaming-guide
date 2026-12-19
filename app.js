@@ -352,11 +352,12 @@ function importScreen() {
   const newL = existing ? (x.l || []).filter(k => valid(k) && !existing.list.includes(k)).length : 0;
   const nowPays = existing ? (x.o || []).filter(id => DATA.svc[id] && !DATA.svc[id].free && !existing.owned.includes(id)).map(id => DATA.svc[id].name) : [];
   const stopped = existing ? existing.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free && !(x.o || []).includes(id)).map(id => DATA.svc[id].name) : [];
+  const chose = existing && x.mp?.id && DATA.svc[x.mp.id] && String(x.mp.m || "").slice(0, 7) === GAME.month(GAME.today()) && (existing.monthPick?.id !== x.mp.id || existing.monthPick?.m !== x.mp.m) ? DATA.svc[x.mp.id].name : "";
   const when = x.t ? new Date(x.t + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"}) : null;
   app.innerHTML = `<section class="gate">${wall()}${brand()}
     <h1><em>${esc(x.n)}</em> ${existing ? "sent you an update" : "sent you their picks"}</h1>
     <p class="lede">${existing
-      ? `${newR || newL || nowPays.length || stopped.length ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their watchlist` : "", nowPays.length ? `now pays for ${esc(listJoin(nowPays))}` : "", stopped.length ? `stopped ${esc(listJoin(stopped))}` : ""].filter(Boolean).join(", ")} since last time` : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
+      ? `${chose ? `${esc(x.n)} chose ${esc(chose)} as this month's service. ` : ""}${newR || newL || nowPays.length || stopped.length ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their watchlist` : "", nowPays.length ? `now pays for ${esc(listJoin(nowPays))}` : "", stopped.length ? `stopped ${esc(listJoin(stopped))}` : ""].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase())} since last time` : chose ? "Nothing else is new" : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
       : `${plural(listed, "title")} on their list${rated ? `, ${plural(rated, "rating")}` : ""}${genres.length ? `, and they like ${esc(genres.slice(0, 5).join(", "))}` : ""}.
       Add them and this guide plans for you both: which one streaming service to pay for each month, and what you'd both enjoy tonight.`}</p>
     <div class="row-btns"><button class="btn primary big" type="button" id="yes">${existing ? `Update ${esc(x.n)}` : `Add ${esc(x.n)}`}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
