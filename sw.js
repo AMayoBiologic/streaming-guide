@@ -1,7 +1,7 @@
 // Offline and fast reopen. Pages: network first, so a new version shows straight away.
 // Versioned scripts and styles: cache first (a new ?v= is a new file). Data: fresh when the network answers within 4 s, else the saved copy.
 const CACHE = "which-one-v4";
-self.addEventListener("install", e => { self.skipWaiting(); });
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.add("./")).catch(() => {})); });   // the page itself, for opening offline
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();

@@ -1638,7 +1638,7 @@ button.cp-b:hover{background:var(--s3)}
 .rot-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--c,var(--s3)) 14%,var(--s2));border:1px solid color-mix(in srgb,var(--c,var(--s3)) 40%,var(--line));font-size:.88rem;max-width:100%}
 .rot-chip b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rot-chip small{font-size:.72rem;font-weight:700;color:var(--ink2);white-space:nowrap}
-.rot-chip.pick small{color:var(--c)}
+.rot-chip.pick small{color:color-mix(in srgb,var(--c) 65%,#fff)}   /* readable on the tinted chip for dark brand blues (4.5:1 or better) */
 .rot-chip.quiet{background:var(--s1);border-color:var(--line)}
 .rot-chip.quiet b{font-weight:600;color:var(--ink2)}
 .rot-chip.none{background:none;border-style:dashed;color:var(--muted)}
