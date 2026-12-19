@@ -29,6 +29,9 @@ const I = {
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
   spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
   wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v11a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -71,7 +74,8 @@ function migrate(p) {
   p.log ||= {};
   p.price ||= {};
   p.yearly ||= {};
-  p.renew ||= {};                                  // service id -> a billing date, from which the next renewal is stepped                                 // service id -> yearly amount, when paid yearly (p.price holds the monthly equivalent)
+  p.renew ||= {};
+  p.updSeen ||= [];                                // ids of updates already shown in the bell                                  // service id -> a billing date, from which the next renewal is stepped                                 // service id -> yearly amount, when paid yearly (p.price holds the monthly equivalent)
   p.subs ||= [];
   for (const id of p.owned) if (!p.subs.some(x => x.id === id && !x.b)) p.subs.push({id, a: GAME.today(), b: null});
   if (Array.isArray(p.seen)) {                     // v1 "Seen it" marks become unrated backlog entries
@@ -164,6 +168,7 @@ if (location.search.includes("debug")) {
 
 /* ============================== start ============================== */
 init();
+navigator.storage?.persist?.().catch(() => {});     // ask the browser not to clear saved data under storage pressure
 if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search)))
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 // Android Chrome offers its own install prompt; keep it for the banner's button.
@@ -457,10 +462,12 @@ function renderView(keepScroll) {
   const y = scrollY;
   C = compute();
   const p = me(), g = C.game;
+  const seenU = new Set(p.updSeen), unread = updates().filter(u => !seenU.has(u.id)).length;
   $("#bar").innerHTML = `${brand()}
     <span class="bar-r">
       <a class="chip-stat" href="#trophies" aria-label="Level ${g.level.level}, ${fmt(g.level.toNext)} XP to next level">${ring(g.level.pct, 26, 3.5)}<b>${g.level.level}</b></a>
       <a class="chip-stat flame${g.streak.activeThisWeek ? " hot" : ""}" href="#trophies" aria-label="${g.streak.current}-week streak">${icon("flame")}<b>${g.streak.current}</b></a>
+      <button class="bell${unread ? " on" : ""}" type="button" data-act="updates" aria-label="Updates${unread ? `, ${unread} new` : ""}">${icon("bell")}${unread ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</button>
       ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}">${icon("users")}<span>Together</span></button>` : ""}
       <button class="avbtn" type="button" data-act="profile" aria-label="${esc(p.name)}'s profile">${avatar(p, "sm")}</button>
     </span>`;
@@ -486,6 +493,7 @@ function globalClick(e) {
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
+    case "updates": updatesSheet(); break;
     case "noinstall": S.noInstall = 1; save(); renderView(true); break;
     case "install": installEvt?.prompt(); installEvt = null; break;
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
@@ -759,7 +767,7 @@ function vShelf() {
   const seg = `<div class="seg wide" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
   const empty = (title, txt, quick) => `<div class="emptystate">${icon(quick ? "bolt" : "bookmark", "big")}<b>${title}</b><p>${txt}</p>${quick ? `<button class="btn primary" type="button" data-act="quick">Quick rate</button>` : `<a class="btn primary" href="#home">Discover</a>`}</div>`;
   let body = "";
-  if (V.shelf === "list") body = lists.list.length ? `<div class="grid">${lists.list.map(t => card(t)).join("")}</div>` : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
+  if (V.shelf === "list") body = lists.list.length ? listByService(p, lists.list) : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
   if (V.shelf === "hidden") body = lists.hidden.length ? `<div class="grid">${lists.hidden.map(t => card(t)).join("")}</div>` : empty("Nothing hidden", "Titles you mark Not for me disappear from your picks and wait here.");
   if (V.shelf === "watching") body = lists.watching.length ? `<div class="grid">${lists.watching.map(x => card(x.t)).join("")}</div>` : empty("Nothing on the go", "Mark a series as Watching to track your season and find it here.");
   if (V.shelf === "watched") {
@@ -1047,6 +1055,33 @@ function subSheet(id) {
   paint();
 }
 
+// Watchlist by where you can watch it: what's ready now, then the fewest paid services that cover the rest.
+function listByService(p, list) {
+  const owned = new Set(p.owned), ready = id => owned.has(id) || DATA.svc[id]?.free;
+  const now = {}, later = [];
+  for (const t of list) {
+    const id = t.s.find(i => owned.has(i)) || t.s.find(i => DATA.svc[i]?.free);
+    if (id) (now[id] ||= []).push(t); else later.push(t);
+  }
+  const cover = [], left = [...later];
+  while (left.length) {
+    const best = DATA.paid.filter(s => !owned.has(s.id)).map(s => ({s, ts: left.filter(t => t.s.includes(s.id))})).sort((a, b) => b.ts.length - a.ts.length || a.s.from - b.s.from)[0];
+    if (!best || !best.ts.length) break;
+    cover.push(best); best.ts.forEach(t => left.splice(left.indexOf(t), 1));
+  }
+  const nowN = Object.values(now).reduce((a, x) => a + x.length, 0), cost = cover.reduce((a, c) => a + GAME.priceOf(p, DATA, c.s.id), 0);
+  const group = (s, ts, tag) => `<section class="lgroup" style="--c:${s.color}"><div class="lg-h"><span class="sw"></span><b>${esc(s.name)}</b><span class="lg-n">${plural(ts.length, "title")}</span><span class="lg-tag">${tag}</span>
+      ${!ready(s.id) ? `<button class="textlink" type="button" data-act="sub" data-arg="${s.id}">Add to bill</button>` : ""}</div>
+    <div class="grid">${ts.map(t => card(t, {services: false})).join("")}</div></section>`;
+  return `<div class="lsum">
+      <div><b>${nowN}</b><span>ready to watch now</span></div>
+      ${cover.length ? `<div><b>${later.length - left.length}</b><span>more with ${cover.map(c => esc(c.s.name)).join(" then ")}</span></div><div><b>${money(cost)}</b><span>${cover.length > 1 ? `one month each, ${plural(cover.length, "month")}` : "for one month"}</span></div>` : ""}
+    </div>
+    ${Object.entries(now).sort((a, b) => b[1].length - a[1].length).map(([id, ts]) => group(DATA.svc[id], ts, DATA.svc[id].free ? "Free" : "You have it")).join("")}
+    ${cover.map((c, i) => group(c.s, c.ts, `${i === 0 ? "Next" : "Then"} · ${money(GAME.priceOf(p, DATA, c.s.id))}/month`)).join("")}
+    ${left.length ? `<section class="lgroup"><div class="lg-h"><b>Not streaming in Australia right now</b><span class="lg-n">${plural(left.length, "title")}</span></div><div class="grid">${left.map(t => card(t)).join("")}</div></section>` : ""}`;
+}
+
 /* ============================== Progress ============================== */
 function vTrophies() {
   const p = me(), g = C.game, L = g.level, st = g.streak;
@@ -1156,6 +1191,51 @@ function openDetail(k) {
   };
   refreshers = [paint];
   paint();
+}
+
+/* ============================== Updates ============================== */
+// Things worth knowing since last time: new seasons and episodes of your shows, list titles that just
+// landed somewhere you can watch, bills about to renew and deals about to end. Each has a stable id so the
+// bell counts only what's new.
+function updates() {
+  const p = me(), out = [], owned = new Set(p.owned);
+  const canWatch = id => owned.has(id) || DATA.svc[id]?.free;
+  const fan = k => p.list.includes(k) || p.log[k]?.s === "p" || (p.log[k]?.s === "w" && p.log[k].r !== 1 && p.log[k].r !== 2);
+  for (const t of DATA.titles) {
+    const k = key(t);
+    if (fan(k)) {
+      const a = airing(t);
+      if (a && a.premiere && a.n <= 30) {
+        const on = t.s.map(id => DATA.svc[id]).filter(Boolean), have = on.find(s => canWatch(s.id));
+        out.push({id: `pr:${k}:${t.nxs}`, k, icon: "spark", d: t.nx, sort: a.n,
+          html: `<b>${esc(t.n)}</b> season ${t.nxs} ${a.n < 0 ? "is out" : "starts " + (a.n <= 1 ? (a.n ? "tomorrow" : "today") : shortDate(t.nx))} on ${esc(on.map(s => s.name).join(" and "))}${have ? "" : `<em>Not on your services</em>`}`});
+      } else if (a && !a.premiere && p.log[k]?.s === "p" && a.n >= -3 && a.n <= 7)
+        out.push({id: `ep:${k}:${t.nx}`, k, icon: "tv", d: t.nx, sort: a.n, html: `New <b>${esc(t.n)}</b> episode ${a.n < 0 ? "is out" : a.n <= 1 ? (a.n ? "tomorrow" : "today") : shortDate(t.nx)} (S${t.nxs} E${t.nxe})`});
+    }
+    if (p.list.includes(k) && t.a) for (const [id, d] of Object.entries(t.a)) if (GAME.daysSince(d) <= 21)
+      out.push({id: `add:${k}:${id}`, k, icon: "bolt", d, sort: -GAME.daysSince(d) - 30,
+        html: `<b>${esc(t.n)}</b> from your list just landed on ${esc(DATA.svc[id]?.name || id)}${canWatch(id) ? `<em>${DATA.svc[id]?.free ? "Free to watch" : "You have it"}</em>` : ""}`});
+  }
+  for (const id of p.owned) { const r = nextRenewal(p, id); if (r && daysTo(r) <= 3)
+    out.push({id: `rn:${id}:${r}`, sub: id, icon: "calendar", d: r, sort: daysTo(r) - 50,
+      html: `<b>${esc(DATA.svc[id].name)}</b> renews ${daysTo(r) === 0 ? "today" : daysTo(r) === 1 ? "tomorrow" : "in " + daysTo(r) + " days"}, ${money(p.yearly[id] || GAME.priceOf(p, DATA, id))}`}); }
+  for (const d of DATA.deals?.deals || []) if (d.until && d.until >= GAME.today() && daysTo(d.until) <= 7)
+    out.push({id: `deal:${d.title}`, spend: 1, icon: "tag", d: d.until, sort: daysTo(d.until),
+      html: `Deal ending ${shortDate(d.until)}: <b>${esc(d.title)}</b>`});
+  return out.sort((a, b) => a.sort - b.sort);
+}
+function updatesSheet() {
+  const p = me(), ups = updates(), seen = new Set(p.updSeen);
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+    <div class="sbody plain"><div><span class="eyebrow gold">For ${esc(p.name)}</span><h2 class="sh2">Updates</h2></div>
+      ${ups.length ? `<ul class="upd">${ups.map(u => `<li class="${seen.has(u.id) ? "" : "unread"}"><button type="button" ${u.k ? `data-open="${u.k}"` : u.sub ? `data-act="sub" data-arg="${u.sub}"` : `data-go="spend"`}>
+          <span class="ui">${icon(u.icon)}</span><span class="ut">${u.html}</span>${icon("chev")}</button></li>`).join("")}</ul>`
+        : `<div class="emptystate">${icon("bell", "big")}<b>All quiet</b><p>New seasons of your shows, list titles landing on your services and bills about to renew show up here.</p></div>`}
+      <p class="muted small">Follows the shows you've watched, are watching or have on your list. Checked weekly.</p>
+    </div>`);
+  $(".upd", sheet)?.addEventListener("click", e => { if (e.target.closest("[data-go]")) { sheet.close(); location.hash = "#spend"; } });
+  p.updSeen = [...new Set([...p.updSeen, ...ups.map(u => u.id)])].slice(-400); save();
+  sheet.addEventListener("close", () => renderView(true), {once: true});
 }
 
 /* ============================== Tonight ============================== */
@@ -1333,6 +1413,11 @@ function profileSheet() {
         <button class="btn" type="button" id="edit">Genres and services</button>
         <button class="btn" type="button" id="switch">Switch person</button>
       </div>
+      <div class="panel backup"><span class="eyebrow">Keep it safe</span>
+        <p>Your ratings, lists and bills live on this ${/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "device"} only. ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? "Safari can clear them if you don't open the site for a week, unless it's on your Home Screen. " : ""}A backup file brings everything back, here or on a new phone.</p>
+        <div class="row-btns"><button class="btn" type="button" id="bk">${icon("download")}Save a backup</button>
+          <label class="btn" for="rs">${icon("upload")}Restore</label><input type="file" id="rs" accept=".json,application/json" hidden></div>
+        <div id="bknote" aria-live="polite">${S.backedUp ? `<p class="muted small">Last backup ${new Date(S.backedUp + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"})}.</p>` : ""}</div></div>
       <div class="panel reset"><span class="eyebrow">Reset</span>
         <div class="resetrow"><div><b>Bring back hidden titles</b><p class="muted small">Everything you marked Not for me shows up again.</p></div>
           <button class="btn" type="button" data-reset="hidden"${p.hidden.length ? "" : " disabled"}>Bring back</button></div>
@@ -1345,6 +1430,26 @@ function profileSheet() {
       </div>
     </div>`);
   $("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
+  $("#bk").onclick = () => {
+    S.backedUp = GAME.today(); save();
+    const blob = new Blob([JSON.stringify({app: "which-one", v: 1, saved: new Date().toISOString(), data: S})], {type: "application/json"});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `which-one-backup-${GAME.today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $("#bknote").innerHTML = `<p class="muted small">Saved to your downloads. Keep it in Files or iCloud Drive.</p>`;
+  };
+  $("#rs").onchange = async e => {
+    const f = e.target.files[0], out = $("#bknote"); if (!f) return;
+    let x; try { x = JSON.parse(await f.text()); } catch (err) {}
+    const d = x?.app === "which-one" ? x.data : null;
+    if (!d || !Array.isArray(d.profiles) || !d.profiles.every(q => q && typeof q.name === "string" && q.id)) { out.innerHTML = `<p class="muted small">That file isn't a backup from this app.</p>`; return; }
+    out.innerHTML = `<p class="small">Replace everything on this ${/iPhone|iPad/.test(navigator.userAgent) ? "phone" : "device"} with the backup from ${new Date(x.saved).toLocaleDateString("en-AU", {day: "numeric", month: "long"})} (${plural(d.profiles.length, "profile")})?</p>
+      <div class="row-btns"><button class="btn primary" type="button" id="rsyes">Restore it</button><button class="btn quiet" type="button" id="rsno">Cancel</button></div>`;
+    $("#rsno").onclick = () => { out.innerHTML = ""; e.target.value = ""; };
+    $("#rsyes").onclick = () => {
+      S = {profiles: d.profiles, current: d.profiles.some(q => q.id === d.current) ? d.current : d.profiles[0]?.id || null, together: !!d.together, backedUp: d.backedUp, noInstall: d.noInstall};
+      S.profiles.forEach(migrate); save(); sheet.close(); route(); note("Backup restored", plural(S.profiles.length, "profile"));
+    };
+  };
   $("#switch").onclick = () => { sheet.close(); S.current = null; save(); route(); };
   $(".reset", sheet).onclick = e => {
     const b = e.target.closest("[data-reset]"); if (!b || b.disabled) return;
