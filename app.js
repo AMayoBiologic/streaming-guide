@@ -1,46 +1,136 @@
-// Which one this month? Profiles, lists and marks live in this browser only (localStorage).
-// A profile can be sent to another phone with a share link (#share=...), which carries
-// the name, genres, services and list; nothing goes to a server.
+// Which one this month? — an Australian streaming guide with a watch log and a game layer.
+// Everything personal lives in this browser (localStorage). "Send my picks" makes a #share= link
+// that copies a profile (genres, services, list, watch log and ratings) to another phone.
+// Game rules live in game.js and are derived from the log, so nothing here stores XP or badges.
+
+/* ============================== constants ============================== */
 const POSTER = "https://image.tmdb.org/t/p/w342";
 const POSTER_SM = "https://image.tmdb.org/t/p/w185";
 const BD = "https://image.tmdb.org/t/p/";
-const backdrop = (path, cls) => `<img decoding="async" class="${cls}" src="${BD}w780${path}" srcset="${BD}w780${path} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt="">`;
 const STORE = "sg-v1";
 const AVATARS = ["#ff4d4d", "#5b8cff", "#2fd6c5", "#b48cff", "#ff9a3d", "#ffd84a"];
+const TIER_COL = ["#3a4256", "#d08a4e", "#c9d1de", "#ffd84a"];
+const RATE_WORDS = ["", "Hated it", "Not for me", "It was fine", "Really good", "Loved it"];
+const THIS_YEAR = new Date().getFullYear();
+const TABS = [["home", "Discover", "home"], ["search", "Search", "search"], ["shelf", "My shows", "shelf"], ["trophies", "Progress", "trophy"]];
+
+const I = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  shelf: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  star: '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/>',
+  film: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4"/>',
+  tv: '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8M12 18v3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+  spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
+  flame: '<path d="M12 3c1 3.5 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4.2 2.4-5.3.2 2.1 1.2 3.3 2.6 3.3 0-3.5-1.2-5.6 1-9z"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+  heart: '<path d="M12 20s-7.5-4.6-9.2-9.4A5 5 0 0 1 12 7a5 5 0 0 1 9.2 3.6C19.5 15.4 12 20 12 20z"/>',
+  thumb: '<path d="M10 14v5a2 2 0 0 0 2 2l3-7V3H6.6a2 2 0 0 0-2 1.7L3.3 12a2 2 0 0 0 2 2zM15 3h4v11h-4"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  users: '<circle cx="9" cy="7.5" r="3.8"/><path d="M2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5M16 3.8a3.8 3.8 0 0 1 0 7.4M18 14.8c2.4.6 4 2.6 4 6.2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  check: '<path d="M4 12.5l5 5L20 6.5"/>',
+  play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  undo: '<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  share: '<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+};
+const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ""}</svg>`;
+
+/* ============================== state ============================== */
 const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
-const THIS_YEAR = new Date().getFullYear();
-const SEARCH_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+const reward = document.getElementById("reward");
+let DATA, S = load(), pendingShare = null;
+const V = {tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, shelf: "list", sort: "recent", expanded: null};
 
-let DATA, S = load(), q = "", type = "all", expanded = null, shown = 60, pendingShare = null;
-
-/* ---------- storage ---------- */
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
   if (!s || !Array.isArray(s.profiles)) s = {profiles: [], current: null, together: false};
-  for (const p of s.profiles) { p.genres ||= []; p.list ||= []; p.seen ||= []; p.hidden ||= []; p.owned ||= []; }
+  for (const p of s.profiles) migrate(p);
   return s;
+}
+function migrate(p) {
+  for (const k of ["genres", "list", "hidden", "owned", "skip"]) p[k] ||= [];
+  p.log ||= {};
+  if (Array.isArray(p.seen)) {                     // v1 "Seen it" marks become unrated backlog entries
+    for (const k of p.seen) p.log[k] ||= {s: "w", r: 0, d: GAME.today(), q: 1};
+    delete p.seen;
+  }
+  return p;
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
 const me = () => S.profiles.find(p => p.id === S.current);
+const others = () => S.profiles.filter(p => p !== me());
 const group = () => (S.together && S.profiles.length > 1) ? S.profiles : [me()];
 
-/* ---------- helpers ---------- */
+/* ============================== helpers ============================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const key = t => t.t + t.i;
 const money = n => "$" + n.toFixed(2).replace(/\.00$/, "");
+const fmt = n => Math.round(n).toLocaleString("en-AU");
+const plural = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + "s")}`;
 const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const avatar = (p, small) => `<span class="av${small ? " sm" : ""}" style="--c:${AVATARS[p.colour % AVATARS.length]}" aria-hidden="true">${esc(p.name[0] || "?")}</span>`;
-const monthName = offset => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleString("en-AU", {month: "long"});
-const typed = t => type === "all" || t.t === type;
+const avatar = (p, cls = "") => `<span class="av ${cls}" style="--c:${AVATARS[p.colour % AVATARS.length]}" aria-hidden="true">${esc(p.name[0] || "?")}</span>`;
+const monthName = (offset = 0) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleString("en-AU", {month: "long"});
+const monthLabel = m => new Date(m + "-15").toLocaleString("en-AU", {month: "long", year: "numeric"});
 const groupName = () => S.profiles.length === 2 ? "both of you" : `all ${S.profiles.length} of you`;
-const plural = (n, w) => `${n.toLocaleString("en-AU")} ${w}${n === 1 ? "" : "s"}`;
+const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${cls}" src="${src}" alt="" onload="this.classList.add('in')">`;
+const backdrop = (path, cls = "") => `<img decoding="async" class="${cls}" src="${BD}w780${path}" srcset="${BD}w780${path} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt="" onload="this.classList.add('in')">`;
+const runtime = t => t.t === "m" ? (t.rt ? `${Math.floor(t.rt / 60)}h ${t.rt % 60}m`.replace(/^0h /, "") : "")
+  : [t.ss ? plural(t.ss, "season") : "", t.ep ? plural(t.ep, "episode") : "", t.ss ? (t.en ? "Ended" : "Ongoing") : ""].filter(Boolean).join(" · ");
+const stars = (r, cls = "") => `<span class="stars ${cls}" aria-label="${r} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r ? "on" : ""}">${icon("star")}</i>`).join("")}</span>`;
+function ring(pct, size = 44, stroke = 5, col = "var(--gold)") {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--s3)" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${stroke}" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0, Math.min(1, pct)))}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+function medal(b, size = 64) {
+  const col = TIER_COL[b.tier], lit = b.tier > 0;
+  return `<span class="medal${lit ? " lit" : ""}" style="--t:${col};width:${size}px;height:${size}px">
+    ${ring(b.tier === 3 ? 1 : b.pct, size, 4, lit ? col : "var(--muted)")}
+    <span class="mface">${icon(b.icon)}</span></span>`;
+}
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+
+/* share links: v2 carries the watch log as key.rating.state.season.day(base 36).backlog */
 const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
-const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${cls}" src="${src}" alt="" onload="this.classList.add('in')">`;
+const DAY = d => Math.round(new Date(d + "T12:00:00").getTime() / 864e5);
+const UNDAY = n => new Date(n * 864e5).toISOString().slice(0, 10);
+function shareLink(p) {
+  const w = Object.entries(p.log).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0].join(".")).join(",");
+  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w})}`;
+}
+function readLog(w) {
+  const log = {};
+  for (const part of String(w || "").split(",").filter(Boolean)) {
+    const [k, r, s, se, d, q] = part.split(".");
+    if (!DATA.byKey.has(k)) continue;
+    log[k] = {s: s === "p" ? "p" : "w", r: Math.max(0, Math.min(5, Number(r) || 0)), d: UNDAY(parseInt(d, 36) || DAY(GAME.today()))};
+    if (Number(se)) log[k].se = Number(se);
+    if (q === "1") log[k].q = 1;
+  }
+  return log;
+}
 
-/* ---------- start ---------- */
+/* ============================== start ============================== */
 init();
 async function init() {
   if (location.hash.startsWith("#share=")) {
@@ -56,59 +146,64 @@ async function init() {
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   DATA.paid = DATA.services.filter(s => !s.free);
-  const byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
-  DATA.bigSeries = byVotes.filter(t => t.t === "s");
-  DATA.blockbusters = byVotes.filter(t => t.t === "m");
+  DATA.byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
+  DATA.bigSeries = DATA.byVotes.filter(t => t.t === "s");
+  DATA.blockbusters = DATA.byVotes.filter(t => t.t === "m");
   DATA.newReleases = DATA.titles.filter(t => t.y >= THIS_YEAR - 1);
+  addEventListener("hashchange", () => { if (app.dataset.mode === "shell") { V.tab = tabFromHash(); V.expanded = null; renderView(); scrollTo(0, 0); } });
+  document.addEventListener("click", globalClick);
   route();
 }
+const tabFromHash = () => TABS.some(t => "#" + t[0] === location.hash) ? location.hash.slice(1) : "home";
 function route() {
-  window.scrollTo(0, 0);
-  app.onclick = null;
+  scrollTo(0, 0);
+  document.body.classList.remove("has-tabs");
+  app.dataset.mode = "";
   if (pendingShare) return importScreen();
   const p = me();
   if (!p) return who();
   if (!p.setup) return setup();
-  home();
+  shell();
 }
 function wall() {
-  const posters = DATA.titles.filter(t => t.p).slice(0, 48);
+  const posters = DATA.byVotes.filter(t => t.p).slice(0, 56);
   return `<div class="wall" aria-hidden="true">${posters.map(t => `<img src="${POSTER_SM}${t.p}" alt="">`).join("")}</div>`;
 }
+const brand = (sub = "") => `<span class="brand"><span class="logo"><i></i><i></i><i></i></span><span>Which one${sub ? `<small>${sub}</small>` : ""}</span></span>`;
 
-/* ---------- a shared profile arrives ---------- */
+/* ============================== gate screens ============================== */
 function importScreen() {
   const x = pendingShare;
-  const ok = x && x.v === 1 && typeof x.n === "string" && Array.isArray(x.g);
+  const ok = x && (x.v === 1 || x.v === 2) && typeof x.n === "string" && Array.isArray(x.g);
   if (!ok) { pendingShare = null; return route(); }
-  const listed = (x.l || []).filter(k => DATA.byKey.has(k)).length;
+  const log = x.v === 2 ? readLog(x.w) : {};
+  const listed = (x.l || []).filter(k => DATA.byKey.has(k)).length, rated = Object.values(log).filter(e => e.r).length;
   const genres = x.g.map(g => DATA.genres[g]).filter(Boolean);
-  app.innerHTML = `<section class="gate">${wall()}
-    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
+  app.innerHTML = `<section class="gate">${wall()}${brand()}
     <h1><em>${esc(x.n)}</em> sent you their picks</h1>
-    <p class="lede">${plural(listed, "title")} on their list${genres.length ? `, and they like ${esc(genres.join(", "))}` : ""}. Add them, then switch on <b>Together</b> to see which service suits you both.</p>
-    <div class="quietrow"><button class="btn primary" type="button" id="yes">Add ${esc(x.n)}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
+    <p class="lede">${plural(listed, "title")} on their list${rated ? `, ${plural(rated, "rating")}` : ""}${genres.length ? `, and they like ${esc(genres.slice(0, 5).join(", "))}` : ""}.
+      Add them, then switch on <b>Together</b> to plan for you both and see how your tastes match.</p>
+    <div class="row-btns"><button class="btn primary big" type="button" id="yes">Add ${esc(x.n)}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
   </section>`;
-  app.querySelector("#yes").onclick = () => {
+  $("#yes").onclick = () => {
     let p = S.profiles.find(y => y.id === x.id);
-    if (!p) { p = {id: x.id || "p" + Date.now().toString(36), colour: S.profiles.length, seen: [], hidden: []}; S.profiles.push(p); }
+    if (!p) { p = migrate({id: x.id || "p" + Date.now().toString(36), colour: S.profiles.length}); S.profiles.push(p); }
     Object.assign(p, {name: x.n.slice(0, 20), genres: x.g.filter(Number.isInteger), owned: (x.o || []).filter(id => DATA.svc[id]),
-      list: (x.l || []).filter(k => DATA.byKey.has(k)), setup: true, shared: true});
-    S.together = true;
-    pendingShare = null; save(); route();
+      list: (x.l || []).filter(k => DATA.byKey.has(k)), setup: true, started: 1, shared: true});
+    if (x.v === 2) p.log = log;
+    S.together = true; pendingShare = null; save(); route();
   };
-  app.querySelector("#no").onclick = () => { pendingShare = null; route(); };
+  $("#no").onclick = () => { pendingShare = null; route(); };
 }
 
-/* ---------- who's watching ---------- */
 function who() {
-  const n = DATA.titles.length.toLocaleString("en-AU");
-  app.innerHTML = `<section class="gate">${wall()}
-    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
+  app.innerHTML = `<section class="gate">${wall()}${brand()}
     <h1>${S.profiles.length ? "Who's <em>watching?</em>" : "Pay for one. <em>Watch more.</em>"}</h1>
-    ${S.profiles.length ? `<div class="people">${S.profiles.map(p =>
-      `<button class="person" type="button" data-id="${p.id}">${avatar(p)}<span>${esc(p.name)}</span>${p.shared ? `<small>Shared with you</small>` : ""}</button>`).join("")}</div>`
-      : `<p class="lede">${n} shows and films across ${DATA.services.length} Australian streaming services, matched to what you like. Find out which one is worth paying for this month.</p>`}
+    ${S.profiles.length ? `<div class="people">${S.profiles.map(p => {
+      const g = GAME.summary(p, DATA);
+      return `<button class="person" type="button" data-id="${p.id}">${avatar(p, "lg")}<span>${esc(p.name)}</span><small>Level ${g.level.level}${p.shared ? " · shared" : ""}</small></button>`;
+    }).join("")}</div>`
+      : `<p class="lede">${fmt(DATA.titles.length)} shows and films across ${DATA.services.length} Australian streaming services, matched to your taste. Rate what you watch, level up, and find out which service is worth paying for this month.</p>`}
     <form id="add">
       <label class="step" for="name">${S.profiles.length ? "Add someone" : "What's your first name?"}</label>
       <div class="addrow"><input class="field" id="name" maxlength="20" placeholder="First name" autocomplete="given-name" required>
@@ -116,110 +211,117 @@ function who() {
     </form>
     <p class="muted small">No password or sign-up. Your profile stays on this device.</p>
   </section>`;
-  app.querySelector(".people")?.addEventListener("click", e => {
+  $(".people")?.addEventListener("click", e => {
     const b = e.target.closest(".person"); if (!b) return;
     S.current = b.dataset.id; save(); route();
   });
-  app.querySelector("#add").addEventListener("submit", e => {
+  $("#add").addEventListener("submit", e => {
     e.preventDefault();
-    const name = app.querySelector("#name").value.trim(); if (!name) return;
-    const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, colour: S.profiles.length,
-      genres: [], list: [], seen: [], hidden: [], owned: [], setup: false};
+    const name = $("#name").value.trim(); if (!name) return;
+    const p = migrate({id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, colour: S.profiles.length, setup: false});
     S.profiles.push(p); S.current = p.id; save(); route();
   });
 }
 
-/* ---------- genres and services ---------- */
 function setup() {
   const p = me();
-  app.innerHTML = `<section class="gate setup">
-    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
+  app.innerHTML = `<section class="gate setup">${brand()}
     <h1>What do you <em>like,</em> ${esc(p.name)}?</h1>
     <div><p class="step">Genres you enjoy <span class="muted">· pick as many as you like</span></p>
       <div class="chips" id="genres">${DATA.genres.map((g, i) => `<button class="chip" type="button" data-g="${i}" aria-pressed="${p.genres.includes(i)}">${esc(g)}</button>`).join("")}</div></div>
     <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add</span></p>
       <div class="chips" id="owned">${DATA.paid.map(s => `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div></div>
-    <div class="quietrow"><button class="btn quiet" type="button" id="switch">Switch person</button><button class="btn quiet" type="button" id="remove">Remove profile</button></div>
+    <p class="muted small">Your ratings sharpen this over time: shows you love pull their genres up, ones you don't push them down.</p>
+    <div class="row-btns"><button class="btn quiet" type="button" id="switch">Switch person</button></div>
   </section>
-  <div class="cta"><button class="btn primary" type="button" id="go"></button></div>`;
-  const go = app.querySelector("#go");
-  const label = () => { go.textContent = p.genres.length ? `Show me what's on · ${p.genres.length} genre${p.genres.length > 1 ? "s" : ""}` : "Show me everything"; };
+  <div class="cta"><button class="btn primary big" type="button" id="go"></button></div>`;
+  const go = $("#go");
+  const label = () => { go.textContent = p.genres.length ? `Continue with ${plural(p.genres.length, "genre")}` : "Show me everything"; };
   label();
   const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
-  app.querySelector("#genres").addEventListener("click", e => {
+  $("#genres").addEventListener("click", e => {
     const b = e.target.closest(".chip"); if (!b) return;
     const g = Number(b.dataset.g); p.genres = toggle(p.genres, g); b.setAttribute("aria-pressed", p.genres.includes(g)); save(); label();
   });
-  app.querySelector("#owned").addEventListener("click", e => {
+  $("#owned").addEventListener("click", e => {
     const b = e.target.closest(".chip"); if (!b) return;
     p.owned = toggle(p.owned, b.dataset.s); b.setAttribute("aria-pressed", p.owned.includes(b.dataset.s)); save();
   });
-  go.onclick = () => { p.setup = true; save(); route(); };
-  app.querySelector("#switch").onclick = () => { S.current = null; save(); route(); };
-  const rm = app.querySelector("#remove");
-  rm.onclick = () => {
-    if (rm.dataset.armed) { S.profiles = S.profiles.filter(x => x !== p); S.current = null; if (S.profiles.length < 2) S.together = false; save(); route(); }
-    else { rm.dataset.armed = 1; rm.textContent = "Tap again to remove"; }
+  go.onclick = () => {
+    const first = !p.started; p.setup = true; p.started = 1; save(); route();
+    if (first && Object.keys(p.log).length < 5) setTimeout(() => quickRate(true), 400);
+  };
+  $("#switch").onclick = () => { S.current = null; save(); route(); };
+}
+
+/* ============================== scoring ============================== */
+// Context: one person, or everyone on this device when Together is on.
+// Taste = picked genres (+2 each) plus every rating (stars minus 3) on that title's genres.
+function context() {
+  const ps = group();
+  const w = new Array(DATA.genres.length).fill(0);
+  for (const p of ps) GAME.tasteProfile(p, DATA).forEach(g => { w[g.i] += g.w; });
+  const liked = new Set(w.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0));
+  const disliked = new Set(w.map((x, i) => x <= -3 ? i : -1).filter(i => i >= 0));
+  const done = k => ps.every(p => p.log[k] || p.hidden.includes(k));
+  const gone = new Set(ps.flatMap(p => [...Object.keys(p.log), ...p.hidden]).filter(done));
+  return {ps, w, liked, disliked, gone, together: ps.length > 1,
+    list: new Set(ps.flatMap(p => p.list)), owned: new Set(ps.flatMap(p => p.owned))};
+}
+const coveredBy = (t, c) => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
+// null = not for you; otherwise higher is better.
+function scorer(c) {
+  return t => {
+    const m = c.liked.size ? t.g.filter(g => c.liked.has(g)).length : 1;
+    if (!m) return null;
+    if (t.g.some(g => c.disliked.has(g)) && m < 2) return null;
+    const aff = t.g.reduce((s, g) => s + c.w[g], 0);
+    return Math.min(m, 2) * 1.2 + (t.r || 6) * 0.7 + Math.log10(t.v + 10) * 0.9 + Math.log10(t.pop + 1) * 0.6 + Math.max(-3, Math.min(6, aff)) * 0.15;
   };
 }
 
-/* ---------- scoring ---------- */
-// The viewing context: one person, or everyone on this device when Together is on.
-function context() {
-  const ps = group();
-  const all = k => ps.every(p => p.seen.includes(k) || p.hidden.includes(k));
-  const marked = new Set(ps.flatMap(p => [...p.seen, ...p.hidden]).filter(all));
-  return {ps, genres: new Set(ps.flatMap(p => p.genres)), list: new Set(ps.flatMap(p => p.list)),
-    owned: new Set(ps.flatMap(p => p.owned)), gone: marked};
-}
-// Free services, and any you already pay for, "cover" a title: other services get no credit for it.
-const coveredBy = (t, c) => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
-
-function stats() {
-  const c = context();
+function compute() {
+  const c = context(), score = scorer(c);
+  const typed = t => V.type === "all" || t.t === V.type;
   const per = DATA.services.map(s => ({s, owned: c.owned.has(s.id), match: [], fresh: [], good: 0, listed: 0}));
   const idx = Object.fromEntries(per.map(r => [r.s.id, r]));
-  const picks = [];
+  const scored = [];
   for (const t of DATA.titles) {
     const k = key(t);
     if (c.gone.has(k)) continue;
-    const inList = c.list.has(k);
-    const m = c.genres.size ? t.g.filter(g => c.genres.has(g)).length : 1;
-    const cov = coveredBy(t, c);
-    const score = Math.min(m, 2) * 1.2 + (t.r || 6) * 0.7 + Math.log10(t.v + 10) * 0.9 + Math.log10(t.pop + 1) * 0.6;
-    if (m && typed(t) && !inList) picks.push([score + (t.r >= 7.5 ? 1 : 0), t]);
+    const sc = score(t), inList = c.list.has(k), cov = coveredBy(t, c);
+    if (sc !== null) scored.push([sc, t]);
     for (const sid of t.s) {
       const r = idx[sid]; if (!r) continue;
       const earns = r.s.free || r.owned || !cov;
       if (inList && earns) r.listed++;
-      if (m && typed(t)) {
-        r.match.push([score, t]);
-        if (earns) r.fresh.push([score, t]);
+      if (sc !== null && typed(t)) {
+        r.match.push([sc, t]);
+        if (earns) r.fresh.push([sc, t]);
         if ((DATA.sample || t.r >= 7) && earns) r.good++;
       }
     }
   }
-  for (const r of per) {
-    r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]);
-    r.fresh = r.fresh.sort((a, b) => b[0] - a[0]).map(x => x[1]);
-  }
+  for (const r of per) { r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]); r.fresh = r.fresh.sort((a, b) => b[0] - a[0]).map(x => x[1]); }
+  scored.sort((a, b) => b[0] - a[0]);
   const weight = r => r.listed * 5 + r.good;
   const rank = (a, b) => weight(b) - weight(a);
-  return {c, per,
-    toAdd: per.filter(r => !r.s.free && !r.owned).sort(rank),
-    have: per.filter(r => !r.s.free && r.owned).sort(rank),
-    free: per.filter(r => r.s.free).sort(rank),
-    picks: picks.sort((a, b) => b[0] - a[0]).map(x => x[1]).slice(0, 40)};
+  const months = plan(c);
+  const toAdd = per.filter(r => !r.s.free && !r.owned).sort(rank);
+  const pickR = months[0] ? toAdd.find(r => r.s === months[0].s) : null;
+  const os = others();
+  return {c, score, typed, per, ranked: scored.map(x => x[1]), months, pickR, pick: pickR?.s.id || null,
+    toAdd, have: per.filter(r => !r.s.free && r.owned).sort(rank), free: per.filter(r => r.s.free).sort(rank),
+    game: GAME.summary(me(), DATA, {others: os}), others: os};
 }
 
-// Greedy three-month plan: each month, the service that unlocks the most you haven't already got.
 function plan(c) {
   const pool = new Map();
   for (const t of DATA.titles) {
     const k = key(t);
     if (c.gone.has(k) || coveredBy(t, c)) continue;
     if (c.list.has(k)) pool.set(k, {t, w: 5, listed: true});
-    else if ((c.genres.size ? t.g.some(g => c.genres.has(g)) : true) && t.r >= 7) pool.set(k, {t, w: 1, listed: false});
+    else if ((c.liked.size ? t.g.some(g => c.liked.has(g)) : true) && t.r >= 7) pool.set(k, {t, w: 1, listed: false});
   }
   const out = [];
   const options = DATA.paid.filter(s => !c.owned.has(s.id));
@@ -238,255 +340,642 @@ function plan(c) {
   return out;
 }
 
-/* ---------- cards ---------- */
-function card(t, opts = {}) {
-  const k = key(t), p = me();
-  const first = DATA.svc[t.s[0]];
-  const flag = p.list.includes(k) ? `<span class="flag" title="On your list">✓</span>`
-    : p.seen.includes(k) ? `<span class="flag seen">Seen</span>` : "";
-  const where = opts.services !== false && first
-    ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>` : "";
-  return `<button class="card" type="button" data-k="${k}">
-    <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${opts.rank ? `<span class="rank">${opts.rank}</span>` : ""}${flag}</span>
-    <span class="cn">${esc(t.n)}</span>
-    <span class="cm">${t.y || ""}${t.r ? `<span>·</span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>
-    ${where}
-  </button>`;
+/* ============================== actions (with rewards) ============================== */
+function snapshot() { const s = GAME.summary(me(), DATA, {others: others()}); return {xp: s.xp.total, level: s.level, badges: s.badges.map(b => [b.id, b.tier, b])}; }
+// Rewards from one action arrive as one card (level and any badges together).
+// During Quick rate they are held in `session` and shown once when the deck closes.
+let session = null;
+function act(fn, label) {
+  const before = snapshot();
+  fn(me());
+  save();
+  const after = snapshot();
+  const gained = after.xp - before.xp;
+  const badges = after.badges.filter(([id, tier]) => tier > (before.badges.find(x => x[0] === id)?.[1] ?? 0)).map(x => x[2]);
+  const level = after.level.level > before.level.level ? after.level : null;
+  if (session) {
+    session.xp += Math.max(0, gained);
+    if (level) session.level = level;
+    for (const b of badges) session.badges = [...session.badges.filter(x => x.id !== b.id), b];
+  } else {
+    if (gained > 0) toast(`+${fmt(gained)} XP`, label);
+    if (level || badges.length) celebrate({level, badges, xp: gained});
+  }
+  refresh();
+  return gained;
 }
-const row = ({id, eyebrow, title, sub, items, all, allLabel, sw, big, services, rank}) => items.length ? `
-  <section class="row"${id ? ` id="${id}"` : ""}>
-    <div class="rh"><div>${eyebrow ? `<span class="eyebrow${eyebrow.gold ? " gold" : ""}">${eyebrow.text}</span>` : ""}<h2>${sw ? `<span class="sw" style="--c:${sw}"></span>` : ""}${title}</h2></div>
-      ${all ? `<button class="textlink" type="button" data-all="${all}">${allLabel || "See all"} ›</button>` : ""}</div>
-    ${sub ? `<p class="rsub">${sub}</p>` : ""}
-    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: rank ? i + 1 : 0})).join("")}${all && allLabel ? `<button class="more" type="button" data-all="${all}"><b>›</b>${allLabel}</button>` : ""}</div>
-  </section>` : "";
+function setStatus(p, k, st) {
+  const has = p.log[k];
+  if (st === "want") {
+    if (p.list.includes(k)) p.list = p.list.filter(x => x !== k);
+    else { p.list.push(k); p.hidden = p.hidden.filter(x => x !== k); }
+  } else if (st === "watching") {
+    if (has?.s === "p") delete p.log[k];
+    else p.log[k] = {s: "p", r: has?.r || 0, se: has?.se || 1, d: GAME.today()};
+    p.list = p.list.filter(x => x !== k); p.hidden = p.hidden.filter(x => x !== k);
+  } else if (st === "watched") {
+    if (has?.s === "w") delete p.log[k];
+    else p.log[k] = {s: "w", r: has?.r || 0, d: GAME.today()};
+    p.list = p.list.filter(x => x !== k); p.hidden = p.hidden.filter(x => x !== k);
+  } else if (st === "hidden") {
+    if (p.hidden.includes(k)) p.hidden = p.hidden.filter(x => x !== k);
+    else { p.hidden.push(k); p.list = p.list.filter(x => x !== k); }
+  }
+}
+function rate(p, k, r) {
+  if (!p.log[k]) p.log[k] = {s: "w", r: 0, d: GAME.today()};
+  p.log[k].r = p.log[k].r === r ? 0 : r;
+  p.list = p.list.filter(x => x !== k);
+}
+let refreshers = [];
+function refresh() { if (app.dataset.mode === "shell") renderView(true); refreshers.forEach(f => f()); }
 
-/* ---------- home ---------- */
-function home() {
-  const p = me();
-  app.innerHTML = `
-    <header class="bar">
-      <span class="brand"><span class="logo"><i></i><i></i><i></i></span><span>Which one<small>Australia · ${DATA.sample ? "sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "short"}))}</small></span></span>
-      <span class="bar-r">${S.profiles.length > 1 ? `<button class="btn tog" type="button" id="together" aria-pressed="${!!S.together}">${S.together ? "✓ " : ""}Together</button>` : ""}
-        <button class="avbtn" type="button" id="me" aria-label="${esc(p.name)}'s profile">${avatar(p, true)}</button></span>
-    </header>
-    <section id="hero"></section>
-    <p class="freenote" id="freenote"></p>
-    <section class="stack" id="stack"></section>
-    <div class="tools" id="tools">
-      <label class="search">${SEARCH_ICON}<input type="search" id="q" placeholder="Search titles" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>×</button></label>
-      <div class="seg" role="group" aria-label="Show"><button type="button" data-t="all">All</button><button type="button" data-t="m">Films</button><button type="button" data-t="s">Series</button></div>
-    </div>
-    <div id="content"></div>
+/* ============================== shell ============================== */
+function shell() {
+  app.dataset.mode = "shell";
+  document.body.classList.add("has-tabs");
+  V.tab = tabFromHash();
+  app.innerHTML = `<header class="bar" id="bar"></header><nav class="tabs" id="tabs" aria-label="Sections"></nav><div id="view"></div>
     <footer>
-      <p>Catalogue ${DATA.sample ? "is sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}))}, and refreshed every week. Prices are per month in AUD, checked December 2026, and change often. Check the service before you subscribe.</p>
+      <p>Catalogue ${DATA.sample ? "is sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}))} and refreshed weekly. Prices are per month in AUD, checked December 2026, and change often: check the service before you subscribe.</p>
       <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </footer>`;
-  app.querySelector("#me").onclick = profileSheet;
-  app.querySelector("#together")?.addEventListener("click", () => { S.together = !S.together; save(); expanded = null; home(); });
-  const qEl = app.querySelector("#q"), qx = app.querySelector("#qx");
-  qEl.value = q; qx.hidden = !q;
-  qEl.addEventListener("input", () => { q = qEl.value; qx.hidden = !q; expanded = null; drawContent(); });
-  qEl.addEventListener("keydown", e => { if (e.key === "Enter") qEl.blur(); });
-  qx.onclick = () => { q = ""; qEl.value = ""; qx.hidden = true; drawContent(); qEl.focus(); };
-  app.querySelector(".seg").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    type = b.dataset.t; expanded = null; draw();
-  });
-  app.onclick = e => {                        // one delegated handler, replaced on each home()
-    const b = e.target.closest(".card"); if (b) return openDetail(b.dataset.k);
-    const all = e.target.closest("[data-all]");
-    if (all) { expanded = all.dataset.all; shown = 60; q = ""; qEl.value = ""; qx.hidden = true; drawContent(); jump(); return; }
-    if (e.target.closest("#back")) { const id = expanded; expanded = null; drawContent(); document.getElementById(id)?.scrollIntoView(); return; }
-    if (e.target.closest("#showmore")) { shown += 60; drawContent(); }
-  };
-  const tools = app.querySelector("#tools");
-  new IntersectionObserver(([e]) => tools.classList.toggle("stuck", e.intersectionRatio < 1), {threshold: [1], rootMargin: "-1px 0px 0px 0px"}).observe(tools);
-  draw();
+  renderView();
 }
-const jump = () => { const t = app.querySelector("#tools"); window.scrollTo({top: t.getBoundingClientRect().top + scrollY - 1}); };
+let C;
+function renderView(keepScroll) {
+  const y = scrollY;
+  C = compute();
+  const p = me(), g = C.game;
+  $("#bar").innerHTML = `${brand()}
+    <span class="bar-r">
+      <a class="chip-stat" href="#trophies" aria-label="Level ${g.level.level}, ${fmt(g.level.toNext)} XP to next level">${ring(g.level.pct, 26, 3.5)}<b>${g.level.level}</b></a>
+      <a class="chip-stat flame${g.streak.activeThisWeek ? " hot" : ""}" href="#trophies" aria-label="${g.streak.current}-week streak">${icon("flame")}<b>${g.streak.current}</b></a>
+      ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}">${icon("users")}<span>Together</span></button>` : ""}
+      <button class="avbtn" type="button" data-act="profile" aria-label="${esc(p.name)}'s profile">${avatar(p, "sm")}</button>
+    </span>`;
+  $("#tabs").innerHTML = TABS.map(([id, label, ic]) => `<a href="#${id}" class="${V.tab === id ? "on" : ""}" ${V.tab === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "shelf" && p.list.length ? `<i class="dot">${p.list.length > 99 ? "99+" : p.list.length}</i>` : ""}</a>`).join("");
+  const view = $("#view");
+  if (V.tab === "search" && keepScroll && $("#results")) { drawResults(); updateSearchMeta(); }
+  else {
+    view.innerHTML = ({home: vHome, search: vSearch, shelf: vShelf, trophies: vTrophies}[V.tab] || vHome)();
+    if (V.tab === "search") bindSearch();
+  }
+  if (keepScroll) scrollTo(0, y);
+}
 
-let LAST;
-function draw() {
-  LAST = stats();
-  const {c, toAdd, have, free} = LAST;
-  const together = c.ps.length > 1, who = together ? groupName() : "you";
-  app.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === type));
-  const months = plan(c);
-  const topR = months[0] ? toAdd.find(r => r.s === months[0].s) : toAdd[0];
-  const inGenres = c.genres.size ? (together ? "in your combined genres" : "in your genres") : "";
+function globalClick(e) {
+  const open = e.target.closest("[data-open]");
+  if (open) { e.preventDefault(); return openDetail(open.dataset.open); }
+  const a = e.target.closest("[data-act]");
+  if (!a) return;
+  const arg = a.dataset.arg;
+  switch (a.dataset.act) {
+    case "together": S.together = !S.together; save(); V.expanded = null; renderView(); break;
+    case "profile": profileSheet(); break;
+    case "quick": quickRate(); break;
+    case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") location.hash = "#home"; renderView(); scrollTo(0, 0); break;
+    case "back": { const id = V.expanded; V.expanded = null; renderView(); document.getElementById(id)?.scrollIntoView(); break; }
+    case "more": V.shown += 60; renderView(true); break;
+    case "type": V.type = arg; V.shown = 60; renderView(true); break;
+    case "shelf": V.shelf = arg; renderView(true); break;
+    case "sort": V.sort = arg; renderView(true); break;
+    case "genre": V.genre = Number(arg); V.q = ""; V.shown = 60; if (location.hash !== "#search") location.hash = "#search"; else { renderView(); scrollTo(0, 0); } break;
+  }
+}
 
-  // hero: this month's pick
-  const hero = app.querySelector("#hero");
-  if (topR && (topR.good || topR.listed)) {
-    const s = topR.s, art = topR.fresh.filter(t => t.p);
-    const bd = topR.fresh.find(t => t.b);
+/* ============================== cards and rows ============================== */
+function card(t, o = {}) {
+  const k = key(t), p = me(), e = p.log[k];
+  const first = DATA.svc[t.s.find(id => p.owned.includes(id)) || t.s[0]];
+  const flag = e?.s === "w" ? `<span class="flag done">${icon("check")}</span>` : p.list.includes(k) ? `<span class="flag">${icon("bookmark")}</span>` : "";
+  const prog = e?.s === "p" ? `<span class="prog"><i style="width:${t.ss ? Math.min(100, ((e.se || 1) - .5) / t.ss * 100) : 50}%"></i></span>` : "";
+  const sub = e?.r ? stars(e.r, "sm") : e?.s === "p" ? `<span class="cm">Season ${e.se || 1}${t.ss ? ` of ${t.ss}` : ""}</span>`
+    : `<span class="cm">${t.y || ""}${t.r ? `<span class="dotsep"></span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>`;
+  const where = o.services !== false && first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>` : "";
+  return `<button class="card" type="button" data-open="${k}">
+    <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${o.rank ? `<span class="rank">${o.rank}</span>` : ""}${flag}${prog}</span>
+    <span class="cn">${esc(t.n)}</span>${sub}${where}
+  </button>`;
+}
+function row({id, eyebrow, gold, title, sub, items, all, allLabel, sw, big, services, rank}) {
+  if (!items.length) return "";
+  return `<section class="row"${id ? ` id="${id}"` : ""}>
+    <div class="rh"><div>${eyebrow ? `<span class="eyebrow${gold ? " gold" : ""}">${eyebrow}</span>` : ""}<h2>${sw ? `<span class="sw" style="--c:${sw}"></span>` : ""}${title}</h2></div>
+      ${all ? `<button class="textlink" type="button" data-act="all" data-arg="${all}">${allLabel || "See all"}${icon("chev")}</button>` : ""}</div>
+    ${sub ? `<p class="rsub">${sub}</p>` : ""}
+    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: rank ? i + 1 : 0})).join("")}</div>
+  </section>`;
+}
+const typeSeg = () => `<div class="seg" role="group" aria-label="Show">${[["all", "All"], ["m", "Films"], ["s", "Series"]].map(([v, l]) => `<button type="button" data-act="type" data-arg="${v}" aria-pressed="${V.type === v}">${l}</button>`).join("")}</div>`;
+
+/* ============================== Discover ============================== */
+function vHome() {
+  if (V.expanded) return vService();
+  const {c, ranked, typed, months, pickR, toAdd, have, free, game} = C;
+  const p = me(), who = c.together ? groupName() : "you";
+  const fresh = t => !c.gone.has(key(t)) && typed(t);
+  const top = list => list.filter(fresh).slice(0, 24);
+  const best = (fn, n = 24) => ranked.filter(t => typed(t) && fn(t)).slice(0, n);
+
+  let hero;
+  if (pickR && (pickR.good || pickR.listed)) {
+    const s = pickR.s, bd = pickR.fresh.find(t => t.b), art = pickR.fresh.filter(t => t.p);
     const total = months.reduce((a, m) => a + (m.s.from || 0), 0);
-    hero.innerHTML = `<article class="rec" style="--c:${s.color}">
-      <div class="rec-art">${bd ? backdrop(bd.b, "bd") : `<div class="fan">${art.slice(0, 3).map(t => img(POSTER + t.p, "", true)).join("")}</div>`}</div>
+    hero = `<article class="rec" style="--c:${s.color}">
+      <div class="rec-art">${bd ? backdrop(bd.b, "bd") : `<div class="fan">${art.slice(0, 3).map(t => img(POSTER + t.p, "", true)).join("")}</div>`}
+        ${bd ? `<span class="rec-cap">${esc(bd.n)}</span>` : ""}</div>
       <div class="rec-body">
-        <span class="eyebrow gold">This month${together ? `, for ${who}` : ""}</span>
+        <span class="eyebrow gold">This month${c.together ? `, for ${who}` : ""}</span>
         <h1 class="rec-name">${esc(s.name)}</h1>
-        <p class="rec-why">${topR.listed ? `<b>${topR.listed}</b> from ${together ? "your lists" : "your list"} and ` : ""}<b>${topR.good.toLocaleString("en-AU")}</b> great titles ${inGenres} you can't watch anywhere you already have.</p>
-        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month</small></span><button class="btn primary" type="button" data-all="${s.id}">See what's on</button></div>
-        ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.listed ? `${m.listed} from your list${together ? "s" : ""} · ` : ""}${plural(m.more, "more title")}</span></li>`).join("")}</ol>
-          <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time, on the cheapest plans.</p>` : ""}
+        <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.</p>
+        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+        ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.listed ? `${m.listed} listed · ` : ""}${plural(m.more, "more title")}</span></li>`).join("")}</ol>
+          <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time.</p>` : ""}
       </div></article>`;
   } else {
-    hero.innerHTML = `<article class="rec"><div class="rec-body" style="grid-column:1/-1;padding:32px"><span class="eyebrow gold">This month</span><h1 class="rec-name" style="color:var(--ink)">${toAdd.length ? "Nothing yet" : "You're covered"}</h1>
-      <p class="rec-why">${toAdd.length ? "Nothing matches your genres yet. Add a few more and we'll find you a service." : "You already have every paid service. Enjoy."}</p>
-      <div class="rec-row"><button class="btn primary" type="button" id="hero-edit">Change genres</button></div></div></article>`;
-    hero.querySelector("#hero-edit").onclick = () => { me().setup = false; save(); route(); };
+    hero = `<article class="rec solo"><div class="rec-body"><span class="eyebrow gold">This month</span><h1 class="rec-name" style="--c:var(--ink)">${toAdd.length ? "Nothing yet" : "You're covered"}</h1>
+      <p class="rec-why">${toAdd.length ? "Nothing matches your taste yet. Pick a few more genres and we'll find you a service." : "You already have every paid service. Enjoy."}</p></div></article>`;
   }
   const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
-  app.querySelector("#freenote").innerHTML = bestFree?.good ? `<span class="sw" style="--c:${bestFree.s.color}"></span><span>Free meanwhile: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span>` : "";
+  const freeNote = bestFree?.good ? `<p class="freenote"><span class="sw" style="--c:${bestFree.s.color}"></span><span>Free meanwhile: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span></p>` : "";
 
-  // how they stack up
+  const rated = game.counts.rated;
+  const qr = rated < 15 ? `<button class="qr-card" type="button" data-act="quick">
+      <span class="qr-fan">${DATA.byVotes.filter(t => t.p && !p.log[key(t)]).slice(0, 4).map(t => img(POSTER_SM + t.p, "", true)).join("")}</span>
+      <span class="qr-txt"><span class="eyebrow gold">Quick rate · ${rated}/15</span><b>Rate shows you've already seen</b><span>A minute of tapping. Sharper picks, and XP for every rating.</span></span>
+      <span class="qr-go">${icon("bolt")}</span></button>` : "";
+
+  const watching = Object.entries(p.log).filter(([, e]) => e.s === "p").sort((a, b) => b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(Boolean);
+
+  const qs = GAME.quests(p, DATA, C.pick);
+  const quests = `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} challenges · ${qs.filter(q => q.done).length}/${qs.length} done</span><h2>This month</h2></div><a class="textlink" href="#trophies">Progress${icon("chev")}</a></div>
+    <div class="rail qrail">${qs.map(q => `<a class="quest${q.done ? " done" : ""}" href="#trophies"><span class="qring">${ring(q.have / q.goal, 52, 5, q.done ? "var(--good)" : "var(--gold)")}<span class="qi">${icon(q.done ? "check" : q.icon)}</span></span>
+      <span class="qt"><b>${esc(q.name)}</b><span>${q.have}/${q.goal} · +${q.xp} XP</span></span></a>`).join("")}</div></section>`;
+
+  const loved = Object.entries(p.log).filter(([, e]) => e.r >= 4).sort((a, b) => b[1].r - a[1].r || b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(Boolean).slice(0, 2);
+  const because = loved.map(x => {
+    const items = ranked.filter(t => t !== x && typed(t) && t.g.filter(g => x.g.includes(g)).length >= Math.min(2, x.g.length) && (t.t === x.t || x.g.length > 2)).slice(0, 20);
+    return row({eyebrow: "Because you loved", gold: true, title: esc(x.n), items});
+  }).join("");
+
+  return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
+    <section class="hero-wrap">${hero}${freeNote}</section>
+    ${qr}
+    ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
+    ${valueBlock(true)}
+    ${quests}
+    <div class="filterbar">${typeSeg()}</div>
+    ${row({eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
+    ${because}
+    ${V.type !== "s" ? row({eyebrow: "Tonight", title: "Under 100 minutes", sub: "Great films you can finish before bed", items: best(t => t.t === "m" && t.rt && t.rt <= 100 && t.r >= 7)}) : ""}
+    ${V.type !== "m" ? row({eyebrow: "This weekend", title: "Binge it in a weekend", sub: "Top-rated series of ten episodes or fewer", items: best(t => t.t === "s" && t.ep && t.ep <= 10 && t.r >= 7.3)}) : ""}
+    ${row({eyebrow: "Across Australia", title: "Trending now", items: top(DATA.titles), rank: true})}
+    ${row({eyebrow: `${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`, title: "New releases", items: top(DATA.newReleases)})}
+    ${V.type !== "m" ? row({eyebrow: "All-time", title: "The big series", items: top(DATA.bigSeries)}) : ""}
+    ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
+    ${stackUp()}
+    <p class="divider">Service by service</p>
+    ${[...toAdd, ...have, ...free].map((r, n) => row({id: r.s.id, sw: r.s.color, title: esc(r.s.name), services: false,
+      eyebrow: r.s.free ? "Free to watch" : r.owned ? "You have this" : `No. ${n + 1} to add · ${r.s.from ? money(r.s.from) + "/month" : "price to check"}`,
+      sub: `${plural(r.match.length, "title")} for your taste · ${fmt(r.good)} great ones you can't watch elsewhere`,
+      items: r.match.slice(0, 20), all: r.s.id, allLabel: `All ${fmt(r.match.length)}`})).join("")}`;
+}
+
+function stackUp() {
+  const {toAdd, have, free, pickR, c} = C;
   const max = Math.max(1, ...[...toAdd, ...have, ...free].map(r => r.good));
   const bar = (r, cls) => `<li><a class="${cls}" href="#${r.s.id}" style="--c:${r.s.color}"><span class="sw"></span><span class="nm">${esc(r.s.name)}</span>
-      <span class="track"><i style="width:${r.good / max * 100}%"></i></span><span class="n">${r.good}</span><span class="pr">${r.s.free ? "Free" : r.owned ? "Have it" : r.s.from ? money(r.s.from) : "?"}</span></a></li>`;
-  app.querySelector("#stack").innerHTML = `<header><div><span class="eyebrow">Great titles ${inGenres || "overall"}</span><h2 class="h2">How they stack up</h2></div></header>
-    <ol class="bars"><li class="cap">Paid</li>${[...toAdd, ...have].map(r => bar(r, (r === topR ? "top" : "") + (r.owned ? " have" : ""))).join("")}</ol>
+      <span class="track"><i style="width:${r.good / max * 100}%"></i></span><span class="n">${fmt(r.good)}</span><span class="pr">${r.s.free ? "Free" : r.owned ? "Have it" : r.s.from ? money(r.s.from) : "?"}</span></a></li>`;
+  return `<section class="stack"><header><div><span class="eyebrow">Great titles ${c.liked.size ? "for your taste" : "overall"}</span><h2 class="h2">How they stack up</h2></div></header>
+    <ol class="bars"><li class="cap">Paid</li>${[...toAdd, ...have].map(r => bar(r, (r === pickR ? "top" : "") + (r.owned ? " have" : ""))).join("")}</ol>
     <ol class="bars"><li class="cap">Free</li>${free.map(r => bar(r, "")).join("")}</ol>
-    <p class="note">Rated 7 or more, and not already free or on a service you have.</p>`;
-  drawContent();
+    <p class="note">Rated 7 or more, and not already free or on a service you have.</p></section>`;
 }
 
-function drawContent() {
-  const {c, per, toAdd, have, free, picks} = LAST;
-  const together = c.ps.length > 1;
-  const content = app.querySelector("#content"), ql = norm(q);
-  if (ql) {
-    const hits = DATA.titles.filter(t => typed(t) && norm(t.n).includes(ql)).slice(0, 60);
-    content.innerHTML = hits.length ? `<section class="row"><div class="rh"><h2>${plural(hits.length, "result")}</h2></div><div class="grid">${hits.map(t => card(t)).join("")}</div></section>`
-      : `<p class="none">Nothing on these services matches “${esc(q.trim())}”. It may not be streaming in Australia, or it's outside the titles we track. <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(q.trim())}" rel="noopener">Check JustWatch ›</a></p>`;
+function valueBlock(compact) {
+  const v = GAME.value(me(), DATA, C.pick);
+  if (!v.length) return "";
+  const verdict = x => x.n === 0 ? ["bad", x.owned ? "Nothing watched yet. Worth pausing?" : "Nothing yet"]
+    : x.each === null ? ["", "Price to check"] : x.each <= 3 ? ["good", "Great value"] : x.each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
+  return `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} so far</span><h2>Value for money</h2></div>${compact ? `<a class="textlink" href="#trophies">Progress${icon("chev")}</a>` : ""}</div>
+    <p class="rsub">What each service is costing you per title you've actually watched this month.</p>
+    <div class="rail vrail">${v.map(x => { const [cls, txt] = verdict(x); return `<div class="vcard ${cls}" style="--c:${x.s.color}">
+      <span class="vh"><span class="sw"></span>${esc(x.s.name)}</span>
+      <b class="vnum">${x.each !== null ? money(x.each) : "–"}<small>${x.each !== null ? " a title" : ""}</small></b>
+      <span class="vsub">${plural(x.n, "title")} · ${x.s.from ? money(x.s.from) + "/month" : "price to check"}</span>
+      <span class="vtag">${txt}</span></div>`; }).join("")}</div></section>`;
+}
+
+function vService() {
+  const {per, c} = C;
+  const r = per.find(x => x.s.id === V.expanded);
+  if (!r) { V.expanded = null; return vHome(); }
+  const list = r.match;
+  return `<section class="row">
+    <div class="backrow"><button class="btn" type="button" data-act="back">${icon("back")}Back</button>${typeSeg()}</div>
+    <div class="rh"><div><span class="eyebrow${r.owned || r.s.free ? "" : " gold"}">${r.s.free ? "Free to watch" : r.owned ? "You have this" : "From " + (r.s.from ? money(r.s.from) : "?") + " a month"}</span><h2 class="xl"><span class="sw" style="--c:${r.s.color}"></span>${esc(r.s.name)}</h2></div></div>
+    <p class="rsub">${plural(list.length, "title")} ${c.liked.size ? "for your taste" : ""}, best first · ${esc(r.s.tiers)}</p>
+    <div class="grid">${list.slice(0, V.shown).map(t => card(t, {services: false})).join("")}</div>
+    ${list.length > V.shown ? `<div class="center"><button class="btn" type="button" data-act="more">Show more · ${fmt(list.length - V.shown)} left</button></div>` : ""}
+  </section>`;
+}
+
+/* ============================== Search ============================== */
+function vSearch() {
+  const svcChips = DATA.services.map(s => `<button class="chip sm" type="button" data-svc="${s.id}" style="--c:${s.color}" aria-pressed="${V.svcs.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("");
+  return `<div class="searchbar" id="sbar">
+      <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search ${fmt(DATA.titles.length)} shows and films" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
+    </div>
+    <div class="filters">${typeSeg()}<button class="chip sm toggle" type="button" id="hideSeen" aria-pressed="${V.hideSeen}">${icon("check")}Hide what I've seen</button><span id="gchip"></span></div>
+    <div class="chips scrollx" id="svcs">${svcChips}</div>
+    <div id="results"></div>`;
+}
+function bindSearch() {
+  const q = $("#q"), qx = $("#qx");
+  q.value = V.q; qx.hidden = !V.q;
+  q.oninput = () => { V.q = q.value; V.shown = 60; qx.hidden = !V.q; drawResults(); updateSearchMeta(); };
+  q.onkeydown = e => { if (e.key === "Enter") q.blur(); };
+  qx.onclick = () => { V.q = ""; q.value = ""; qx.hidden = true; drawResults(); updateSearchMeta(); q.focus(); };
+  $("#svcs").onclick = e => { const b = e.target.closest("[data-svc]"); if (!b) return; const id = b.dataset.svc;
+    V.svcs = V.svcs.includes(id) ? V.svcs.filter(x => x !== id) : [...V.svcs, id]; b.setAttribute("aria-pressed", V.svcs.includes(id)); V.shown = 60; drawResults(); };
+  $("#hideSeen").onclick = e => { V.hideSeen = !V.hideSeen; e.currentTarget.setAttribute("aria-pressed", V.hideSeen); drawResults(); };
+  updateSearchMeta();
+  drawResults();
+}
+function updateSearchMeta() {
+  const g = $("#gchip"); if (!g) return;
+  g.innerHTML = V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "";
+  $("#gx")?.addEventListener("click", () => { V.genre = null; updateSearchMeta(); drawResults(); });
+  $$(".filters .seg button").forEach(b => b.setAttribute("aria-pressed", V.type === b.dataset.arg));
+}
+function drawResults() {
+  const box = $("#results"); if (!box) return;
+  const p = me(), ql = norm(V.q);
+  if (!ql && V.genre === null && !V.svcs.length) {
+    const used = new Set();
+    box.innerHTML = `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
+      <div class="gtiles">${DATA.genres.map((g, i) => {
+        const pickT = C.ranked.concat(DATA.byVotes).find(t => t.g.includes(i) && t.b && !used.has(t));
+        if (pickT) used.add(pickT);
+        const n = DATA.titles.filter(t => t.g.includes(i)).length;
+        return `<button class="gtile${C.c.liked.has(i) ? " mine" : ""}" type="button" data-act="genre" data-arg="${i}">${pickT ? `<img loading="lazy" src="${BD}w300${pickT.b}" alt="" onload="this.classList.add('in')">` : ""}
+          <span class="gname">${esc(g)}</span><span class="gn">${fmt(n)}${C.c.liked.has(i) ? " · your taste" : ""}</span></button>`;
+      }).join("")}</div></section>`;
     return;
   }
-  if (expanded) {
-    const r = per.find(x => x.s.id === expanded);
-    if (r) {
-      const list = r.match;
-      content.innerHTML = `<section class="row">
-        <div class="backrow"><button class="btn" type="button" id="back">‹ Back</button></div>
-        <div class="rh"><div><span class="eyebrow${r.owned || r.s.free ? "" : " gold"}">${r.s.free ? "Free to watch" : r.owned ? "You have this" : "From " + (r.s.from ? money(r.s.from) : "?") + " a month"}</span><h2><span class="sw" style="--c:${r.s.color}"></span>${esc(r.s.name)}</h2></div></div>
-        <p class="rsub">${plural(list.length, "title")} ${c.genres.size ? "in your genres" : ""}, best first · ${esc(r.s.tiers)}</p>
-        <div class="grid">${list.slice(0, shown).map(t => card(t, {services: false})).join("")}</div>
-        ${list.length > shown ? `<div><button class="btn" type="button" id="showmore">Show more · ${list.length - shown} left</button></div>` : ""}
-      </section>`;
-      return;
-    }
-    expanded = null;
+  const hide = k => V.hideSeen && (p.log[k] || p.hidden.includes(k));
+  let hits = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && (V.genre === null || t.g.includes(V.genre))
+    && (!V.svcs.length || t.s.some(id => V.svcs.includes(id))) && !hide(key(t)));
+  if (ql) {
+    hits = hits.filter(t => norm(t.n).includes(ql));
+    const rq = t => norm(t.n) === ql ? 0 : norm(t.n).startsWith(ql) ? 1 : 2;
+    hits.sort((a, b) => rq(a) - rq(b) || b.pop - a.pop);
+  } else {
+    const s = new Map(hits.map(t => [t, C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9]));
+    hits.sort((a, b) => s.get(b) - s.get(a));
   }
-  const notGone = t => typed(t) && !c.gone.has(key(t));
-  const take = l => l.filter(notGone).slice(0, 30);
-  const lists = [...new Set(c.ps.flatMap(p => p.list))].map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
-  content.innerHTML =
-      row({eyebrow: {text: together ? "Saved by " + groupName() : "Saved", gold: true}, title: together ? "Our list" : "My list", items: lists})
-    + row({eyebrow: {text: together ? "For " + groupName() : "For you", gold: true}, title: "Top picks", sub: c.genres.size ? "The best-rated titles in your genres, on any service" : "", items: picks.slice(0, 30), big: true})
-    + row({eyebrow: {text: "Across Australia"}, title: "Trending now", items: take(DATA.titles), rank: true})
-    + row({eyebrow: {text: `${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`}, title: "New releases", items: take(DATA.newReleases)})
-    + (type !== "m" ? row({eyebrow: {text: "All-time"}, title: "The big series", items: take(DATA.bigSeries)}) : "")
-    + (type !== "s" ? row({eyebrow: {text: "All-time"}, title: "Blockbuster films", items: take(DATA.blockbusters)}) : "")
-    + `<p class="divider">Service by service</p>`
-    + [...toAdd, ...have, ...free].map((r, n) => row({id: r.s.id, sw: r.s.color, title: esc(r.s.name), services: false,
-        eyebrow: {text: r.s.free ? "Free to watch" : r.owned ? "You have this" : `No. ${n + 1} to add · ${r.s.from ? money(r.s.from) + "/month" : "price to check"}`},
-        sub: `${plural(r.match.length, "title")} ${c.genres.size ? "in your genres" : ""} · ${r.good.toLocaleString("en-AU")} great ones you can't watch elsewhere`,
-        items: r.match.slice(0, 20), all: r.s.id, allLabel: r.match.length > 20 ? `All ${r.match.length.toLocaleString("en-AU")}` : ""})).join("");
+  box.innerHTML = hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}Best for you first</span><h2>${plural(hits.length, "result")}</h2></div></div>
+      <div class="grid">${hits.slice(0, V.shown).map(t => card(t)).join("")}</div>
+      ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
+    : `<p class="none">Nothing here matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. It may not be streaming in Australia, or it's outside the titles we track.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`;
+  $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
 }
 
-/* ---------- sheets ---------- */
-function openSheet(html) {
-  sheet.innerHTML = `<div class="sheet" tabindex="-1" autofocus>${html}</div>`;
-  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); }
-  sheet.querySelector(".x")?.addEventListener("click", () => sheet.close());
+/* ============================== My shows ============================== */
+function vShelf() {
+  const p = me(), g = C.game;
+  const logged = Object.entries(p.log).map(([k, e]) => ({k, e, t: DATA.byKey.get(k)})).filter(x => x.t);
+  const lists = {
+    list: p.list.map(k => DATA.byKey.get(k)).filter(Boolean),
+    watching: logged.filter(x => x.e.s === "p").sort((a, b) => b.e.d.localeCompare(a.e.d)),
+    watched: logged.filter(x => x.e.s === "w"),
+    hidden: p.hidden.map(k => DATA.byKey.get(k)).filter(Boolean),
+  };
+  const tabs = [["list", "Watchlist", lists.list.length], ["watching", "Watching", lists.watching.length], ["watched", "Watched", lists.watched.length], ["hidden", "Hidden", lists.hidden.length]];
+  const n = g.counts;
+  const head = `<section class="shelf-head">
+      <div class="shstats">
+        <div><b>${fmt(n.watched)}</b><span>Watched</span></div>
+        <div><b>${fmt(n.hours)}<small>h</small></b><span>Hours</span></div>
+        <div><b>${n.avg ? n.avg.toFixed(1) : "–"}<small>★</small></b><span>Avg rating</span></div>
+        <div><b>${fmt(n.watching)}</b><span>On the go</span></div>
+      </div>
+      <button class="btn primary" type="button" data-act="quick">${icon("bolt")}Quick rate</button>
+    </section>`;
+  const together = C.others.length ? `<section class="tmatch">${C.others.map(o => { const m = GAME.tasteMatch(p, o, DATA); return `<div class="tm">
+      <span class="tm-av">${avatar(p, "sm")}${avatar(o, "sm")}</span>
+      <span class="tm-txt"><b>${m.pct !== null ? `${m.pct}% taste match` : "Taste match: not enough yet"}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
+      ${m.pct !== null ? `<span class="tm-ring">${ring(m.pct / 100, 56, 5, m.pct >= 80 ? "var(--good)" : "var(--gold)")}<b>${m.pct}</b></span>` : ""}</div>`; }).join("")}</section>
+    ${C.others.map(o => row({eyebrow: `${esc(o.name)} wants to watch`, title: "Their list", items: o.list.map(k => DATA.byKey.get(k)).filter(t => t && !p.log[key(t)])})).join("")}` : "";
+  const seg = `<div class="seg wide" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
+  const empty = (title, txt, quick) => `<div class="emptystate">${icon(quick ? "bolt" : "bookmark", "big")}<b>${title}</b><p>${txt}</p>${quick ? `<button class="btn primary" type="button" data-act="quick">Quick rate</button>` : `<a class="btn primary" href="#home">Discover</a>`}</div>`;
+  let body = "";
+  if (V.shelf === "list") body = lists.list.length ? `<div class="grid">${lists.list.map(t => card(t)).join("")}</div>` : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
+  if (V.shelf === "hidden") body = lists.hidden.length ? `<div class="grid">${lists.hidden.map(t => card(t)).join("")}</div>` : empty("Nothing hidden", "Titles you mark Not for me disappear from your picks and wait here.");
+  if (V.shelf === "watching") body = lists.watching.length ? `<div class="grid">${lists.watching.map(x => card(x.t)).join("")}</div>` : empty("Nothing on the go", "Mark a series as Watching to track your season and find it here.");
+  if (V.shelf === "watched") {
+    if (!lists.watched.length) body = empty("Nothing watched yet", "Rate shows you've already seen and start levelling up.", true);
+    else {
+      const sorts = `<div class="seg sm">${[["recent", "Recent"], ["rating", "Top rated"]].map(([v, l]) => `<button type="button" data-act="sort" data-arg="${v}" aria-pressed="${V.sort === v}">${l}</button>`).join("")}</div>`;
+      if (V.sort === "rating") body = sorts + `<div class="grid">${[...lists.watched].sort((a, b) => b.e.r - a.e.r || b.e.d.localeCompare(a.e.d)).map(x => card(x.t)).join("")}</div>`;
+      else {
+        const live = lists.watched.filter(x => !x.e.q).sort((a, b) => b.e.d.localeCompare(a.e.d));
+        const back = lists.watched.filter(x => x.e.q);
+        const byM = {};
+        live.forEach(x => (byM[x.e.d.slice(0, 7)] ||= []).push(x));
+        body = sorts + Object.entries(byM).map(([m, xs]) => {
+          const hrs = Math.round(xs.reduce((s, x) => s + GAME.minutes(x.t, x.e), 0) / 60);
+          return `<div class="mhead"><b>${monthLabel(m)}</b><span>${plural(xs.length, "title")} · ${hrs} h</span></div><div class="grid">${xs.map(x => card(x.t)).join("")}</div>`;
+        }).join("") + (back.length ? `<div class="mhead"><b>Seen before</b><span>${plural(back.length, "title")} from Quick rate</span></div><div class="grid">${back.map(x => card(x.t)).join("")}</div>` : "");
+      }
+    }
+  }
+  return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">My shows</h1></div>${head}${together}${seg}<div class="shelf-body">${body}</div>`;
 }
-sheet.addEventListener("close", () => document.body.classList.remove("locked"));
+
+/* ============================== Progress ============================== */
+function vTrophies() {
+  const p = me(), g = C.game, L = g.level, st = g.streak;
+  const qs = GAME.quests(p, DATA, C.pick), rc = GAME.recap(p, DATA);
+  const bs = [...g.badges].sort((a, b) => b.tier - a.tier || b.pct - a.pct);
+  const taste = GAME.tasteProfile(p, DATA).filter(x => x.n || x.w).sort((a, b) => b.w - a.w);
+  const tmax = Math.max(1, ...taste.map(x => Math.abs(x.w)));
+  const board = S.profiles.length > 1 ? S.profiles.map(x => ({x, s: GAME.summary(x, DATA, {others: S.profiles.filter(y => y !== x)})})).sort((a, b) => b.s.xp.total - a.s.xp.total) : [];
+  const parts = g.xp.parts;
+  return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Progress</h1></div>
+    <section class="lvl">
+      <div class="lvl-ring">${ring(L.pct, 148, 10)}<span><small>Level</small><b>${L.level}</b></span></div>
+      <div class="lvl-txt">
+        <span class="eyebrow gold">${fmt(L.xp)} XP</span>
+        <h2 class="xl">${esc(L.name)}</h2>
+        <div class="xpbar"><i style="width:${L.pct * 100}%"></i></div>
+        <p class="muted">${fmt(L.toNext)} XP to level ${L.level + 1}</p>
+        <div class="xpparts">${[["Watching", parts.watchXp], ["Ratings", parts.rateXp], ["Badges", parts.badgeXp], ["Challenges", parts.questXp], ["Watchlist", parts.listXp]].filter(([, v]) => v).map(([l, v]) => `<span><b>${fmt(v)}</b>${l}</span>`).join("")}</div>
+      </div>
+    </section>
+    <div class="cols">
+      <section class="panel streak${st.activeThisWeek ? " hot" : ""}">
+        <span class="eyebrow">Weekly streak</span>
+        <div class="st-main">${icon("flame", "flame-big")}<b>${st.current}</b><span>week${st.current === 1 ? "" : "s"} in a row</span></div>
+        <div class="weeks">${st.last8.map((on, i) => `<span class="${on ? "on" : ""}${i === 7 ? " now" : ""}" title="${i === 7 ? "This week" : `${7 - i} week${7 - i === 1 ? "" : "s"} ago`}"></span>`).join("")}</div>
+        <p class="muted small">${st.activeThisWeek ? "You're on the board this week." : st.current ? "Log something this week to keep it alive." : "Watch something this week to start a streak."} Best: ${plural(st.best, "week")}.</p>
+      </section>
+      <section class="panel">
+        <span class="eyebrow">${monthName()} so far</span>
+        <div class="recap">
+          <div><b>${rc.n}</b><span>Watched</span></div><div><b>${rc.hours}<small>h</small></b><span>Watching time</span></div>
+          <div><b class="sm">${rc.topGenre ? esc(rc.topGenre) : "–"}</b><span>Top genre</span></div>
+          <div><b class="sm">${rc.best ? esc(rc.best.n) : "–"}</b><span>${rc.best ? `Best rated · ${rc.bestR}★` : "Best rated"}</span></div>
+        </div>
+      </section>
+    </div>
+    <section class="row"><div class="rh"><div><span class="eyebrow">Resets on the 1st · ${qs.filter(q => q.done).length}/${qs.length} done</span><h2>${monthName()} challenges</h2></div></div>
+      <div class="qlist">${qs.map(q => `<div class="qrow${q.done ? " done" : ""}"><span class="qi">${icon(q.done ? "check" : q.icon)}</span>
+        <span class="qt"><b>${esc(q.name)}</b><span>${esc(q.desc)}</span><span class="qbar"><i style="width:${q.have / q.goal * 100}%"></i></span></span>
+        <span class="qx"><b>${q.have}/${q.goal}</b><span>+${q.xp} XP</span></span></div>`).join("")}</div></section>
+    ${valueBlock(false)}
+    <section class="row"><div class="rh"><div><span class="eyebrow">${bs.filter(b => b.tier).length} of ${bs.length} unlocked · Bronze, Silver, Gold</span><h2>Badges</h2></div></div>
+      <div class="badges">${bs.map(b => `<div class="badge t${b.tier}">${medal(b, 72)}<b>${esc(b.name)}</b><span>${esc(b.desc)}</span>
+        <small>${b.tier === 3 ? "Maxed out" : b.single ? "Locked" : `${fmt(b.have)} / ${fmt(b.next)} for ${GAME.TIER[b.tier + 1]}`}</small></div>`).join("")}</div></section>
+    ${taste.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Learned from your ratings and picks</span><h2>Your taste</h2></div></div>
+      <ol class="taste">${taste.slice(0, 10).map(x => `<li><span class="nm">${esc(x.name)}</span><span class="track${x.w < 0 ? " neg" : ""}"><i style="width:${Math.abs(x.w) / tmax * 100}%"></i></span>
+        <span class="tv">${x.avg ? `${x.avg.toFixed(1)}★ · ${x.n}` : "picked"}</span></li>`).join("")}</ol></section>` : ""}
+    ${board.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">On this device</span><h2>Leaderboard</h2></div></div>
+      <ol class="board">${board.map(({x, s}, i) => `<li class="${x === p ? "me" : ""}"><span class="pos">${i + 1}</span>${avatar(x, "sm")}<span class="bn"><b>${esc(x.name)}</b><span>Level ${s.level.level} · ${esc(s.level.name)}</span></span>
+        <span class="bx"><b>${fmt(s.xp.total)}</b><span>XP</span></span><span class="bs">${icon("flame")}${s.streak.current}</span></li>`).join("")}</ol></section>` : ""}`;
+}
+
+/* ============================== sheets ============================== */
+function openSheet(html, cls = "") {
+  sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`;
+  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); }
+  $(".x", sheet)?.addEventListener("click", () => sheet.close());
+}
+sheet.addEventListener("close", () => { document.body.classList.remove("locked"); refreshers = []; });
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 
 function openDetail(k) {
   const t = DATA.byKey.get(k); if (!t) return;
-  const p = me(), c = DATA.svc[t.s[0]]?.color || "#8b94a8";
-  const others = S.profiles.filter(x => x !== p && x.list.includes(k)).map(x => x.name);
+  const c = DATA.svc[t.s[0]]?.color || "#8b94a8";
   const paint = () => {
-    const on = p.list.includes(k), seen = p.seen.includes(k), hidden = p.hidden.includes(k);
-    const scrollTop = sheet.querySelector(".sheet")?.scrollTop || 0;
+    const p = me(), e = p.log[k], on = p.list.includes(k), hid = p.hidden.includes(k);
+    const st = e?.s === "w" ? "watched" : e?.s === "p" ? "watching" : hid ? "hidden" : on ? "want" : "";
+    const scrollTop = $(".sheet", sheet)?.scrollTop || 0;
+    const friends = others().map(o => ({o, e: o.log[k], l: o.list.includes(k)})).filter(x => x.e || x.l);
+    const states = [["want", "bookmark", on ? "On my list" : "My list"], ...(t.t === "s" ? [["watching", "play", "Watching"]] : []), ["watched", "check", "Watched"], ["hidden", "x", "Not for me"]];
     openSheet(`
-      <div class="art">${t.b ? backdrop(t.b, "") : t.p ? img(POSTER + t.p, "blur in", true) : ""}</div>
-      <button class="x" type="button" aria-label="Close">×</button>
+      <div class="art">${t.b ? backdrop(t.b) : t.p ? img(POSTER + t.p, "blur", true) : ""}</div>
+      <button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="sbody">
-        <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "in", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
-          <div><h2>${esc(t.n)}</h2><div class="meta">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : ""].filter(Boolean).join("<span>·</span>")}</div>
-          <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
-        ${others.length ? `<span class="also">♥ On ${esc(others.join(" and "))}'s list too</span>` : ""}
+        <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
+          <div><h2>${esc(t.n)}</h2>
+            <div class="meta">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : "", runtime(t)].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
+        ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
+        <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
+        ${e ? `<div class="rate">
+            <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
+            <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
+            ${e.s === "p" ? `<div class="season"><span>Season</span><button type="button" data-se="-1" aria-label="Previous season">${icon("minus")}</button><b>${e.se || 1}</b><button type="button" data-se="1" aria-label="Next season">${icon("plus")}</button><span>${t.ss ? `of ${t.ss}` : ""}</span><button class="btn sm" type="button" data-st="watched">${icon("check")}Finished it</button></div>` : ""}
+          </div>` : `<p class="hint">${icon("star")}<span>Mark it <b>Watched</b> to rate it and earn XP.</span></p>`}
         ${t.o ? `<p class="ov">${esc(t.o)}</p>` : ""}
-        <div class="acts">
-          <button class="btn ${on ? "" : "primary"}" type="button" data-do="list">${on ? "✓ Listed" : "+ My list"}</button>
-          <button class="btn" type="button" data-do="seen" aria-pressed="${seen}">${seen ? "✓ Seen" : "Seen it"}</button>
-          <button class="btn" type="button" data-do="hidden" aria-pressed="${hidden}">${hidden ? "✓ Hidden" : "Not for me"}</button>
-        </div>
         <div class="where"><span class="eyebrow">Where to watch</span>${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
           `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
-        <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Trailer and full details ›</a>
+        <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Trailer and full details${icon("chev")}</a>
       </div>`);
-    sheet.querySelector(".sheet").scrollTop = scrollTop;
-    sheet.querySelector(".acts").onclick = e => {
-      const b = e.target.closest("[data-do]"); if (!b) return;
-      const f = b.dataset.do, was = p[f].includes(k);
-      p[f] = was ? p[f].filter(x => x !== k) : [...p[f], k];
-      if (!was && f !== "list") p.list = p.list.filter(x => x !== k);
-      if (!was && f === "list") { p.seen = p.seen.filter(x => x !== k); p.hidden = p.hidden.filter(x => x !== k); }
-      if (!was && f === "seen") p.hidden = p.hidden.filter(x => x !== k);
-      if (!was && f === "hidden") p.seen = p.seen.filter(x => x !== k);
-      save(); paint(); draw();
+    $(".sheet", sheet).scrollTop = scrollTop;
+    $(".sbody", sheet).onclick = ev => {
+      const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]");
+      if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n);
+      else if (r) act(p2 => rate(p2, k, Number(r.dataset.r)), t.n);
+      else if (se) act(p2 => { const e2 = p2.log[k]; e2.se = Math.max(1, Math.min(t.ss || 99, (e2.se || 1) + Number(se.dataset.se))); e2.d = GAME.today(); }, t.n);
+    };
+  };
+  refreshers = [paint];
+  paint();
+}
+
+/* ============================== Quick rate ============================== */
+function quickRate(intro) {
+  const p = me();
+  const c = context(), score = scorer(c);
+  const seen = new Set([...Object.keys(p.log), ...p.hidden, ...p.list, ...p.skip]);
+  // Famous titles first (you're most likely to have seen them), nudged towards your taste.
+  const pool = DATA.byVotes.slice(0, 1500).filter(t => t.p && !seen.has(key(t)))
+    .map(t => [Math.log10(t.v + 10) * 2 + (score(t) !== null ? 1.2 : 0) + Math.random() * 0.8, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  let i = 0, done = 0, xpRun = 0;
+  const history = [];
+  refreshers = [];
+  session = {xp: 0, level: null, badges: []};
+  sheet.addEventListener("close", () => {
+    const s = session; session = null;
+    if (s && done && (s.level || s.badges.length)) celebrate({level: s.level, badges: s.badges, xp: s.xp, title: `Quick rate · ${plural(done, "rating")}`});
+    else if (s && s.xp > 0) toast(`+${fmt(s.xp)} XP`, `Quick rate · ${plural(done, "rating")}`);
+  }, {once: true});
+  const paint = () => {
+    const t = pool[i], nxt = pool.slice(i + 1, i + 3);
+    if (!t) { openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain center"><h2>That's the lot</h2><p class="muted">You've been through every famous title. Impressive.</p></div>`, "qr"); return; }
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="qr-top"><span class="eyebrow gold">Quick rate</span><b>${intro && !done ? "Seen any of these?" : `${plural(done, "rated", "rated")} · +${fmt(xpRun)} XP`}</b>
+        <button class="btn sm quiet" type="button" id="qundo" ${history.length ? "" : "disabled"}>${icon("undo")}Undo</button></div>
+      <div class="deck">
+        ${nxt.map((n, j) => `<div class="dcard behind b${j + 1}">${img(POSTER + n.p, "in", true)}</div>`).reverse().join("")}
+        <div class="dcard" id="dcard">${img(POSTER + t.p, "in", true)}
+          <span class="dlabel left">Haven't seen</span><span class="dlabel right">Want to watch</span>
+          <div class="dinfo"><b>${esc(t.n)}</b><span>${t.t === "m" ? "Film" : "Series"}${t.y ? ` · ${t.y}` : ""}${t.r ? ` · ★ ${t.r.toFixed(1)}` : ""}</span></div></div>
+      </div>
+      <p class="qr-q">Seen it? Tap the stars.</p>
+      <div class="rate-s big" role="group" aria-label="Rate it">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}: ${RATE_WORDS[n]}">${icon("star")}</button>`).join("")}</div>
+      <div class="qr-btns"><button class="btn" type="button" data-q="skip">${icon("back")}Haven't seen</button><button class="btn" type="button" data-q="want">${icon("bookmark")}Want to watch</button></div>
+      <p class="muted small center">Swipe left to skip, right to add to your list.</p>`, "qr");
+    const card = $("#dcard");
+    let busy = false;
+    const go = (kind, n) => {
+      if (busy) return; busy = true;
+      const k = key(t), snap = JSON.stringify(me());
+      card.classList.add(kind === "skip" ? "fly-left" : kind === "want" ? "fly-right" : "fly-up");
+      setTimeout(() => {
+        const gained = act(p2 => {
+          if (kind === "skip") p2.skip = [...p2.skip.slice(-600), k];
+          if (kind === "want" && !p2.list.includes(k)) p2.list.push(k);
+          if (kind === "rate") { p2.log[k] = {s: "w", r: n, d: GAME.today(), q: 1}; p2.list = p2.list.filter(x => x !== k); }
+        }, t.n);
+        history.push({snap, gained, rated: kind === "rate"});
+        if (kind === "rate") done++;
+        xpRun += Math.max(0, gained);
+        i++; paint();
+      }, 230);
+    };
+    $$(".rate-s button", sheet).forEach(b => b.onclick = () => { $$(".rate-s button", sheet).forEach((x, j) => x.classList.toggle("on", j < Number(b.dataset.r))); go("rate", Number(b.dataset.r)); });
+    $$("[data-q]", sheet).forEach(b => b.onclick = () => go(b.dataset.q));
+    $("#qundo").onclick = () => {
+      const h = history.pop(); if (!h) return;
+      const restored = migrate(JSON.parse(h.snap));
+      S.profiles = S.profiles.map(x => x.id === restored.id ? restored : x);
+      save(); i--; if (h.rated) done--; xpRun -= Math.max(0, h.gained); refresh(); paint();
+    };
+    let x0 = null, dx = 0;
+    card.onpointerdown = e => { x0 = e.clientX; card.setPointerCapture(e.pointerId); card.classList.add("drag"); };
+    card.onpointermove = e => { if (x0 === null) return; dx = e.clientX - x0; card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; card.dataset.dir = dx > 40 ? "right" : dx < -40 ? "left" : ""; };
+    card.onpointerup = card.onpointercancel = () => {
+      if (x0 === null) return; x0 = null; card.classList.remove("drag");
+      if (dx > 90) go("want"); else if (dx < -90) go("skip"); else { card.style.transform = ""; card.dataset.dir = ""; }
+      dx = 0;
     };
   };
   paint();
 }
 
+/* ============================== profile ============================== */
 function profileSheet() {
-  const p = me();
-  const link = () => `${location.origin}${location.pathname}#share=${enc({v: 1, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list})}`;
-  openSheet(`<button class="x" type="button" aria-label="Close">×</button>
+  const p = me(), g = GAME.summary(p, DATA, {others: others()});
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
     <div class="sbody plain">
-      <div class="shead" style="align-items:center">${avatar(p)}<div><h2>${esc(p.name)}</h2><div class="meta">${p.genres.length ? esc(p.genres.map(g => DATA.genres[g]).join(" · ")) : "No genres picked"}</div></div></div>
-      <div class="stats"><div><b>${p.list.length}</b><span>On my list</span></div><div><b>${p.seen.length}</b><span>Seen</span></div><div><b>${p.hidden.length}</b><span>Not for me</span></div><div><b>${p.owned.length}</b><span>Services I have</span></div></div>
+      <div class="shead mid">${avatar(p, "lg")}<div><h2>${esc(p.name)}</h2><div class="meta">Level ${g.level.level} · ${esc(g.level.name)} · ${fmt(g.xp.total)} XP</div>
+        <div class="meta">${p.genres.length ? esc(p.genres.map(x => DATA.genres[x]).join(" · ")) : "No genres picked"}</div></div></div>
       <div class="panel"><span class="eyebrow gold">Decide together</span>
-        <p>Send your picks to your partner. When they open the link and add you, they can switch on <b>Together</b> to plan for you both. Send it again after you change your list.</p>
-        <div class="btnrow"><button class="btn primary" type="button" id="share">Send my picks</button></div>
+        <p>Send your picks and ratings to your partner. When they open the link and add you, they can switch on <b>Together</b> to plan for you both and see your taste match. Send it again whenever you've watched more.</p>
+        <div class="row-btns"><button class="btn primary" type="button" id="share">${icon("share")}Send my picks</button></div>
         <div id="shared" aria-live="polite"></div></div>
-      <div class="btnrow">
+      <div class="row-btns">
         <button class="btn" type="button" id="edit">Genres and services</button>
         <button class="btn" type="button" id="switch">Switch person</button>
       </div>
       <div class="panel reset"><span class="eyebrow">Reset</span>
-        <div class="resetrow"><div><b>Bring back seen and hidden</b><p class="muted small">Titles you marked Seen it or Not for me show up again.</p></div>
-          <button class="btn" type="button" data-reset="marks"${p.seen.length || p.hidden.length ? "" : " disabled"}>Bring back</button></div>
-        <div class="resetrow"><div><b>Reset my preferences</b><p class="muted small">Clears your genres, services, list and marks, then lets you pick again. Your name stays.</p></div>
+        <div class="resetrow"><div><b>Bring back hidden titles</b><p class="muted small">Everything you marked Not for me shows up again.</p></div>
+          <button class="btn" type="button" data-reset="hidden"${p.hidden.length ? "" : " disabled"}>Bring back</button></div>
+        <div class="resetrow"><div><b>Reset genres and services</b><p class="muted small">Pick your genres and services again. Your ratings and history stay.</p></div>
           <button class="btn" type="button" data-reset="prefs">Reset</button></div>
+        <div class="resetrow"><div><b>Clear watch history</b><p class="muted small">Deletes your ratings, watch log and watchlist. XP, streak and badges go back to zero.</p></div>
+          <button class="btn danger" type="button" data-reset="log"${Object.keys(p.log).length || p.list.length ? "" : " disabled"}>Clear</button></div>
         <div class="resetrow"><div><b>Start over on this device</b><p class="muted small">Removes every profile here, including any shared with you.</p></div>
           <button class="btn danger" type="button" data-reset="all">Start over</button></div>
       </div>
     </div>`);
-  sheet.querySelector("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
-  sheet.querySelector("#switch").onclick = () => { sheet.close(); S.current = null; save(); route(); };
-  // Every reset asks for a second tap, so one stray touch can't wipe anything.
-  sheet.querySelector(".reset").onclick = e => {
+  $("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
+  $("#switch").onclick = () => { sheet.close(); S.current = null; save(); route(); };
+  $(".reset", sheet).onclick = e => {
     const b = e.target.closest("[data-reset]"); if (!b || b.disabled) return;
     if (!b.dataset.armed) {
-      sheet.querySelectorAll("[data-armed]").forEach(x => { delete x.dataset.armed; x.textContent = x.dataset.label; });
+      $$("[data-armed]", sheet).forEach(x => { delete x.dataset.armed; x.textContent = x.dataset.label; });
       b.dataset.label = b.textContent; b.dataset.armed = 1; b.textContent = "Tap again"; return;
     }
     const what = b.dataset.reset;
-    if (what === "marks") { p.seen = []; p.hidden = []; save(); sheet.close(); draw(); }
-    if (what === "prefs") { Object.assign(p, {genres: [], owned: [], list: [], seen: [], hidden: [], setup: false}); save(); sheet.close(); route(); }
+    if (what === "hidden") { p.hidden = []; save(); sheet.close(); refresh(); }
+    if (what === "prefs") { p.genres = []; p.owned = []; p.setup = false; save(); sheet.close(); route(); }
+    if (what === "log") { p.log = {}; p.list = []; p.skip = []; save(); sheet.close(); refresh(); }
     if (what === "all") { S = {profiles: [], current: null, together: false}; save(); sheet.close(); route(); }
   };
-  sheet.querySelector("#share").onclick = async () => {
-    const url = link(), note = sheet.querySelector("#shared");
+  $("#share").onclick = async () => {
+    const url = shareLink(p), note = $("#shared");
     try {
       if (navigator.share) { await navigator.share({title: "Which one this month?", text: `${p.name}'s streaming picks`, url}); note.innerHTML = `<p class="muted small">Sent.</p>`; return; }
     } catch (e) { if (e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(url); note.innerHTML = `<p class="muted small">Link copied. Paste it into a message to your partner.</p>`; }
-    catch (e) { note.innerHTML = `<div class="copyline"><input readonly value="${esc(url)}" aria-label="Share link"></div>`; note.querySelector("input").select(); }
+    catch (e) { note.innerHTML = `<div class="copyline"><input readonly value="${esc(url)}" aria-label="Share link"></div>`; $("input", note).select(); }
   };
+}
+
+/* ============================== rewards ============================== */
+// One XP toast at a time: quick successive gains add up in the same pill.
+let toastEl = null, toastXp = 0, toastTimer = null;
+function toast(big, small) {
+  const box = document.getElementById("toasts");
+  const n = Number(String(big).replace(/[^0-9]/g, "")) || 0;
+  if (toastEl && !toastEl.classList.contains("out")) { toastXp += n; toastEl.classList.remove("bump"); void toastEl.offsetWidth; toastEl.classList.add("bump"); }
+  else {
+    toastXp = n;
+    toastEl = document.createElement("div");
+    toastEl.className = "toast";
+    box.appendChild(toastEl);
+  }
+  toastEl.innerHTML = `${icon("bolt")}<b>+${fmt(toastXp)} XP</b>${small ? `<span>${esc(small)}</span>` : ""}`;
+  clearTimeout(toastTimer);
+  const el = toastEl;
+  toastTimer = setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); if (toastEl === el) toastEl = null; }, 1900);
+}
+const queue = [];
+function celebrate(item) { queue.push(item); if (queue.length === 1) showReward(); }
+function showReward() {
+  const item = queue[0]; if (!item) return;
+  const {level, badges = [], xp, title} = item;
+  const one = !level && badges.length === 1 ? badges[0] : null;
+  const medals = badges.length ? `<div class="rw-medals">${badges.map(b => `<span class="rw-m">${medal(b, level || badges.length > 1 ? 64 : 150)}<b>${esc(b.name)}</b><small style="color:${TIER_COL[b.tier]}">${GAME.TIER[b.tier]}</small></span>`).join("")}</div>` : "";
+  let html;
+  if (one) html = `${medal(one, 150)}<span class="eyebrow" style="color:${TIER_COL[one.tier]}">${GAME.TIER[one.tier]} badge unlocked</span><h2>${esc(one.name)}</h2>
+       <p>${esc(one.desc)}: ${fmt(one.have)}.${one.tier < 3 && !one.single ? ` ${GAME.TIER[one.tier + 1]} at ${fmt(one.next)}.` : ""}</p>`;
+  else if (level) html = `<div class="rw-ring">${ring(1, 168, 10)}<span><small>Level</small><b>${level.level}</b></span></div>
+       <span class="eyebrow gold">${title || "Level up"}${xp ? ` · +${fmt(xp)} XP` : ""}</span><h2>${esc(level.name)}</h2>
+       ${badges.length ? `<p>Plus ${plural(badges.length, "badge")} unlocked</p>${medals}` : `<p>On to level ${level.level + 1}.</p>`}`;
+  else html = `<span class="eyebrow gold">${title || "Badges unlocked"}${xp ? ` · +${fmt(xp)} XP` : ""}</span><h2>${plural(badges.length, "new badge")}</h2>${medals}`;
+  reward.innerHTML = `<div class="rw">${html}<button class="btn primary big" type="button" id="rwok">Nice</button></div>`;
+  if (!reward.open) reward.showModal();
+  confetti(level ? 220 : 150, one ? TIER_COL[one.tier] : null);
+  $("#rwok").onclick = () => reward.close();
+}
+reward.addEventListener("close", () => { queue.shift(); if (queue.length) setTimeout(showReward, 200); });
+reward.addEventListener("click", e => { if (e.target === reward) reward.close(); });
+
+function confetti(n, accent) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = document.getElementById("confetti"), ctx = cv.getContext("2d");
+  const dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cols = [accent || "#ffd84a", "#ff4d4d", "#5b8cff", "#2fd6c5", "#b48cff", "#ff9a3d", "#ffffff"];
+  const ps = Array.from({length: n}, () => ({x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .42, vx: (Math.random() - .5) * 14, vy: -Math.random() * 15 - 5,
+    r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - .5) * .4, c: cols[Math.floor(Math.random() * cols.length)], w: Math.random() > .5}));
+  const t0 = performance.now();
+  let last = t0;
+  (function frame(t) {
+    const dt = Math.min(2, (t - last) / 16.7); last = t;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const q of ps) {
+      q.vy += .42 * dt; q.vx *= .985; q.x += q.vx * dt; q.y += q.vy * dt; q.a += q.va * dt;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a); ctx.fillStyle = q.c;
+      if (q.w) ctx.fillRect(-q.r / 2, -q.r / 4, q.r, q.r / 2); else { ctx.beginPath(); ctx.arc(0, 0, q.r / 2.4, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+    if (t - t0 < 2600) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })(t0);
 }
