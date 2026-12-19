@@ -2617,6 +2617,8 @@ function profileSheet() {
   });
   $("#pasteform").onsubmit = e => {
     e.preventDefault();
+    const pk = $("#pastelink").value.match(/#pick=([A-Za-z0-9._~%-]+)/);      // a Pick together link works here too
+    if (pk && PICK.decode(pk[1])) { pendingPick = pk[1]; sheet.close(); setTimeout(openPickLink, 50); return; }
     const m = $("#pastelink").value.match(/#share=([A-Za-z0-9_-]+)/);
     let x = null; try { x = m && dec(m[1]); } catch (err) {}
     if (!x) { $("#pastenote").innerHTML = `<p class="small">That doesn't look like a link from this guide. Ask them to send it again.</p>`; return; }
@@ -2782,7 +2784,8 @@ function openPickLink() {
       const y = mineB && mineB.x.keys.join() === x.keys.join() ? {...x, b: mineB.x.b, bn: mineB.x.bn} : {...x, b: [], bn: me()?.name || ""};
       return pkOpen({x: y, role: "b", phase: y.b.length >= y.a.length ? "result" : "intro"});
     }
-    if (mineA || (!mineB && me() && me().name === x.an)) { pkKeep(x, "a", {sent: 1}); return pkOpen({x, role: "a", sent: 1, phase: "result", fresh: 1}); }
+    // Matches sent back are for the person who started the pick, even on a phone (or in Safari) that has no record of it.
+    if (mineA || (!mineB && (me() ? me().name !== x.bn || me().name === x.an : true))) { pkKeep(x, "a", {sent: 1}); return pkOpen({x, role: "a", sent: 1, phase: "result", fresh: 1}); }
     pkOpen({x, role: "b", phase: "result"});
   };
   if (x.keys.some(k => !DATA.byKey.has(k)) && !ALL) {                  // an older link: the full index may still know them
