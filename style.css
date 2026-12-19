@@ -1576,11 +1576,11 @@ dialog:not([open]) > .rw{transform:scale(.94);opacity:0}
    (iOS only shows :active with a touch listener on the page: see ontouchstart on <body>.) */
 :is(.fopts button,.bell,.avbtn,.chip-stat,.x,.clear,.koc-thumbs button,.pk-pic,.qa-stars button,.epgrid button,.plans button,
   .answer,.quest,.person,.wrap-posters button,.tc,.sback,.textlink,.rec-sub,.why,.pn,.toast.undo button,.tg-match,.cmp-choose summary,
-  .imp-src button,.upd button,.soon button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it){transition:scale var(--t-fast) var(--ease)}
+  .imp-src button,.upd button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it){transition:scale var(--t-fast) var(--ease)}
 :is(.fopts button,.bell,.avbtn,.chip-stat,.x,.clear,.koc-thumbs button,.pk-pic,.qa-stars button,.epgrid button,.plans button,
   .answer,.person,.wrap-posters button,.tc,.sback,.textlink,.rec-sub,.why,.pn,.toast.undo button,.tg-match,.cmp-choose summary):active{scale:var(--press)}
 /* Wide rows shrink less, or they look like they're falling away. */
-:is(.quest,.imp-src button,.upd button,.soon button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it):active{scale:.985}
+:is(.quest,.imp-src button,.upd button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it):active{scale:.985}
 .bars a:active,.upd button:active,.imp-src button:active,.start li > *:active{background-color:var(--s2)}
 .seg button{transition:background .15s,color .15s,scale var(--t-fast) var(--ease)}
 .seg button:active{scale:.95}
