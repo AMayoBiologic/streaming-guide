@@ -14,4 +14,4 @@ A small static site: what's on each Australian streaming service, matched to the
   - `data/seen.json`: first date each title was seen on each service; the first run is the baseline, so "Just added" fills in from the following week.
 - `.github/workflows/refresh.yml`: runs the fetch weekly (Monday 2 am Perth) and on demand.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data comes from JustWatch.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data comes from JustWatch. IMDb ratings: information courtesy of IMDb (https://www.imdb.com), used with permission, from its non-commercial datasets.

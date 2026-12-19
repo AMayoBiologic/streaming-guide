@@ -887,3 +887,29 @@ footer a{color:var(--ink2)}
 .lg-tag{font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
 .lg-h .textlink{margin-left:auto}
 .backup label.btn{cursor:pointer}
+
+/* ============ Search filters, IMDb, people ============ */
+.filters.sorts{align-items:center;gap:10px;margin-top:-4px}
+.fbtn{position:relative}
+.fbtn.on{border-color:var(--gold);color:var(--gold)}
+.fbtn i{font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--gold);color:var(--on-c);font-size:.68rem;font-weight:800;display:grid;place-items:center}
+.fsheet{gap:18px}
+.fgroup{display:flex;flex-direction:column;gap:8px}
+.fopts{display:flex;flex-wrap:wrap;gap:6px}
+.fopts button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--s2);font-weight:600;font-size:.88rem;color:var(--ink2)}
+.fopts button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--on-c)}
+.fbtns{position:sticky;bottom:0;display:flex;gap:10px;justify-content:space-between;padding:12px 0 calc(4px + var(--sb));background:linear-gradient(transparent,var(--s1) 30%)}
+.fbtns .primary{flex:1}
+.imdb{display:inline-flex;align-items:center;height:15px;padding:0 4px;margin-right:4px;border-radius:3px;background:#f5c518;color:#000;font-size:.62rem;font-weight:900;letter-spacing:-.01em;font-family:var(--body)}
+.scores{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.score{display:inline-flex;align-items:baseline;gap:5px;padding:6px 10px;border-radius:10px;background:var(--s2);text-decoration:none;color:var(--ink)}
+.score b{font-family:var(--display);font-weight:900;font-size:1.25rem;line-height:1}
+.score small{font-size:.72rem;color:var(--muted);font-weight:600}
+.score .imdb{align-self:center}
+.score .star{color:var(--gold)}
+.imdb-s:hover{background:var(--s3)}
+.people .chip{--c:var(--gold)}
+.people .chip .ic{width:15px;height:15px;color:var(--muted)}
+.people .chip small{color:var(--muted);font-weight:600}
+.pn{background:none;border:0;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink) 30%,transparent);text-underline-offset:3px;cursor:pointer}
+.pn:hover{color:var(--gold)}

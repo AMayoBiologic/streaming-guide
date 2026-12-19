@@ -29,6 +29,7 @@ const I = {
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
   spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
@@ -60,7 +61,8 @@ const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const reward = document.getElementById("reward");
 let DATA, S = load(), pendingShare = null;
-const V = {tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, shelf: "list", sort: "recent", expanded: null};
+const V = {tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
+  f: {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"}, shelf: "list", sort: "recent", expanded: null};
 
 function load() {
   let s;
@@ -458,7 +460,7 @@ function shell() {
   app.innerHTML = `<header class="bar" id="bar"></header><nav class="tabs" id="tabs" aria-label="Sections"></nav><div id="view"></div>
     <footer>
       <p>Catalogue ${DATA.sample ? "is sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}))} and refreshed weekly. Prices are per month in AUD, checked December 2026, and change often: check the service before you subscribe.</p>
-      <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: information courtesy of <a href="https://www.imdb.com" rel="noopener">IMDb</a>, used with permission, for personal and non-commercial use.</p>
     </footer>`;
   renderView();
 }
@@ -521,7 +523,7 @@ function card(t, o = {}) {
   const prog = e?.s === "p" ? `<span class="prog"><i style="width:${t.ss ? Math.min(100, ((e.se || 1) - .5) / t.ss * 100) : 50}%"></i></span>` : "";
   const air = o.air !== false ? airing(t) : null;
   const sub = o.note ? `<span class="cm note">${esc(o.note)}</span>` : e?.r ? stars(e.r, "sm") : e?.s === "p" ? (air && air.n <= 7 ? `<span class="cm note">${esc(air.short)}</span>` : null) ||  `<span class="cm">Season ${e.se || 1}${t.ss ? ` of ${t.ss}` : ""}</span>`
-    : `<span class="cm">${t.y || ""}${t.r ? `<span class="dotsep"></span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>`;
+    : `<span class="cm">${t.y || ""}${t.ir ? `<span class="dotsep"></span><span class="imdb">IMDb</span>${t.ir.toFixed(1)}` : t.r ? `<span class="dotsep"></span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>`;
   const where = o.services !== false && first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>` : "";
   return `<button class="card" type="button" data-open="${k}">
     <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${o.rank ? `<span class="rank">${o.rank}</span>` : ""}${flag}${prog}</span>
@@ -688,7 +690,9 @@ function vSearch() {
   return `<div class="searchbar" id="sbar">
       <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search ${fmt(DATA.titles.length)} shows and films" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
     </div>
-    <div class="filters">${typeSeg()}<button class="chip sm toggle" type="button" id="hideSeen" aria-pressed="${V.hideSeen}">${icon("check")}Hide what I've seen</button><span id="gchip"></span></div>
+    <div class="filters">${typeSeg()}<button class="chip sm toggle" type="button" id="hideSeen" aria-pressed="${V.hideSeen}">${icon("check")}Hide what I've seen</button><button class="chip sm fbtn${activeFilters().length ? " on" : ""}" type="button" id="fopen">${icon("sliders")}Filters${activeFilters().length ? `<i>${activeFilters().length}</i>` : ""}</button><span id="gchip"></span></div>
+    <div class="filters sorts"><span class="muted small">Sort</span><div class="seg sm" role="group" aria-label="Sort" id="order">${[["you", "Best for you"], ["rated", "Top rated"], ["new", "Newest"], ["pop", "Popular"]].map(([v, l]) =>
+      `<button type="button" data-o="${v}" aria-pressed="${V.order === v}">${l}</button>`).join("")}</div></div>
     <div class="chips scrollx" id="svcs">${svcChips}</div>
     <div id="results"></div>`;
 }
@@ -701,19 +705,26 @@ function bindSearch() {
   $("#svcs").onclick = e => { const b = e.target.closest("[data-svc]"); if (!b) return; const id = b.dataset.svc;
     V.svcs = V.svcs.includes(id) ? V.svcs.filter(x => x !== id) : [...V.svcs, id]; b.setAttribute("aria-pressed", V.svcs.includes(id)); V.shown = 60; drawResults(); };
   $("#hideSeen").onclick = e => { V.hideSeen = !V.hideSeen; e.currentTarget.setAttribute("aria-pressed", V.hideSeen); drawResults(); };
+  $("#fopen").onclick = filtersSheet;
+  $("#order").onclick = e => { const b = e.target.closest("[data-o]"); if (!b) return; V.order = b.dataset.o; $$("#order button").forEach(x => x.setAttribute("aria-pressed", x === b)); V.shown = 60; drawResults(); };
+  loadPeople();
   updateSearchMeta();
   drawResults();
 }
 function updateSearchMeta() {
   const g = $("#gchip"); if (!g) return;
-  g.innerHTML = V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "";
+  g.innerHTML = (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
+    + (V.person ? `<button class="chip sm" type="button" id="px" aria-pressed="true">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
+    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-pressed="true">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("");
+  $$("[data-fx]", g).forEach(b => b.addEventListener("click", () => { V.f[b.dataset.fx] = F0[b.dataset.fx]; renderView(true); }));
   $("#gx")?.addEventListener("click", () => { V.genre = null; updateSearchMeta(); drawResults(); });
+  $("#px")?.addEventListener("click", () => { V.person = null; updateSearchMeta(); drawResults(); });
   $$(".filters .seg button").forEach(b => b.setAttribute("aria-pressed", V.type === b.dataset.arg));
 }
 function drawResults() {
   const box = $("#results"); if (!box) return;
   const p = me(), ql = norm(V.q);
-  if (!ql && V.genre === null && !V.svcs.length) {
+  if (!ql && V.genre === null && !V.svcs.length && !V.person && !activeFilters().length && V.order === "you") {
     const used = new Set();
     box.innerHTML = `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
       <div class="gtiles">${DATA.genres.map((g, i) => {
@@ -726,20 +737,35 @@ function drawResults() {
     return;
   }
   const hide = k => V.hideSeen && (p.log[k] || p.hidden.includes(k));
+  const person = V.person && PEOPLE ? PEOPLE.find(x => x.name === V.person) : null;
+  if (V.person && !PEOPLE) { box.innerHTML = `<p class="none">Loading…</p>`; loadPeople(); return; }
+  const pkeys = person ? new Set(person.keys) : null;
   let hits = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && (V.genre === null || t.g.includes(V.genre))
-    && (!V.svcs.length || t.s.some(id => V.svcs.includes(id))) && !hide(key(t)));
+    && (!V.svcs.length || t.s.some(id => V.svcs.includes(id))) && !hide(key(t)) && (!pkeys || pkeys.has(key(t))));
+  hits = hits.filter(filterFn());
+  const ppl = ql && !V.person ? peopleMatching(ql) : [];
+  const orders = {
+    rated: (a, b) => (ratingOf(b) || 0) - (ratingOf(a) || 0) || (b.iv || b.v) - (a.iv || a.v),
+    new: (a, b) => (b.y || 0) - (a.y || 0) || b.pop - a.pop,
+    pop: (a, b) => b.pop - a.pop,
+  };
   if (ql) {
     hits = hits.filter(t => norm(t.n).includes(ql));
     const rq = t => norm(t.n) === ql ? 0 : norm(t.n).startsWith(ql) ? 1 : 2;
-    hits.sort((a, b) => rq(a) - rq(b) || b.pop - a.pop);
-  } else {
+    hits.sort(V.order === "you" ? (a, b) => rq(a) - rq(b) || b.pop - a.pop : orders[V.order]);
+  } else if (V.order !== "you") hits.sort(orders[V.order]);
+  else {
     const s = new Map(hits.map(t => [t, C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9]));
     hits.sort((a, b) => s.get(b) - s.get(a));
   }
-  box.innerHTML = hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}Best for you first</span><h2>${plural(hits.length, "result")}</h2></div></div>
+  const orderLabel = {you: "Best for you first", rated: `Top rated on ${V.f.src === "imdb" ? "IMDb" : "TMDB"} first`, new: "Newest first", pop: "Most popular first"}[V.order];
+  const pplHtml = ppl.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Cast and crew</span><h2>People</h2></div></div>
+      <div class="chips people">${ppl.map(x => `<button class="chip" type="button" data-person="${esc(x.name)}">${icon("users")}${esc(x.name)}<small>${x.keys.length}</small></button>`).join("")}</div></section>` : "";
+  box.innerHTML = pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
-    : `<p class="none">Nothing here matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. It may not be streaming in Australia, or it's outside the titles we track.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`;
+    : ppl.length ? "" : `<p class="none">Nothing here matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. It may not be streaming in Australia, or it's outside the titles we track.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`);
+  $(".people", box)?.addEventListener("click", e => { const b = e.target.closest("[data-person]"); if (b) { V.person = b.dataset.person; V.q = ""; $("#q").value = ""; $("#qx").hidden = true; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); } });
   $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
 }
 
@@ -1167,7 +1193,8 @@ function openDetail(k) {
       <div class="sbody" data-k="${k}">
         <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
           <div><h2>${esc(t.n)}</h2>
-            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : ""].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="scores">${t.ir ? `<a class="score imdb-s" href="https://www.imdb.com/title/${esc(t.im)}/" target="_blank" rel="noopener"><span class="imdb">IMDb</span><b>${t.ir.toFixed(1)}</b><small>${t.iv >= 1000 ? fmt(t.iv / 1000) + "k" : fmt(t.iv)}</small></a>` : ""}${t.r ? `<span class="score"><span class="star">★</span><b>${t.r.toFixed(1)}</b><small>TMDB</small></span>` : ""}</div>
             ${runtime(t) ? `<div class="meta">${esc(runtime(t))}</div>` : ""}
             <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
         ${air ? `<p class="airing${air.n <= 7 ? " soon" : ""}">${icon(air.premiere ? "spark" : "tv")}<span>${esc(air.long)}</span></p>` : ""}
@@ -1181,21 +1208,97 @@ function openDetail(k) {
           </div>` : `<p class="hint">${icon("star")}<span>Mark it <b>Watched</b> to rate it and earn XP.</span></p>`}
         ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
         ${ov ? `<p class="ov">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
-        ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${esc(ex.by.join(", "))}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${esc(ex.cast.join(", "))}</dd></div>` : ""}</dl>` : ""}
+        ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
         <div class="where"><span class="eyebrow">Where to watch</span>${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
           `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;
     $(".sbody", sheet).onclick = ev => {
-      const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]");
-      if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n);
+      const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]"), pn = ev.target.closest("[data-person]");
+      if (pn) showPerson(pn.dataset.person);
+      else if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n);
       else if (r) act(p2 => rate(p2, k, Number(r.dataset.r)), t.n);
       else if (se) act(p2 => { const e2 = p2.log[k]; e2.se = Math.max(1, Math.min(t.ss || 99, (e2.se || 1) + Number(se.dataset.se))); e2.d = GAME.today(); }, t.n);
     };
   };
   refreshers = [paint];
   paint();
+}
+
+/* ============================== Search filters ============================== */
+const FILTERS = [
+  ["src", "Rating from", [["imdb", "IMDb"], ["tmdb", "TMDB"]]],
+  ["min", "Rated at least", [[0, "Any"], [6, "6+"], [7, "7+"], [7.5, "7.5+"], [8, "8+"]]],
+  ["era", "Released", [["any", "Any time"], ["2020", "2020s"], ["2010", "2010s"], ["2000", "2000s"], ["1990", "1990s"], ["old", "Older"]]],
+  ["len", "Length", [["any", "Any"], ["short", "Film under 100 min"], ["epic", "Film over 2½ hrs"], ["mini", "Mini-series"], ["long", "5+ seasons"]]],
+  ["lang", "Language", [["any", "Any"], ["en", "English"], ["other", "Not English"]]],
+  ["cert", "Classification", [["any", "Any"], ["kids", "G and PG"], ["m", "Up to M"], ["adult", "MA15+ and R18+"]]],
+  ["avail", "Where", [["any", "Any service"], ["mine", "What I can watch now"], ["free", "Free only"]]],
+];
+const F0 = {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"};
+const ratingOf = (t, src = V.f.src) => src === "imdb" ? (t.ir ?? t.r ?? null) : (t.r ?? null);
+const certGroup = c => !c ? null : /^(G|PG|E|Exempt)$/i.test(c) ? "kids" : /^M$/i.test(c) ? "m" : /^(MA|R|X)/i.test(c) ? "adult" : null;
+function filterFn(f = V.f) {
+  const c = C.c;
+  return t => {
+    if (f.min && !((ratingOf(t, f.src) || 0) >= f.min)) return false;
+    if (f.era !== "any") { const y = t.y || 0; if (f.era === "old" ? y >= 1990 || !y : y < +f.era || y >= +f.era + 10) return false; }
+    if (f.len === "short" && !(t.t === "m" && t.rt && t.rt < 100)) return false;
+    if (f.len === "epic" && !(t.t === "m" && t.rt >= 150)) return false;
+    if (f.len === "mini" && !(t.t === "s" && t.ep && t.ep <= 10)) return false;
+    if (f.len === "long" && !(t.t === "s" && t.ss >= 5)) return false;
+    if (f.lang === "en" && t.l !== "en") return false;
+    if (f.lang === "other" && (!t.l || t.l === "en")) return false;
+    if (f.cert !== "any") { const g = certGroup(t.c); if (f.cert === "m" ? !(g === "kids" || g === "m") : g !== f.cert) return false; }
+    if (f.avail === "mine" && !t.s.some(id => DATA.svc[id]?.free || c.owned.has(id))) return false;
+    if (f.avail === "free" && !t.s.some(id => DATA.svc[id]?.free)) return false;
+    return true;
+  };
+}
+const activeFilters = (f = V.f) => FILTERS.filter(([k]) => k !== "src" && f[k] !== F0[k]);
+function filtersSheet() {
+  const draft = {...V.f};
+  const paint = () => {
+    const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t)).length;
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="sbody plain fsheet"><div><span class="eyebrow gold">Search</span><h2 class="sh2">Filters</h2></div>
+        ${FILTERS.map(([k, label, opts]) => `<div class="fgroup"><span class="eyebrow">${label}</span><div class="fopts">${opts.map(([v, l]) =>
+          `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(draft[k]) === String(v)}">${l}</button>`).join("")}</div></div>`).join("")}
+        <p class="muted small">IMDb ratings come from IMDb's public ratings file, refreshed weekly; titles without one use TMDB's.</p>
+        <div class="fbtns"><button class="btn quiet" type="button" id="fclear">Clear all</button><button class="btn primary" type="button" id="fgo">Show ${plural(n, "result")}</button></div>
+      </div>`);
+    $(".fsheet", sheet).onclick = e => {
+      const b = e.target.closest("[data-k]");
+      if (b) { const k = b.dataset.k, raw = b.dataset.v; draft[k] = typeof F0[k] === "number" ? Number(raw) : raw; const y = $(".sheet", sheet).scrollTop; paint(); $(".sheet", sheet).scrollTop = y; }
+    };
+    $("#fclear").onclick = () => { Object.assign(draft, F0, {src: draft.src}); paint(); };
+    $("#fgo").onclick = () => { V.f = {...draft}; V.shown = 60; sheet.close(); renderView(); };
+  };
+  paint();
+}
+
+/* ============================== People ============================== */
+// Cast, directors and creators, loaded the first time someone searches.
+let PEOPLE = null, peopleLoading = null;
+function loadPeople() {
+  peopleLoading ||= fetch("data/people.json", {cache: "no-cache"}).then(r => r.json()).then(x => {
+    PEOPLE = x.map(([name, keys]) => ({name, keys, n: norm(name)}));
+    if (V.tab === "search") drawResults();
+  }).catch(() => { PEOPLE = []; });
+  return peopleLoading;
+}
+function peopleMatching(ql) {
+  if (!PEOPLE || ql.length < 3) return [];
+  const words = n => n.split(" ");
+  return PEOPLE.filter(p => p.n.includes(ql))
+    .map(p => ({p, r: p.n === ql ? 0 : p.n.startsWith(ql) || words(p.n).some(w => w.startsWith(ql)) ? 1 : 2}))
+    .sort((a, b) => a.r - b.r || b.p.keys.length - a.p.keys.length).slice(0, 8).map(x => x.p);
+}
+function showPerson(name) {
+  V.person = name; V.q = ""; V.genre = null; V.shown = 60;
+  if (sheet.open) sheet.close();
+  if (location.hash !== "#search") location.hash = "#search"; else { renderView(); scrollTo(0, 0); }
 }
 
 /* ============================== Updates ============================== */
