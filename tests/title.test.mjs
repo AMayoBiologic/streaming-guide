@@ -97,7 +97,7 @@ test("tasteFit is honest about a poor fit", () => {
   assert.equal(f.label, "Probably not");
   assert.equal(f.why, "You don't usually go for horror");
   const g = L.tasteFit({name: "Sam", you: false, likes: ["Drama"], dislikes: ["Horror"], q: 7});
-  assert.equal(g.why, "Sam likes dramas, but Sam doesn't usually go for horror");
+  assert.equal(g.why, "Sam likes dramas, but doesn't usually go for horror");
   assert.equal(L.tasteFit({q: 6}).why, "Not much like what you usually watch");
   assert.equal(L.tasteFit({q: 8.2}).why, "Not your usual genres, but rated 8.2");
 });
@@ -127,6 +127,7 @@ test("costLine answers what it costs this household", () => {
   assert.equal(L.costLine([nf, sbs]).text, "Free on SBS On Demand");
   assert.equal(L.costLine([{...stan, pick: "March"}, nf]).text, "On Stan, $9.99 a month: your pick for March");
   assert.equal(L.costLine([{...stan, pick: "this month"}]).text, "On Stan, $9.99 a month: your pick this month");
+  assert.equal(L.costLine([{...para, pick: "March", at: 2}, {...stan, pick: "this month", at: 0}]).text, "On Stan, $9.99 a month: your pick this month");
   assert.equal(L.costLine([nf, para]).text, "On Paramount+, from $7.99 a month (or 1 other service). You don't have it");
   assert.equal(L.costLine([]).kind, "none");
 });

@@ -138,7 +138,7 @@ const FIT_LEVELS = ["Probably not", "Maybe", "Good match", "Great match"];
 //   q: the title's rating out of 10; known: false when the data has nothing to judge by (no genres);
 //   taste: false when the person hasn't picked genres or rated anything yet.
 function tasteFit({name = "", you = true, likes = [], dislikes = [], recs = [], q = null, known = true, taste = true}) {
-  const subj = you ? "You" : name, low = you ? "you" : name;
+  const subj = you ? "You" : name, low = you ? "you" : name;   // "low": mid-sentence
   if ((!known || !taste) && !recs.length)
     return {lv: -1, label: "Hard to say", why: !taste ? `${you ? "Rate" : `Once ${name} rates`} a few titles${you ? " and this gets sharper" : ", this gets sharper"}` : "Not enough is known about this one yet"};
   let score = (likes.length ? 2.5 : 0) + (likes.length > 1 ? 1 : 0) - Math.min(2, dislikes.length) * 2.5 + (q ? (q - 6.8) * 1.2 : 0);
@@ -151,7 +151,7 @@ function tasteFit({name = "", you = true, likes = [], dislikes = [], recs = [], 
   }
   if (likes.length) parts.push(`${parts.length ? "" : subj + " "}${you ? "like" : "likes"} ${andJoin(likes.slice(0, 2).map(g => GENRE_WORDS[g] || g.toLowerCase()))}`);
   let why = parts.join(" and ");
-  if (dislikes.length) why += `${why ? ", but " + low : subj} ${you ? "don't" : "doesn't"} usually go for ${andJoin(dislikes.slice(0, 2).map(g => GENRE_WORDS[g] || g.toLowerCase()))}`;
+  if (dislikes.length) why += `${why ? ", but" : subj} ${you ? "don't" : "doesn't"} usually go for ${andJoin(dislikes.slice(0, 2).map(g => GENRE_WORDS[g] || g.toLowerCase()))}`;
   if (!why) why = q >= 7.5 ? `Not ${you ? "your" : `${name}'s`} usual genres, but rated ${q.toFixed(1)}` : `Not much like what ${low} usually ${you ? "watch" : "watches"}`;
   return {lv, label: FIT_LEVELS[lv], why};
 }
@@ -168,11 +168,12 @@ function householdFit(lvs, names, seenAll) {
 }
 
 // "What does it cost us?" for a title's services: on = [{name, free, from, who, pick}] where `who` is "you",
-// a partner's name or null (who pays for it) and `pick` is "this month", a month name or null (the monthly plan).
+// a partner's name or null (who pays for it) and `pick` is "this month", a month name or null (the monthly plan),
+// `at` its months ahead (the soonest pick wins).
 function costLine(on) {
   if (!on.length) return {kind: "none", text: "Not streaming in Australia"};
   const $ = n => "$" + n.toFixed(2).replace(/\.00$/, "");
-  const have = on.find(s => s.who), free = on.find(s => s.free), pick = on.find(s => s.pick);
+  const have = on.find(s => s.who), free = on.find(s => s.free), pick = on.filter(s => s.pick).sort((a, b) => (a.at ?? 99) - (b.at ?? 99))[0];
   if (have) return {kind: "have", text: `Included in ${have.name}, which ${have.who === "you" ? "you have" : have.who + " has"}`};
   if (free) return {kind: "free", text: `Free on ${free.name}`};
   if (pick) return {kind: "pick", text: `On ${pick.name}${pick.from ? `, ${$(pick.from)} a month` : ""}: your pick ${pick.pick === "this month" ? "this month" : "for " + pick.pick}`};

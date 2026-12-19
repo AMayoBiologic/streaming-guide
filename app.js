@@ -2830,8 +2830,10 @@ function tpWho(q, t, ex) {
   if (e?.s === "w") return {lv: 2, label: "Seen it", why: "Not rated yet", seen: true};
   if (q.hidden.includes(k)) return {lv: 0, label: "Not interested", why: `${who} hid it from ${you ? "your" : "their"} picks`};
   const tp = GAME.tasteProfile(q, DATA), w = i => tp[i]?.w || 0;
-  const likes = t.g.filter(i => w(i) >= 2).sort((a, b) => w(b) - w(a)).map(i => DATA.genres[i]);
-  const dislikes = t.g.filter(i => w(i) <= -3).sort((a, b) => w(a) - w(b)).map(i => DATA.genres[i]);
+  // Anime and cartoon series, kids' TV and reality count only for people who like them, as in the picks (niche()).
+  const liked = new Set(t.g.filter(i => w(i) >= 2)), nich = niche(t, {liked}) ? t.g.filter(i => ["Animation", "Kids", "Reality"].includes(DATA.genres[i]) && !liked.has(i)) : [];
+  const likes = [...liked].sort((a, b) => w(b) - w(a)).map(i => DATA.genres[i]);
+  const dislikes = [...nich, ...t.g.filter(i => w(i) <= -3 && !nich.includes(i)).sort((a, b) => w(a) - w(b))].map(i => DATA.genres[i]);
   const recs = (ex?.rec || []).map(r => ({r: q.log[r]?.r || 0, t: DATA.byKey.get(r)})).filter(x => x.r >= 4 && x.t)
     .sort((a, b) => b.r - a.r).slice(0, 2).map(x => ({n: x.t.n, r: x.r}));
   const f = tasteFit({name: q.name, you, likes, dislikes, recs, q: t.ir || t.r || null, known: !t.lite && t.g.length > 0,
@@ -2855,10 +2857,10 @@ function tpFit(t, ex) {
 function tpCost(t) {
   if (!t.s.length) return "";
   const picks = new Map();
-  if (C?.done) picks.set(C.done.id, "this month");
-  for (const m of C?.months || []) if (m.s && !picks.has(m.s.id)) picks.set(m.s.id, m.mo === 0 ? "this month" : monthName(m.mo));
+  if (C?.done) picks.set(C.done.id, 0);
+  for (const m of C?.months || []) if (m.s && !picks.has(m.s.id)) picks.set(m.s.id, m.mo);
   const on = t.s.map(id => DATA.svc[id]).filter(Boolean).sort((a, b) => svcRank(a) - svcRank(b)).map(s => ({name: s.name, free: !!s.free, from: s.from || 0,
-    who: me().owned.includes(s.id) ? "you" : S.profiles.find(o => o.owned.includes(s.id))?.name || null, pick: picks.get(s.id) || null}));
+    who: me().owned.includes(s.id) ? "you" : S.profiles.find(o => o.owned.includes(s.id))?.name || null, pick: picks.has(s.id) ? (picks.get(s.id) === 0 ? "this month" : monthName(picks.get(s.id))) : null, at: picks.get(s.id)}));
   if (!on.length) return "";
   const c = costLine(on);
   return `<p class="tcost ${c.kind}">${icon(c.kind === "have" || c.kind === "free" ? "check" : c.kind === "pick" ? "calendar" : "coin")}<span>${esc(c.text)}</span></p>`;
@@ -2940,6 +2942,7 @@ function tpTonight(t, k) {
   const ps = group(), two = ps.length > 1;
   act(() => { for (const q of ps) { if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); } else q.tonight = {k, d: GAME.today(), at: Date.now()}; } },
     t.n, t.t === "s" ? `Added to Continue watching${two ? " for you both" : ""}` : "We'll ask how it was next time");
+  $(".tbar .btn", sheet)?.focus({preventScroll: true});
 }
 // Clicks on the title page's own controls; true when handled.
 function tpClick(ev, t, k) {
