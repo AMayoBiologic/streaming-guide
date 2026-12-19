@@ -75,36 +75,81 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
 
 if (titles.size < 200) { console.error(`Only ${titles.size} titles found; keeping the old catalogue.`); process.exit(1); }
 
-// Runtimes and episode counts, cached in data/details.json so each title is fetched once.
-// m: rt = runtime (min). s: ss = seasons, ep = episodes, er = minutes per episode, en = ended (1/0).
+// Per-title details, cached so each title is fetched once (series still airing are re-read weekly for next-episode dates).
+//   data/details.json  small fields merged into the catalogue:
+//     m: rt = runtime (min), c = AU rating.  s: ss seasons, ep episodes, er min/episode, en ended (1/0), c = AU rating,
+//     nx = next episode air date, nxs/nxe = its season/episode number.
+//   data/t/NN.json     the rest, loaded by the app when a title is opened (NN = TMDB id % 100):
+//     ov full overview, tg tagline, cast (top 6), by (director or creators), tr YouTube trailer key.
+const TODAY = new Date().toISOString().slice(0, 10);
+const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
 const DETAILS = new URL("../data/details.json", import.meta.url);
+const SHARDS = new URL("../data/t/", import.meta.url);
+await fs.mkdir(SHARDS, {recursive: true});
 let cache = {};
 try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
-const missing = [...titles.keys()].filter(k => !cache[k]);
+const shards = {};
+for (let n = 0; n < 100; n++) { try { shards[n] = JSON.parse(await fs.readFile(new URL(`${n}.json`, SHARDS), "utf8")); } catch { shards[n] = {}; } }
+const stale = k => { const c = cache[k], t = titles.get(k);
+  if (!c || c.v !== 2 || !shards[t.i % 100][k]) return true;
+  if (t.t === "s" && !c.en && daysAgo(c.at || "2000-01-01") >= 6) return true;   // still airing: next-episode date moves
+  return daysAgo(c.at || "2000-01-01") >= 120;                                    // everything else: a light refresh every few months
+};
+const missing = [...titles.keys()].filter(stale);
 console.log(`Details: ${missing.length} to fetch, ${titles.size - missing.length} cached`);
+const pickTrailer = vs => {
+  const yt = (vs || []).filter(v => v.site === "YouTube" && /Trailer|Teaser/.test(v.type));
+  const best = yt.find(v => v.type === "Trailer" && v.official) || yt.find(v => v.type === "Trailer") || yt[0];
+  return best ? best.key : null;
+};
 let done = 0;
 async function worker() {
   while (missing.length) {
-    const k = missing.pop(), t = titles.get(k);
+    const k = missing.pop(), t = titles.get(k), movie = t.t === "m";
     try {
-      const d = await api(`/${t.t === "m" ? "movie" : "tv"}/${t.i}`, {language: "en-AU"});
-      cache[k] = t.t === "m" ? {rt: d.runtime || 0}
-        : {ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
+      const d = await api(`/${movie ? "movie" : "tv"}/${t.i}`, {language: "en-AU",
+        append_to_response: movie ? "videos,credits,release_dates" : "videos,credits,content_ratings", include_video_language: "en,null"});
+      let c = "";
+      if (movie) { const au = (d.release_dates?.results || []).find(r => r.iso_3166_1 === "AU");
+        c = (au?.release_dates || []).map(r => r.certification).find(Boolean) || ""; }
+      else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
+      const nx = d.next_episode_to_air;
+      cache[k] = movie ? {v: 2, at: TODAY, rt: d.runtime || 0, c}
+        : {v: 2, at: TODAY, ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
            er: (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || 0,
-           en: /ended|canceled/i.test(d.status || "") ? 1 : 0};
-    } catch (e) { cache[k] = {x: 1}; }
+           en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
+           ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
+      const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
+      shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(),
+        cast: (d.credits?.cast || []).slice(0, 6).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results)};
+    } catch (e) { if (!cache[k]) cache[k] = {x: 1, at: TODAY}; }
     if (++done % 500 === 0) console.log(`  ${done} details`);
   }
 }
 await Promise.all(Array.from({length: 8}, worker));
-for (const [k, t] of titles) { const d = cache[k]; if (d && !d.x) Object.assign(t, d); }
+for (const [k, t] of titles) { const d = cache[k]; if (d && !d.x) { const {v, at, ...rest} = d; Object.assign(t, rest); } }
+
+// When each title first showed up on each service. The first run is the baseline, so only later arrivals count as new.
+const SEEN = new URL("../data/seen.json", import.meta.url);
+let seen = null;
+try { seen = JSON.parse(await fs.readFile(SEEN, "utf8")); } catch {}
+const baseline = !seen;
+seen ||= {base: TODAY, t: {}};
+for (const [k, t] of titles) {
+  const e = seen.t[k] ||= {};
+  for (const id of t.s) if (!e[id]) e[id] = baseline ? seen.base : TODAY;
+  const fresh = Object.entries(e).filter(([id, d]) => t.s.includes(id) && d > seen.base && daysAgo(d) <= 60);
+  if (fresh.length) t.a = Object.fromEntries(fresh);
+}
+
 await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
 await fs.writeFile(DETAILS, JSON.stringify(cache));
+await fs.writeFile(SEEN, JSON.stringify(seen));
+for (const [n, sh] of Object.entries(shards)) await fs.writeFile(new URL(`${n}.json`, SHARDS), JSON.stringify(sh));
 const out = {
-  updated: new Date().toISOString().slice(0, 10), sample: false, region: REGION, genres: GENRES,
+  updated: TODAY, sample: false, region: REGION, genres: GENRES, newSince: seen.base,
   services: services.map(({match, ...s}) => s),
   titles: [...titles.values()].sort((a, b) => b.pop - a.pop)
 };
-await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
 await fs.writeFile(new URL("../data/catalogue.json", import.meta.url), JSON.stringify(out));
 console.log(`Wrote ${out.titles.length} titles.`);
