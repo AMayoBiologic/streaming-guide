@@ -2066,7 +2066,7 @@ function whySheet() {
   const max = Math.max(1, ...cands.map(x => x.val));
   openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
     <div class="sbody plain why-s"><div><span class="eyebrow gold">This month's service</span><h2 class="sh2">Why ${esc(m0.s.name)}?</h2></div>
-      <p>Each service, including the ones you pay for now, scores <b>40 for every title on ${c.together ? "your watchlists" : "your watchlist"}</b> or that you're part-way through, and <b>a little for every other well-rated title</b> for your taste that you can't watch free (less for each one, so a huge library can't outvote your list). A new season of a show you follow counts once it has finished coming out, or while it airs if you watch it weekly. The score is then weighed against the price, so a dear service needs more reasons.</p>
+      <p>Each service, including the ones you pay for now, scores <b>40 for every title on ${c.together ? "your watchlists" : "your watchlist"}</b>, <b>80 for every show you're part-way through</b>, and <b>a little for every other well-rated title</b> for your taste that you can't watch free (less for each one, so a huge library can't outvote your list). A new season of a show you follow counts once it has finished coming out, or while it airs if you watch it weekly. The score is then weighed against the price, so a dear service needs more reasons.</p>
       <ol class="why-list">${cands.map(x => `<li class="${x.s === m0.s ? "on" : ""}" style="--c:${x.s.color}">
         <span class="wn"><span class="sw"></span><b>${esc(x.s.name)}</b><small>${x.s.from ? money(x.s.from) + "/mo" : ""}${x.kept ? " · you have it" : ""}</small></span>
         <span class="wbar"><i style="width:${x.val / max * 100}%"></i></span>

@@ -281,3 +281,9 @@ test("a service joined for a show in progress stays until it's finished, despite
   const r = ROT.plan(base({pool: [{k: "g", s: ["b"], kind: "going", q: 8, h: 100}, ...titles(3, "a", "more"), ...titles(3, "c", "more")]}));
   assert.deepEqual(r.filter(e => e.id === "b").map(e => e.m), [0, 1]);
 });
+
+test("a show part-way through beats a big library you've had lately: it isn't left waiting for months", () => {
+  const lib = (s, n) => Array.from({length: n}, (_, i) => ({k: `${s}-more-${i}`, s: [s], kind: "more", q: 7}));
+  const r = ROT.plan(base({n: 4, price: {a: 10, b: 10, c: 12}, pool: [...lib("a", 470), ...lib("b", 470), ...lib("c", 280), {k: "got", s: ["c"], kind: "going", q: 9, h: 50}]}));
+  assert.equal(r[0].id, "c", "the service with the show in progress comes first");
+});

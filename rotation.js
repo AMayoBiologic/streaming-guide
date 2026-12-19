@@ -196,7 +196,8 @@ const ROT = (() => {
           // Your lists and shows in progress decide it; the rest of the catalogue counts with diminishing returns,
           // so a huge library can't outvote five titles you actually want.
           // A show you watch weekly claims its months outright: you'd want the service every week it airs.
-          const w = 40 * (listed + goingK.length) + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + b.fan * (b.wk ? 10 : 1), 0);
+          // A show you're part-way through counts double a watchlist title: it's half watched and waiting.
+          const w = 40 * listed + 80 * goingK.length + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + b.fan * (b.wk ? 10 : 1), 0);
           // Staying on what you have saves a switch: a small nudge, never enough to beat a real reason.
           // "Keep it" on this renewal (chosen) holds the slot whatever the scores say.
           if (w || chosen) cands.push({id, w, listed, more, going: goingK.length, goingK, back: ret, m, kept: keep, chosen, val: chosen ? 1e9 : w / Math.sqrt(weight(id) / 10) * (keep ? 1.15 : 1)});
@@ -218,7 +219,7 @@ const ROT = (() => {
         if (!goingK.length) continue;
         let listed = 0, more = 0;
         for (const x of pool.values()) if (x.s.includes(o.id)) { if (x.kind === "listed") listed++; else if (x.kind === "more") more++; }
-        const e = {id: o.id, w: 40 * (listed + goingK.length), listed, more, going: goingK.length, goingK, back: [], m, kept: true, finishing: true, chosen: false, val: 0, renew: o.renew};
+        const e = {id: o.id, w: 40 * listed + 80 * goingK.length, listed, more, going: goingK.length, goingK, back: [], m, kept: true, finishing: true, chosen: false, val: 0, renew: o.renew};
         picks.push(o.id); out.push(e); hist.push({id: o.id, m}); consume(o.id, m);
         o.d = m + 1; o.renew = addMonths(o.renew, 1); o.kept++;
       }
