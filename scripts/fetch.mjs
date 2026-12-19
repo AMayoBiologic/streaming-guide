@@ -3,6 +3,8 @@
 // Run: TMDB_API_KEY=... node scripts/fetch.mjs
 import fs from "node:fs/promises";
 import zlib from "node:zlib";
+import {createRequire} from "node:module";
+const ROT = createRequire(import.meta.url)("../rotation.js");     // seasonShape(): a season's finale date and release pattern
 
 const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token)."); process.exit(1); }
@@ -161,7 +163,8 @@ for (const t of titles.values()) for (const id of t.s) fetched.s[id] = (fetched.
 // Per-title details, cached so each title is fetched once (series still airing are re-read weekly for next-episode dates).
 //   data/details.json  small fields merged into the catalogue:
 //     m: rt = runtime (min), c = AU rating.  s: ss seasons, ep episodes, er min/episode, en ended (1/0), c = AU rating,
-//     nx = next episode air date, nxs/nxe = its season/episode number.
+//     nx = next episode air date, nxs/nxe = its season/episode number, nxf = that season's finale date (when TMDB dates
+//     every episode), nxd = 1 when the whole season comes out on one day.
 //   data/t/NN.json     the rest, loaded by the app when a title is opened (NN = TMDB id % 100):
 //     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key.
 //   Cache version: films 4, series 5 (series moved to 5 when episode lengths became the median runtime, so each
@@ -205,13 +208,19 @@ async function worker() {
         c = (au?.release_dates || []).map(r => r.certification).find(Boolean) || ""; }
       else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
       const nx = d.next_episode_to_air;
+      // The season with the next episode: every episode's date gives its finale (nxf) and whether it all comes out on
+      // one day (nxd), so the plan can time a binge to when the season is finished. One extra call, airing series only.
+      let shape = {};
+      if (!movie && nx?.air_date && nx.season_number > 0) {
+        try { shape = ROT.seasonShape(await api(`/tv/${t.i}/season/${nx.season_number}`, {language: "en-AU"})); } catch (e) { shape = {}; }
+      }
       const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
       const oc = d.origin_country?.[0] || d.production_countries?.[0]?.iso_3166_1 || "";   // films have no origin_country
       cache[k] = movie ? {v: CACHE_V.m, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {}), ...(oc ? {oc} : {})}
         : {v: CACHE_V.s, at: TODAY, ...(im ? {im} : {}), ...(oc ? {oc} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
            er: Math.min(70, episodeLength(d)), ...(lengthGuessed(d) ? {erg: 1} : {}),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
-           ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
+           ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number, ...shape} : {})};
       const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
       shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(),
         cast: (d.credits?.cast || []).slice(0, 10).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results),

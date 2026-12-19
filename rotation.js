@@ -135,7 +135,7 @@ const ROT = (() => {
       return out;
     };
 
-    const out = [], months = [], drops = [];
+    const out = [], months = [], drops = [], dropped = new Map();
     for (let m = 0; m < n; m++) {
       mNow = m;
       const fixed = [...new Set((I.fixed ? I.fixed(m) : []) || [])].filter(id => !pinned.has(id));
@@ -156,7 +156,7 @@ const ROT = (() => {
           let listed = 0, more = 0;
           for (const x of pool.values()) if (x.s.includes(id)) { if (x.kind === "going") goingK.push(x.k); else if (x.kind === "listed") listed++; else more++; }
           const o = st.get(id), keep = !!(o?.live && o.d === m);
-          if (!keep && (I.held?.[id] || "") > mFirst(m) && !ret.length && !goingK.length) continue;   // just had it: not straight back
+          if (!keep && ((I.held?.[id] || "") > mFirst(m) || dropped.get(id) >= m) && !ret.length && !goingK.length) continue;   // just had it: not straight back
           // Your lists and shows in progress decide it; the rest of the catalogue counts with diminishing returns,
           // so a huge library can't outvote five titles you actually want.
           // A show you watch weekly claims its months outright: you'd want the service every week it airs.
@@ -179,7 +179,7 @@ const ROT = (() => {
         o.live = false;
         const left = [...pool.values()].filter(x => x.kind !== "more" && x.s.includes(o.id)).length;
         drops.push({id: o.id, on: o.renew, m, left, trial: o.trial});
-        hist.push({id: o.id, m: m - 1});
+        dropped.set(o.id, m + 1);                    // like a cancelled service: held for about six weeks after it runs out
       }
       const paid = [...new Set([...pinned, ...sunk, ...fixed, ...picks])];
       const cost = [...pinned].reduce((a, id) => a + price(id), 0)
