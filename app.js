@@ -168,7 +168,12 @@ if (location.search.includes("debug")) {
 
 /* ============================== start ============================== */
 init();
-navigator.storage?.persist?.().catch(() => {});     // ask the browser not to clear saved data under storage pressure
+navigator.storage?.persist?.().catch(() => {});
+// Home Screen apps resume without reloading; after half a day away, reload for this week's catalogue and any new version.
+const loadedAt = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - loadedAt > 12 * 36e5 && !sheet.open) location.reload();
+});     // ask the browser not to clear saved data under storage pressure
 if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search)))
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 // Android Chrome offers its own install prompt; keep it for the banner's button.
