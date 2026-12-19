@@ -225,6 +225,7 @@ async function init() {
     try { pendingShare = dec(location.hash.slice(7)); } catch (e) { badLink = true; }
     history.replaceState(null, "", location.pathname);
   }
+  if (location.hash.startsWith("#pick=")) { pendingPick = location.hash.slice(6); history.replaceState(null, "", location.pathname + location.search + "#home"); }
   try {
     const deals = fetch("deals.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({deals: []}));
     MANIFEST = await (window.EARLY?.man || fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null));
@@ -252,7 +253,7 @@ async function init() {
   DATA.newReleases = DATA.titles.filter(t => t.y >= THIS_YEAR - 1);
   // Each tab remembers how far down you were, like a phone app.
   addEventListener("hashchange", () => {
-    if (/^#(t|share)=/.test(location.hash)) return location.reload();
+    if (/^#(t|share|pick)=/.test(location.hash)) return location.reload();
     if (app.dataset.mode !== "shell") return;
     if (!V.saved) V.scrolls[V.tab] = V.expanded ? 0 : scrollY;
     V.saved = false;
@@ -290,6 +291,7 @@ function route() {
   document.body.classList.remove("has-tabs");
   app.dataset.mode = "";
   if (pendingShare) return importScreen();
+  if (pendingPick) setTimeout(openPickLink, 0);
   const p = me();
   if (!p) return who();
   if (!p.setup) return setup();
@@ -2432,7 +2434,7 @@ function tonightSheet(resume) {
                 <span class="tn-why">${why.join(" · ")}</span>
                 ${svc ? `<span class="on1" style="--c:${svc.color}">${esc(svc.name)}${svc.free ? " · free" : ""}</span>` : ""}</div></div>
           </div>
-          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Can't agree? Take turns swiping${icon("chev")}</button>
+          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Pick together: swipe and match${icon("chev")}</button>
           <div class="tn-btns"><button class="btn" type="button" id="tnno">${icon("x")}Show another</button><button class="btn" type="button" id="tnmore">More about it</button><button class="btn primary" type="button" id="tnyes">${icon("play")}Watch this</button></div>`
         : `<div class="emptystate">${icon("tv", "big")}<b>Nothing fits</b><p>Try another mood or time, or add services you pay for in Spend.</p></div>`}
       </div>`);
@@ -2464,7 +2466,7 @@ function togetherSheet() {
     if (phase === "empty") body = `<div class="emptystate">${icon("tv", "big")}<b>Nothing to pick from</b><p>Try another mood or time in Tonight first.</p></div>`;
     else if (phase === "intro" || phase === "pass") body = `<div class="tg-pass">${icon("users", "big")}<b>${phase === "intro" ? `${esc(names[0])} first` : `Pass to ${esc(names[1])}`}</b>
         <p>${phase === "intro" ? `Swipe through ${deck.length} picks${filt ? ` (${esc(filt)})` : ""}, none either of you has seen. Yes or nope, no peeking at the other person's answers.` : `${esc(names[0])} is done. ${esc(names[1])}, it's your turn on the same ${deck.length}.`}</p>
-        <button class="btn primary big" type="button" id="tggo">I'm ${esc(names[who])}, start</button></div>`;
+        <button class="btn primary big" type="button" id="tggo">I'm ${esc(names[who])}, start</button>${phase === "intro" ? pickEntry(names[1]) : ""}</div>`;
     else if (phase === "swipe") { const t = deck[i], sv = DATA.svc[t.s.find(id => C.c.owned.has(id)) || t.s.find(id => DATA.svc[id]?.free) || t.s[0]];
       body = `<div class="tg-top"><b>${esc(names[who])}</b><span>${i + 1} of ${deck.length}</span></div>
         <div class="tg-card" id="tgc">${img(POSTER + t.p, "in", true)}<span class="dlabel left" aria-hidden="true">Nope</span><span class="dlabel right" aria-hidden="true">Yes</span>
@@ -2806,3 +2808,277 @@ function confetti(n, accent) {
     if (t - t0 < 2600) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })(t0);
 }
+
+/* ============================== Pick together on two phones ============================== */
+// One person swipes about 20 picks and sends a link; the other swipes the same deck on their own phone,
+// with or without a profile here, and sees each match the moment it happens. "Send our matches back"
+// closes the loop. The link format and the deck are in pick.js (tested). Picks in progress are kept under
+// their own key, not in a profile: nothing here changes anyone's watchlist or log until "Watch it tonight".
+var pendingPick;              // the #pick= part of the address, set by init() (no initial value: init() runs before this line)
+const PK_STORE = "sg-pick";
+let PK = null;                // the pick on screen: {x, role, deck, i, missing, phase, sent, flash}
+const pkRecs = () => { try { const a = JSON.parse(localStorage.getItem(PK_STORE)); return Array.isArray(a) ? a.filter(r => r && typeof r.s === "string" && /^[ab]$/.test(r.role) && PICK.decode(r.s)) : []; } catch (e) { return []; } };
+const pkFind = (seed, role) => { const r = pkRecs().find(r => PICK.decode(r.s).seed === seed && (!role || r.role === role)); return r ? {...r, x: PICK.decode(r.s)} : null; };
+function pkKeep(x, role, extra = {}) {
+  const s = PICK.encode(x); if (!s) return;
+  const old = pkFind(x.seed, role), recs = pkRecs().filter(r => !(PICK.decode(r.s).seed === x.seed && r.role === role));
+  recs.unshift({s, role, at: Date.now(), sent: old?.sent || 0, ...extra});
+  try { localStorage.setItem(PK_STORE, JSON.stringify(recs.slice(0, 8))); } catch (e) {}
+}
+const pkUrl = x => `${location.origin}${location.pathname}#pick=${PICK.encode(x)}`;
+const pkPartner = () => (me() && others().find(o => !o.kids)?.name) || "";
+// The other person, as this phone should name them.
+const pkThem = () => PK.role === "a" ? (PK.x.bn || pkPartner() || "your partner") : (PK.x.an || "your partner");
+const pkCap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const pkT = pos => DATA.byKey.get(PK.x.keys[pos]);
+const pkSvc = t => { const owned = new Set(S.profiles.flatMap(p => p.owned)); return DATA.svc[t.s.find(id => owned.has(id)) || t.s.find(id => DATA.svc[id]?.free) || t.s[0]]; };
+const pkMeta = t => [t.t === "m" ? "Film" : "Series", t.y, runtime(t), (t.ir || t.r) ? `★ ${(t.ir || t.r).toFixed(1)}` : ""].filter(Boolean).join(" · ");
+const pkMine = () => PK.role === "a" ? PK.x.a : (PK.x.b ||= []);
+const pkFilt = () => [TONIGHT.time !== "any" ? {short: "Quick one", film: "A film", series: "Start a series"}[TONIGHT.time] : "", TONIGHT.mood !== null ? MOODS[TONIGHT.mood][0] : ""].filter(Boolean).join(" · ");
+
+// "Pick together" on this phone: carry on an unsent pick, show one waiting for an answer, or start a new one.
+function pickStart() {
+  if (!me()) return;
+  const r = pkRecs().filter(r => r.role === "a" && Date.now() - r.at < 2 * 864e5)[0];
+  const x = r && PICK.decode(r.s);
+  if (x && !x.b && !r.sent && x.a.length && Date.now() - r.at < 12 * 36e5 && x.keys.every(k => DATA.byKey.has(k))) return pkOpen({x, role: "a", sent: 0, phase: x.a.length < x.keys.length ? "swipe" : "done", resumed: 1});
+  if (x && !x.b && r.sent) return pkOpen({x, role: "a", sent: 1, phase: "waiting", at: r.at});
+  pickNew();
+}
+function pickNew() {
+  const seed = 1 + Math.floor(Math.random() * 36 ** 4);
+  const was = S.together, flip = S.profiles.length > 1 && !was;
+  if (flip) { S.together = true; C = compute(); }                    // a pick together uses both people's tastes
+  const pool = tonightPool(0, {...TONIGHT, seed});
+  if (flip) { S.together = false; C = compute(); }
+  const keys = PICK.buildDeck(pool.map(y => ({k: key(y.t), w: y.w, g: y.t.g[0] ?? -1, t: y.t.t})), 20, seed);
+  const x = {seed, keys, a: [], an: me().name};
+  if (keys.length >= 4) pkKeep(x, "a");
+  pkOpen({x, role: "a", sent: 0, phase: keys.length >= 4 ? "swipe" : "empty"});
+}
+// Opening a #pick= link.
+function openPickLink() {
+  const raw = pendingPick; pendingPick = undefined;
+  const x = PICK.decode(raw);
+  if (!x) return note("That pick link looks cut off", "Ask them to send it again");
+  const mineA = pkFind(x.seed, "a"), mineB = pkFind(x.seed, "b");
+  const go = () => {
+    if (!x.b) {
+      if (mineA) return pkOpen({x: mineA.x, role: "a", sent: mineA.sent, phase: "own"});          // your own link
+      const y = mineB && mineB.x.keys.join() === x.keys.join() ? {...x, b: mineB.x.b, bn: mineB.x.bn} : {...x, b: [], bn: me()?.name || ""};
+      return pkOpen({x: y, role: "b", phase: y.b.length >= y.a.length ? "result" : "intro"});
+    }
+    if (mineA || (!mineB && me() && me().name === x.an)) { pkKeep(x, "a", {sent: 1}); return pkOpen({x, role: "a", sent: 1, phase: "result", fresh: 1}); }
+    pkOpen({x, role: "b", phase: "result"});
+  };
+  if (x.keys.some(k => !DATA.byKey.has(k)) && !ALL) {                  // an older link: the full index may still know them
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Pick together</span><h2 class="sh2">Getting the picks</h2></div><p class="muted">One moment.</p></div>`, "qr pk");
+    loadAll().then(() => { if (sheet.open) go(); });
+  } else go();
+}
+function pkOpen(state) {
+  PK = {i: 0, ...state};
+  const n = PK.role === "a" ? PK.x.keys.length : PK.x.a.length;
+  PK.deck = Array.from({length: n}, (_, j) => j).filter(j => pkT(j));
+  PK.missing = n - PK.deck.length;
+  const done = pkMine().length;
+  PK.i = PK.deck.filter(j => j < done).length;
+  pkPaint();
+}
+
+function pkPaint() {
+  const x = PK.x, them = pkThem(), Them = pkCap(them), n = PK.deck.length;
+  let head = "Pick together", body = "";
+  if (PK.phase === "empty") {
+    body = `<div class="emptystate">${icon("tv", "big")}<b>Not enough to pick from</b><p>Try another mood or time in Tonight, or add the services you pay for in Spend.</p></div>`;
+  } else if (PK.phase === "intro") {
+    const started = PK.i > 0;
+    head = `${esc(x.an || "Your partner")}'s picks`;
+    body = `<div class="tg-pass">${icon("users", "big")}<b>${esc(x.an || "Your partner")} picked ${n}</b>
+      <p>Swipe yes or no on each one. When you both say yes, it's a match. ${esc(x.an || "Their")}${x.an ? "'s" : ""} answers stay hidden until you've given yours.</p>
+      ${PK.missing ? `<p class="pk-note">${plural(PK.missing, "pick")} ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so you'll see ${n}.</p>` : ""}
+      ${n ? `<button class="btn primary big" type="button" id="pkgo">${started ? `Carry on (${PK.i} of ${n} done)` : "Start swiping"}</button>` : `<p>None of them are in this guide any more. Ask ${esc(x.an || "them")} to start a new pick.</p>`}
+      ${me() ? "" : `<p class="muted small">No sign-up needed.</p>`}</div>`;
+  } else if (PK.phase === "swipe") {
+    head = PK.role === "a" ? "Swipe your picks" : "Your turn";
+    const f = PK.role === "a" ? pkFilt() : "";
+    body = `${PK.role === "a" ? `<p class="tg-filt">${PK.resumed ? `Carrying on where you left off. <button class="textlink" type="button" id="pknew">Start again with new picks</button>` : `Then send them to ${esc(them)} to swipe on their phone${f ? ` · ${esc(f)}` : ""}.`}</p>` : ""}
+      <div class="tg-top"><b id="pkn"></b>${PK.role === "b" ? `<span class="pk-count" id="pkm"></span>` : ""}</div>
+      <div class="pk-wrap"><div id="pkstage"></div><div class="pk-hit" id="pkhit" role="status"></div></div>
+      <p class="pk-ov" id="pkov"></p>
+      <div class="tg-btns"><button class="btn big" type="button" data-pv="0">${icon("x")}<span>Nope</span></button><button class="btn primary big" type="button" data-pv="1">${icon("heart")}<span>Yes</span></button></div>
+      <div class="pk-foot"><button class="textlink" type="button" id="pkback">${icon("undo")}Back one</button><button class="textlink" type="button" id="pkstop"></button></div>
+      <p class="sr" id="pklive" aria-live="polite"></p>`;
+  } else if (PK.phase === "done") {
+    const yes = PK.deck.filter(j => x.a[j]).map(pkT);
+    head = `Now send it to ${esc(them)}`;
+    body = `<p class="pk-lede">You said yes to <b>${yes.length} of ${x.a.length}</b>. ${esc(Them)} swipes the same ${x.a.length} on their own phone, no app or sign-up needed. Then you'll both see what you both said yes to.</p>
+      ${yes.length ? `<div class="pk-strip" aria-label="Your yeses">${yes.slice(0, 12).map(t => `<span class="poster" title="${esc(t.n)}">${t.p ? img(POSTER_SM + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>`).join("")}</div>` : ""}
+      <button class="btn primary big" type="button" id="pksend">${icon("share")}${PK.sent ? `Send it to ${esc(them)} again` : `Send to ${esc(them)}`}</button>
+      <div id="pkshared" aria-live="polite">${PK.sent ? `<p class="muted small">Sent. When ${esc(them)} sends the matches back, open their link and they'll show here.</p>` : ""}</div>
+      <button class="textlink" type="button" id="pkredo">${icon("undo")}Change my answers</button>`;
+  } else if (PK.phase === "own") {
+    head = "That's your pick";
+    body = `<p class="pk-lede">Send it to ${esc(them)} instead. When they open it, they swipe the same ${x.a.length} on their phone.</p>
+      <button class="btn primary big" type="button" id="pksend">${icon("share")}Send to ${esc(them)}</button><div id="pkshared" aria-live="polite"></div>`;
+  } else if (PK.phase === "waiting") {
+    const yes = PK.deck.filter(j => x.a[j]).map(pkT);
+    head = `Waiting for ${esc(them)}`;
+    body = `<p class="pk-lede">You sent ${esc(them)} ${x.a.length} picks${PK.at ? ` ${new Date(PK.at).toDateString() === new Date().toDateString() ? "today" : "yesterday"}` : ""}. When they send the matches back, open their link and they'll show here.</p>
+      ${yes.length ? `<p class="muted small">Your yeses: ${esc(listJoin(yes.map(t => t.n)))}.</p>` : ""}
+      <button class="btn big" type="button" id="pksend">${icon("share")}Send the link again</button><div id="pkshared" aria-live="polite"></div>
+      <button class="btn primary big" type="button" id="pknew">Start a new pick</button>`;
+  } else if (PK.phase === "result") body = pkResult();
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together pk"><div><span class="eyebrow gold">Pick together</span><h2 class="sh2">${head}</h2></div>${body}</div>`, "qr pk");
+  refreshers = [];
+  const on = (id, f) => $("#" + id, sheet)?.addEventListener("click", f);
+  on("pkgo", () => { PK.phase = "swipe"; pkPaint(); $("[data-pv='1']", sheet)?.focus(); });
+  on("pknew", () => pickNew());
+  on("pkredo", () => { x.a.length = 0; PK.i = 0; PK.sent = 0; pkKeep(x, "a", {sent: 0}); PK.phase = "swipe"; pkPaint(); });
+  on("pksend", e => pkSend(e.currentTarget));
+  on("pkback2", () => pkBackSend());
+  on("pkagain", () => pickNew());
+  $$("[data-pkwatch]", sheet).forEach(b => b.addEventListener("click", () => { const t = pkT(Number(b.dataset.pkwatch)); if (t && me()) { watchTonight(t, true); sheet.close(); } }));
+  $$("[data-pkopen]", sheet).forEach(b => b.addEventListener("click", () => { returnTo = {f: pkPaint, label: "Pick together"}; history.pushState({sheet: 1}, ""); openDetail(b.dataset.pkopen); }));
+  if (PK.phase === "swipe") pkBindSwipe();
+}
+
+// The swipe screen: painted once, then only the card and the counters change, so focus and the
+// screen reader's place stay put.
+function pkCard() {
+  const pos = PK.deck[PK.i], t = pkT(pos), n = PK.deck.length, sv = t && pkSvc(t);
+  const seen = me() && S.profiles.some(p => p.log[key(t)]?.s === "w");
+  $("#pkn", sheet).textContent = `${PK.i + 1} of ${n}`;
+  const m = $("#pkm", sheet); if (m) { const k = PICK.matches(PK.x.a, PK.x.b).length; m.innerHTML = k ? `${icon("heart")}${plural(k, "match", "matches")}` : ""; }
+  $("#pkstage", sheet).innerHTML = `<div class="tg-card pk-card" id="pkc" style="--c:${sv?.color || "var(--gold)"}">${t.p ? img(POSTER + t.p, "in", true) : `<span class="ph">${esc(t.n)}</span>`}
+    <span class="dlabel left" aria-hidden="true">Nope</span><span class="dlabel right" aria-hidden="true">Yes</span>
+    <div class="dinfo"><b>${esc(t.n)}</b><span>${esc(pkMeta(t))}</span>${sv ? `<span class="on1" style="--c:${sv.color}">${esc(sv.name)}${sv.free ? " · free" : ""}</span>` : ""}${seen ? `<span class="pk-seen">${icon("check")}Seen here</span>` : ""}</div></div>`;
+  $("[data-pv='0'] span", sheet).textContent = "Nope"; $("[data-pv='0']", sheet).setAttribute("aria-label", `Nope to ${t.n}`);
+  $("[data-pv='1'] span", sheet).textContent = "Yes"; $("[data-pv='1']", sheet).setAttribute("aria-label", `Yes to ${t.n}`);
+  $("#pkback", sheet).hidden = PK.i === 0;
+  const stop = $("#pkstop", sheet);
+  stop.hidden = PK.i < 5; stop.textContent = PK.role === "a" ? "Stop here and send" : "Stop here and see matches";
+  const ov = $("#pkov", sheet); ov.textContent = t.g.slice(0, 3).map(g => DATA.genres[g]).filter(Boolean).join(" · ");
+  extra(t).then(e => { if (e?.ov && sheet.open && PK?.phase === "swipe" && PK.deck[PK.i] === pos) ov.textContent = e.ov; });
+  $("#pklive", sheet).textContent = `${PK.i + 1} of ${n}: ${t.n}. ${pkMeta(t)}${sv ? `. On ${sv.name}` : ""}.`;
+  const c = $("#pkc", sheet);
+  let x0 = null;
+  c.onpointerdown = e => { x0 = e.clientX; c.setPointerCapture(e.pointerId); c.style.transition = "none"; };
+  c.onpointermove = e => { if (x0 === null) return; const dx = e.clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; c.classList.toggle("yes", dx > 60); c.classList.toggle("no", dx < -60); };
+  c.onpointerup = c.onpointercancel = e => { const dx = x0 === null ? 0 : e.clientX - x0; x0 = null; c.style.transition = ""; if (e.type === "pointerup" && Math.abs(dx) > 90) pkVote(dx > 0); else { c.style.transform = ""; c.classList.remove("yes", "no"); } };
+}
+function pkBindSwipe() {
+  if (PK.i >= PK.deck.length) return pkFinish();
+  pkCard();
+  $(".tg-btns", sheet).addEventListener("click", e => { const b = e.target.closest("[data-pv]"); if (b) pkVote(b.dataset.pv === "1"); });
+  $("#pkback", sheet).addEventListener("click", pkUndo);
+  $("#pkstop", sheet).addEventListener("click", () => pkFinish(true));
+}
+// Arrow keys swipe; Backspace goes back one. On the sheet itself, so it works wherever focus is inside it.
+sheet.addEventListener("keydown", e => {
+  if (!PK || PK.phase !== "swipe" || !$(".pk", sheet) || PK.busy || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); pkVote(true); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); pkVote(false); }
+  else if (e.key === "Backspace" && PK.i > 0) { e.preventDefault(); pkUndo(); }
+});
+function pkVote(yes) {
+  if (PK.busy || PK.i >= PK.deck.length) return;
+  const pos = PK.deck[PK.i], v = pkMine(), t = pkT(pos);
+  while (v.length < pos) v.push(false);                                  // cards missing from this guide count as no
+  v.length = pos; v.push(!!yes);
+  pkKeep(PK.x, PK.role);
+  const hit = PK.role === "b" && yes && PK.x.a[pos];
+  PK.i++;
+  const c = $("#pkc", sheet), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const next = () => {
+    PK.busy = false;
+    if (!sheet.open || !$("#pkstage", sheet)) return;
+    if (PK.i >= PK.deck.length) return pkFinish();
+    pkCard();
+    if (hit) pkHit(t);
+  };
+  if (c && !calm) { PK.busy = true; c.style.transition = "transform .22s ease-in, opacity .22s"; c.style.transform = `translateX(${yes ? 130 : -130}%) rotate(${yes ? 14 : -14}deg)`; c.style.opacity = "0"; setTimeout(next, 200); }
+  else next();
+}
+function pkHit(t) {
+  const el = $("#pkhit", sheet); if (!el) return;
+  el.innerHTML = `${icon("heart")}<span>You both said yes to <b>${esc(t.n)}</b></span>`;
+  el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
+  navigator.vibrate?.(30);
+  clearTimeout(pkHit.t); pkHit.t = setTimeout(() => el.classList.remove("on"), 2600);
+}
+function pkUndo() {
+  if (PK.busy || PK.i === 0) return;
+  PK.i--;
+  pkMine().length = PK.deck[PK.i];
+  pkKeep(PK.x, PK.role);
+  pkCard();
+  $("#pklive", sheet).textContent = "Back one. " + $("#pklive", sheet).textContent;
+}
+function pkFinish(early) {
+  const x = PK.x;
+  if (PK.role === "a") {
+    if (early || x.a.length < x.keys.length) { x.keys = x.keys.slice(0, Math.max(1, x.a.length)); PK.deck = PK.deck.filter(j => j < x.keys.length); }   // send only what was answered
+    pkKeep(x, "a"); PK.phase = "done";
+  } else {
+    if (!early) while (x.b.length < x.a.length) x.b.push(false);
+    pkKeep(x, "b"); PK.phase = "result";
+  }
+  pkPaint();
+  $("#pksend, #pkback2, [data-pkwatch], .pk-acts a", sheet)?.focus();
+}
+
+function pkResult() {
+  const x = PK.x, them = pkThem(), Them = pkCap(them), b = x.b || [];
+  const score = pos => { const t = pkT(pos); if (!t) return null; const base = t.ir || t.r || 6; return me() && C?.score ? (C.score(t) ?? 0) + base * .3 : base; };
+  const ok = pos => PK.deck.includes(pos);
+  const hits = PICK.rank(PICK.matches(x.a, b).filter(ok), score), half = PICK.halfYes(x.a, b).filter(ok);
+  const whoSaid = pos => x.a[pos] ? (PK.role === "a" ? "You" : esc(x.an || "They")) : (PK.role === "a" ? esc(Them) : "You");
+  const item = (pos, big) => {
+    const t = pkT(pos), sv = pkSvc(t), url = sv?.open ? sv.open.replace("{q}", encodeURIComponent(t.n)) : null;
+    const pic = big && t.b ? backdrop(t.b) : t.p ? img((big ? POSTER : POSTER_SM) + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`;
+    const info = `<b>${esc(t.n)}</b><span>${esc(pkMeta(t))}</span>${sv ? `<span class="on1" style="--c:${sv.color}">${esc(sv.name)}${sv.free ? " · free" : ""}</span>` : ""}`;
+    const open = me() ? `<button class="pk-pic" type="button" data-pkopen="${key(t)}" aria-label="More about ${esc(t.n)}">${pic}</button>` : `<span class="pk-pic">${pic}</span>`;
+    const acts = `${me() ? `<button class="btn${big ? " primary" : ""}" type="button" data-pkwatch="${pos}">${icon("play")}Watch it tonight</button>` : ""}${url ? `<a class="btn${big && !me() ? " primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener">Open in ${esc(sv.name)}</a>` : ""}`;
+    return `<li class="pk-item${big ? " big" : ""}">${open}<div class="pk-info">${info}${!hits.includes(pos) ? `<span class="pk-who">${whoSaid(pos)} said yes</span>` : ""}</div>${acts ? `<div class="pk-acts">${acts}</div>` : ""}</li>`;
+  };
+  const answered = Math.min(b.length, x.a.length);
+  const lede = PK.role === "a"
+    ? `${esc(Them)} swiped ${answered} of your ${x.a.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`
+    : `You and ${esc(x.an || "your partner")} both swiped ${answered}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`;
+  const send = PK.role === "b" ? `<button class="btn${hits.length && me() ? "" : " primary"} big" type="button" id="pkback2">${icon("share")}Send our matches back</button><div id="pkshared" aria-live="polite"></div>` : "";
+  const again = me() ? `<button class="btn" type="button" id="pkagain">${icon("undo")}Start a new pick</button>` : `<p class="muted small pk-own">Want picks for your own taste, and to know which one service to pay for each month? Close this to start. No sign-up.</p>`;
+  return `<p class="pk-lede">${lede}</p>
+    ${PK.missing ? `<p class="pk-note">${plural(PK.missing, "pick")} ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so ${PK.missing === 1 ? "it's" : "they're"} left out.</p>` : ""}
+    ${hits.length ? `<span class="eyebrow gold">${hits.length > 1 ? `${hits.length} matches, best first` : "It's a match"}</span><ul class="pk-list">${hits.map((pos, j) => item(pos, j === 0)).join("")}</ul>`
+      : half.length ? `<span class="eyebrow">One of you said yes</span><ul class="pk-list">${half.map(pos => item(pos)).join("")}</ul>`
+      : `<p class="muted">Neither of you said yes to anything. Try a new pick with another mood.</p>`}
+    ${send}${again}`;
+}
+
+async function pkSend(btn) {
+  const x = PK.x, them = pkThem(), out = $("#pkshared", sheet);
+  const sendX = {...x, keys: x.keys.slice(0, x.a.length), b: undefined, bn: undefined};
+  const url = pkUrl(sendX);
+  const text = `${x.an || "I"} picked ${x.a.length} things we could watch. Swipe yes or no on each, and we'll see what we both like.`;
+  const ok = await pkShare(url, text, out, `Sent. When ${them} sends the matches back, open their link and they'll show here.`);
+  if (ok) { PK.sent = 1; pkKeep(x, "a", {sent: 1}); if (btn?.isConnected) btn.innerHTML = `${icon("share")}Send it to ${esc(them)} again`; }
+}
+async function pkBackSend() {
+  const x = PK.x, b = x.b || [];
+  const hits = PICK.matches(x.a, b).filter(pos => PK.deck.includes(pos)).map(pkT);
+  const url = pkUrl({...x, keys: x.keys.slice(0, x.a.length), b: b.slice(0, x.a.length), bn: x.bn || me()?.name || ""});
+  const text = hits.length ? `We both said yes to ${listJoin(hits.slice(0, 3).map(t => t.n))}${hits.length > 3 ? ` and ${hits.length - 3} more` : ""}. Open to see them.` : "No matches this time. Open to see what each of us liked.";
+  await pkShare(url, text, $("#pkshared", sheet), "Sent.");
+}
+// The share sheet where there is one (iPhone), else copy the link, else show it to copy by hand.
+async function pkShare(url, text, out, sentMsg) {
+  const say = h => { if (out?.isConnected) out.innerHTML = h; };
+  try { if (navigator.share) { await navigator.share({title: "Which one this month?", text, url}); say(`<p class="muted small">${esc(sentMsg)}</p>`); return true; } }
+  catch (e) { if (e.name === "AbortError") return false; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); say(`<p class="muted small">Link copied. Paste it into a message.</p>`); return true; }
+  catch (e) { say(`<div class="copyline"><input readonly value="${esc(url)}" aria-label="Pick link"></div>`); $("input", out)?.select(); return true; }
+}
+// The way in, under "Pass the phone" in Decide together (Tonight → Pick together).
+const pickEntry = name => `<div class="pk-entry"><span>Not on the same couch?</span><button class="btn" type="button" data-pickstart>${icon("link")}Send ${esc(name === "Your partner" ? "your partner" : name)} a link instead</button></div>`;
+document.addEventListener("click", e => { if (e.target.closest("[data-pickstart]")) pickStart(); });
