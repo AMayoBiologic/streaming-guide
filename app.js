@@ -3718,8 +3718,10 @@ function colAnswer(ql, ans, top) {
   const card = `<button class="answer col-ans" type="button" data-colopen="${c.id}">
       <span class="poster">${c.p ? img(POSTER_SM + c.p, "", true) : out[0].p ? img(POSTER_SM + out[0].p, "", true) : `<span class="ph">${esc(colName(c))}</span>`}</span>
       <span class="an-txt"><span class="eyebrow">Film series · ${plural(out.length, "film")} · ${out[0].y}–${out[out.length - 1].y}</span><b>${esc(colName(c))}</b>
-        <span class="an-where">${icon("film")}${best ? esc(best.text) : "On different services"}</span>
-        <span class="col-ans-sub">${have ? `You can watch ${have === out.length ? `all ${numWord(have)}` : `${have} of ${out.length}`} with what you have` : "In order, with where each one streams"}</span></span>
+        ${have === out.length ? `<span class="an-where">${icon("check")}You can watch all ${numWord(have)} with what you have</span>
+          <span class="col-ans-sub">${best ? esc(best.text) : "In order, with where each one streams"}</span>`   // lead with what you can do now, not a service you'd pay for
+        : `<span class="an-where">${icon("film")}${best ? esc(best.text) : "On different services"}</span>
+        <span class="col-ans-sub">${have ? `You can watch ${have} of ${out.length} with what you have` : "In order, with where each one streams"}</span>`}</span>
       ${icon("chev")}</button>`;
   return top && nm(top) === q ? ans + card : card + ans;
 }
