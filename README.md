@@ -3,6 +3,8 @@
 A small static site: what's on each Australian streaming service, matched to the genres you like, so a household can pick which one to pay for this month.
 
 - `index.html`, `app.js`, `style.css`: the site (Discover, Search, My shows, Spend and Progress tabs; Quick rate deck).
+- `lib.js`: logic with no screen of its own (CSV import, episodes, renewals, classifications), shared with the tests.
+- `tests/`: `node --test tests/*.test.mjs`; also run by `.github/workflows/test.yml` on every push.
 - `game.js`: XP, levels, streaks, badges, monthly challenges, value per title and spend history, all derived from each profile's data.
 - Profiles, lists, ratings, subscriptions and prices are stored in the visitor's browser only; "Send my picks" makes a #share= link that copies a profile to another phone.
 - `services.json`: the paid and free services, their colours, monthly and yearly plan prices and free trials (edit prices here; the weekly refresh copies them into the catalogue).

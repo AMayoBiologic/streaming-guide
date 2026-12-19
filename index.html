@@ -23,15 +23,22 @@
 // Start the data downloads now, in parallel with the scripts, rather than after they run.
 window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r => r.json())};
 </script>
-<link rel="stylesheet" href="style.css?v=202612191611">
+<link rel="stylesheet" href="style.css?v=202612191627">
 </head>
 <body>
-<main id="app"><div class="boot"><span class="logo"><i></i><i></i><i></i></span></div></main>
+<main id="app"><div class="boot" aria-label="Loading" role="status">
+  <div class="sk-bar"><span class="logo"><i></i><i></i><i></i></span><span class="sk sk-pill"></span></div>
+  <div class="sk sk-hero"></div>
+  <div class="sk-tiles"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>
+  <div class="sk sk-h"></div>
+  <div class="sk-row"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>
+</div></main>
 <dialog id="detail" aria-label="Details"></dialog>
 <dialog id="reward" aria-label="Reward"></dialog>
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="game.js?v=202612191611"></script>
-<script src="app.js?v=202612191611"></script>
+<script src="game.js?v=202612191627"></script>
+<script src="lib.js?v=202612191627"></script>
+<script src="app.js?v=202612191627"></script>
 </body>
 </html>
