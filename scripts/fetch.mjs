@@ -55,7 +55,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
     // Australia, which get few TMDB votes (The Castle, Heartbreak High), down to 20 votes.
     const passes = [
       {sort_by: "popularity.desc", min: pages, max: pages},
-      {sort_by: "vote_count.desc", min: pages, max: svc.pages ? pages : MAX_PAGES, until: WELL_KNOWN},
+      {sort_by: "vote_count.desc", min: pages, max: MAX_PAGES, until: WELL_KNOWN},     // free libraries too: a well-known free film is worth knowing about
       {sort_by: "vote_count.desc", with_origin_country: "AU", min: 1, max: svc.pages ? 2 : 10, until: 20},
     ];
     for (const {min, max, until, ...extra} of passes) for (let page = 1; page <= max; page++) {
