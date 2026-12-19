@@ -206,6 +206,14 @@ test("this month's pick still running: the plan starts later, and what you have 
   assert.equal(r[0].id, "b"); assert.equal(r[0].m, 0);
   assert.equal(r.drops[0].id, "a"); assert.equal(r.drops[0].m, 0);
   assert.equal(r.drops[0].left, 0);
+  assert.equal(r.months[0].cost, 10);                                        // the pick's renewal isn't charged twice
+  assert.deepEqual(r.months[0].sunk, []);
+});
+
+test("a month is the month you pay in: a renewal late in a month is decided that month, not counted as paid", () => {
+  const r = ROT.plan(base({owned: [{id: "a", renew: "2027-01-28"}], pool: titles(3, "b")}));
+  assert.deepEqual(r.months[0].sunk, ["a"]);                                 // paid in December
+  assert.equal(r.drops[0].m, 1); assert.equal(r.drops[0].on, "2027-01-28");  // January: renew on the 28th or drop
 });
 
 test("two at a time: two slots a month, never the same service twice", () => {

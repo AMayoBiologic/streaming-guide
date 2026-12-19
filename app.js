@@ -2858,7 +2858,7 @@ function rotationHero(doneS) {
       <p class="rot-note">${icon("check")}<span>Let it renew on ${shortDate(m0.renew)}.</span></p>
       ${rotationDropsNote()}
       <div class="rec-row"><span class="price">${money(price)}<small>/month · ${o && o !== me() ? `${esc(o.name)} has it` : "you have it"}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
-      ${next.length ? `<ol class="next">${next.map(m => `<li style="--c:${m.s.color}"><span>Then in ${monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
+      ${next.length ? `<ol class="next">${next.map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${(i ? next[i - 1] : m0).s === m.s ? "Keep it: " : ""}${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
     </div></article>`;
 }
 // Discover: the services you pay for now that this month's plan drops, and the date to cancel each.
@@ -2872,9 +2872,9 @@ function rotationDropsNote() {
 
 // Why sheet: new seasons in the running, when they count, and the weekly switch for each.
 function rotationWhy(m0) {
-  const r = C.months.rot; if (!r) return "";
-  const seen = new Set(), xs = [];
-  for (const b of r.input.back) if (!seen.has(b.k)) { seen.add(b.k); xs.push(b); }
+  if (!C.months.rot) return "";
+  const r = plan(C.c, 12, 1, C.from), seen = new Set(), xs = [];               // a year ahead, so a season stays listed when its month moves
+  for (const b of [...r.input.back].sort((a, b) => a.from - b.from)) if (!seen.has(b.k)) { seen.add(b.k); xs.push(b); }
   if (!xs.length) return "";
   return `<div class="rot-seasons"><h3 class="sh3">New seasons coming up</h3>${rotSeasonList(xs.slice(0, 6), r)}</div>`;
 }
@@ -2905,8 +2905,8 @@ function rotJoins(r, from, K) {
       else if (cont && runs?.id === e.id) date = runs.d;
       else if (K === 1 && runs && runs.d > first) { date = runs.d; after = runs.id; }
       else date = first;
-      const prem = e.backInfo?.find(x => x.weekly && x.start > first && x.start < date)?.start;   // weekly: be there for the premiere
-      if (prem) { date = prem; after = null; }
+      const prem = !e.kept && !cont && e.backInfo?.find(x => x.weekly && x.start > first && rotMonth(mo).getMonth() === new Date(x.start + "T12:00").getMonth())?.start;
+      if (prem) { date = prem; after = null; }                                        // weekly: join for the premiere
       if (date < today) date = today;
       out.set(e, {date, after, kept: e.kept, cont, until: ROT.addMonths(date, 1), stays: r.some(p => p.id === e.id && p.m === m + 1)});
       runs = {d: ROT.addMonths(date, 1), id: e.id};
@@ -2992,7 +2992,7 @@ function rotationPlanner() {
     <p class="rsub">What to pay for each month for ${C.c.together ? "you both" : "you"}, including what you have now: keep it while it's worth it, drop it when you've watched what you wanted, and come back for new seasons once they've finished.</p>
     <div class="vs"><div><span>This plan, ${N} months</span><b>${money(total)}</b></div>
       ${bill ? `<div class="worse"><span>Keeping everything you pay for now</span><b>${money(keepAll)}</b></div>
-      <p>${save >= 1 ? `You save <b>${money(save)}</b> over ${N} months, about ${money(save / N)} a month.` : `It costs ${money(-save)} more than keeping what you have, for shows you can't watch on it.`}</p>` : ""}</div>
+      <p>${save >= 1 ? `You save <b>${money(save)}</b> over ${N} months, about ${money(save / N)} a month.` : save <= -1 ? `It costs ${money(-save)} more than keeping what you have, for shows you can't watch on it.` : "The same money as keeping what you have, with a different service most months."}</p>` : ""}</div>
     <ol class="months rotm">${rows.map(row).join("")}</ol>
     ${kept}${seasonBox}</section>`;
 }
@@ -3013,7 +3013,12 @@ function rotationCalendar() {
   }
   const joins = r.months ? rotJoins(r, from, K) : new Map();
   for (const e of r) {
-    const j = joins.get(e); if (!j || j.kept || j.cont) continue;
+    const j = joins.get(e); if (!j || j.kept) continue;
+    if (j.cont) {                                         // the last month of a run: cancel once it has renewed
+      if (!j.stays) ev.push({date: j.date, time: "090000", end: "091500", title: `Streaming: cancel ${e.s.name} once it renews today`,
+        desc: `You keep it to ${rotDate(j.until)}. ${plain(rotEntryWhy(e, e.m + from))}\n${url}`});
+      continue;
+    }
     ev.push({date: j.date, time: "090000", end: "091500", title: `Streaming: ${e.rejoin ? "rejoin" : "switch to"} ${e.s.name} (${cost(e.id)})`,
       desc: `${plain(rotEntryWhy(e, e.m + from))} ${j.stays ? "Keep it next month too." : `Cancel straight after joining: you keep it to ${rotDate(j.until)}.`}\n${url}`});
   }

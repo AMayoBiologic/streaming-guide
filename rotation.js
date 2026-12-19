@@ -89,7 +89,6 @@ const ROT = (() => {
     const {today, from = 0, n = 3, k = 1} = I;
     const price = id => I.price?.[id] ?? 12;
     const weight = id => Math.max(5, price(id) || 12);
-    const start = m => m + from === 0 ? today : firstOf(today, m + from);
     const mFirst = m => firstOf(today, m + from);
     const pool = new Map((I.pool || []).map(x => [x.k, x]));
     const pinned = new Set(I.pinned || []);
@@ -105,13 +104,13 @@ const ROT = (() => {
     const live = b => (b.wk ? b.m === mNow : b.m <= mNow) && !b.served;
     let mNow = 0;
     const hist = [];                 // {id, m}: months a service was had, for the gap before it comes round again
-    // Owned services: paid until their renewal. Month m is already paid for when the renewal is more than two weeks
-    // into it; the first month that isn't is when the plan decides: keep paying, or drop before the renewal.
+    // Owned services: paid until their renewal. A month is the month you pay (or switch) in, so every month before
+    // the renewal's month is already paid for, and the renewal's month is when the plan decides: keep paying, or
+    // drop before it renews.
     const st = new Map();
     for (const o of I.owned || []) {
       if (pinned.has(o.id) || !o.renew) continue;
-      let d = 0;
-      while (d < n && o.renew > addDays(start(d), 14)) d++;
+      const d = Math.min(n, Math.max(0, monthIdx(o.renew, today) - from));
       st.set(o.id, {id: o.id, renew: o.renew, trial: !!o.trial, d, live: true, paidMonths: d, kept: 0});
     }
     // Before the plan starts (the month's pick still running), what you already have has been watched.
