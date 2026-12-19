@@ -3324,12 +3324,13 @@ const importNudge = () => me().imported ? "" : `<button class="textlink start-im
 // (data/changes.json). Hand-made lists live in data/lists.json, each with its sources and the date they were checked.
 // The logic with no screen is in lists.js (LISTS), tested in tests/lists.test.mjs.
 const LV = {shown: 60, where: {}, seen: {}, fromY: 0, more: {}};
-let LISTDATA = null, listsLoading = null;
+let LISTDATA = null, listsLoading = null, listsFailedAt = 0;
 function loadLists() {
+  if (!listsLoading && Date.now() - listsFailedAt < 30000) return Promise.resolve();      // failed just now: say so, try again later
+  const redraw = () => { if (app.dataset.mode === "shell" && V.tab === "search") { if (V.list) renderView(true); else redrawListsRow(); } };
   listsLoading ||= fetch(dataUrl("data/lists.json", "lists"), {cache: dataCache("lists")}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(x => { LISTDATA = {lists: Array.isArray(x?.lists) ? x.lists.filter(l => l && typeof l.id === "string" && Array.isArray(l.items)) : []};
-      if (app.dataset.mode === "shell" && V.tab === "search") { if (V.list) renderView(true); else redrawListsRow(); } })
-    .catch(() => { listsLoading = null; });
+    .then(x => { LISTDATA = {lists: Array.isArray(x?.lists) ? x.lists.filter(l => l && typeof l.id === "string" && Array.isArray(l.items)) : []}; listsFailedAt = 0; redraw(); })
+    .catch(() => { listsLoading = null; listsFailedAt = Date.now(); redraw(); });
   return listsLoading;
 }
 const freeIds = () => new Set(DATA.services.filter(s => s.free).map(s => s.id));
@@ -3424,7 +3425,7 @@ function listTile(d) {
   const art = (items || []).map(x => x.t).filter(t => t?.p).slice(0, 3);
   return `<button class="ltile" type="button" data-list="${d.id}">
     <span class="lt-fan" aria-hidden="true">${art.map(t => img(POSTER_SM + t.p)).join("") || `<span class="lt-ph"></span>`}</span>
-    <span class="lt-txt"><span class="eyebrow">${esc(d.eyebrow)}</span><b>${esc(d.name)}</b><small>${items === null ? "Loading…" : esc(sub || "")}</small></span></button>`;
+    <span class="lt-txt"><span class="eyebrow">${esc(d.eyebrow)}</span><b>${esc(d.name)}</b><small>${items === null ? (listsFailedAt && !listsLoading ? "Couldn't load" : "Loading…") : esc(sub || "")}</small></span></button>`;
 }
 function listFilterOpts(d) {
   const p = me(), where = LV.where[d.id] || d.where, hideSeen = LV.seen[d.id] ?? d.seen;
@@ -3466,7 +3467,7 @@ function vList() {
   </section>`;
   if (d.isNew) return head + vNewBody(o);
   const all = d.items();
-  if (!all) return head + `<p class="none">${listsLoading || !LISTDATA ? "Loading the list…" : "Couldn't load this list. Check your connection and try again."}</p>`;
+  if (!all) return head + `<p class="none">${listsLoading || (!LISTDATA && !listsFailedAt) ? "Loading the list…" : "Couldn't load this list. Check your connection and try again."}</p>`;
   if (d.curated && !ALL && !allFailed) { loadAll().then(() => { if (V.list === d.id && V.tab === "search") renderView(true); }); return head + `<p class="none">Checking where each one streams…</p>`; }
   const items = LISTS.filter(all, o), shown = LISTS.filter(all, {...o, where: "any", hideSeen: false});
   const on = shown.filter(x => x.t?.s?.length).length, now = shown.filter(x => x.t?.s?.some(id => C.c.owned.has(id) || DATA.svc[id]?.free)).length;
