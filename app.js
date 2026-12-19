@@ -1756,6 +1756,7 @@ function openDetail(k, back) {
         <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
+        ${t.mn ? `<p class="muted small">Where to watch was checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}
         <a class="textlink" href="https://www.justwatch.com/au/search?q=${encodeURIComponent(t.n)}" target="_blank" rel="noopener">Check JustWatch for rentals and prices${icon("chev")}</a>
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;

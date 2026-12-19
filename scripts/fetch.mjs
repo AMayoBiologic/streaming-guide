@@ -9,6 +9,8 @@ if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token
 const BEARER = KEY.length > 40;          // v4 read access tokens are long JWTs
 const REGION = "AU";
 const PAGES = Number(process.env.PAGES || 15);   // 20 titles a page, per service, per type, per sort (trending and all-time)
+const WELL_KNOWN = Number(process.env.WELL_KNOWN || 500);   // votes: every streaming title at least this well known is kept
+const MAX_PAGES = Number(process.env.MAX_PAGES || 80);      // a ceiling on the well-known pass per service and type
 
 const GENRES = ["Action","Adventure","Animation","Comedy","Crime","Documentary","Drama","Family","Fantasy","History",
   "Horror","Kids","Music","Mystery","Reality","Romance","Sci-Fi","Thriller","War","Western"];
@@ -37,6 +39,7 @@ async function api(path, params = {}) {
 
 const services = JSON.parse(await fs.readFile(new URL("../services.json", import.meta.url), "utf8"));
 const titles = new Map();
+const wide = new Set();      // "key|service" first found by the wider passes: already there, not new arrivals
 
 for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
   const providers = (await api(`/watch/providers/${type}`, {watch_region: REGION})).results || [];
@@ -47,12 +50,21 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
     console.log(`${svc.name} (${type}): ${mine.map(p => p.provider_name).join(", ")}`);
     let got = 0;
     const pages = Math.min(PAGES, svc.pages || PAGES);       // big free-with-ads libraries keep only their best-known titles
-    for (const sort of ["popularity.desc", "vote_count.desc"]) for (let page = 1; page <= pages; page++) {
+    // Three passes per service: what's popular now; the most-voted, carried on past `pages` while titles still have
+    // WELL_KNOWN votes or more (so well-known titles on big libraries aren't left to Search alone); and titles made in
+    // Australia, which get few TMDB votes (The Castle, Heartbreak High), down to 20 votes.
+    const passes = [
+      {sort_by: "popularity.desc", min: pages, max: pages},
+      {sort_by: "vote_count.desc", min: pages, max: svc.pages ? pages : MAX_PAGES, until: WELL_KNOWN},
+      {sort_by: "vote_count.desc", with_origin_country: "AU", min: 1, max: svc.pages ? 2 : 10, until: 20},
+    ];
+    for (const {min, max, until, ...extra} of passes) for (let page = 1; page <= max; page++) {
       const d = await api(`/discover/${type}`, {
         watch_region: REGION, with_watch_providers: mine.map(p => p.provider_id).join("|"),
-        with_watch_monetization_types: "flatrate|ads|free", sort_by: sort,
+        with_watch_monetization_types: "flatrate|ads|free", ...extra,
         include_adult: "false", language: "en-AU", page
       });
+      const wideNow = !!extra.with_origin_country || page > pages;   // found only by the wider passes
       for (const x of d.results || []) {
         const name = x.title || x.name || "", date = x.release_date || x.first_air_date || "";
         if ((x.genre_ids || []).some(id => id === 10767 || id === 10763) || /^WWE\b|\bwrestling\b/i.test(name)) continue;
@@ -67,9 +79,10 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
             l: x.original_language || null, s: []};      // overviews live in data/t/NN.json, loaded on demand
           titles.set(key, t);
         }
-        if (!t.s.includes(svc.id)) { t.s.push(svc.id); got++; }
+        if (!t.s.includes(svc.id)) { t.s.push(svc.id); got++; if (wideNow) wide.add(key + "|" + svc.id); }
       }
       if (page >= (d.total_pages || 1)) break;
+      if (until && page >= min && ((d.results || []).at(-1)?.vote_count || 0) < until) break;
       await sleep(40);
     }
     console.log(`  ${got} titles`);
@@ -77,6 +90,31 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
 }
 
 if (titles.size < 200) { console.error(`Only ${titles.size} titles found; keeping the old catalogue.`); process.exit(1); }
+
+// data/manual.json: titles TMDB's watch data misses, each checked by hand with a source and date
+// ({titles: [{k: "s2354", n: "Home and Away", s: ["7plus"], src, checked}]}). Their own TMDB record gives the rest.
+let manual = [];
+try { manual = JSON.parse(await fs.readFile(new URL("../data/manual.json", import.meta.url), "utf8")).titles || []; } catch {}
+for (const e of manual) {
+  const kind = e.k[0], id = Number(e.k.slice(1)), svcs = (e.s || []).filter(x => services.some(s => s.id === x));
+  if (!svcs.length) continue;
+  let t = titles.get(e.k);
+  if (!t) {
+    try {
+      const x = await api(`/${kind === "m" ? "movie" : "tv"}/${id}`, {language: "en-AU"});
+      const g = [...new Set((x.genres || []).flatMap(y => GENRE_MAP[y.id] || []))].map(n => GENRES.indexOf(n));
+      t = {i: id, t: kind, n: x.title || x.name || e.n, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
+        g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
+        pop: Math.round((x.popularity || 0) * 10) / 10, p: x.poster_path || null, b: (x.vote_count || 0) >= 150 ? x.backdrop_path || null : null,
+        l: x.original_language || null, s: []};
+      titles.set(e.k, t);
+      for (const x of svcs) wide.add(e.k + "|" + x);
+    } catch (err) { console.warn(`! Manual title ${e.k}: ${err.message}`); continue; }
+  }
+  for (const x of svcs) if (!t.s.includes(x)) t.s.push(x);
+  t.mn = e.checked || 1;                                       // hand-checked (the date); the refresh never removes these services
+}
+console.log(`Catalogue: ${titles.size} titles (${manual.length} hand-checked).`);
 
 // Per-title details, cached so each title is fetched once (series still airing are re-read weekly for next-episode dates).
 //   data/details.json  small fields merged into the catalogue:
@@ -162,7 +200,7 @@ const baseline = !seen;
 seen ||= {base: TODAY, t: {}};
 for (const [k, t] of titles) {
   const e = seen.t[k] ||= {};
-  for (const id of t.s) if (!e[id]) e[id] = baseline ? seen.base : TODAY;
+  for (const id of t.s) if (!e[id]) e[id] = baseline || wide.has(k + "|" + id) ? seen.base : TODAY;
   const fresh = Object.entries(e).filter(([id, d]) => t.s.includes(id) && d > seen.base && daysAgo(d) <= 60);
   if (fresh.length) t.a = Object.fromEntries(fresh);
 }
