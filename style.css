@@ -1604,3 +1604,49 @@ button.cp-b:hover{background:var(--s3)}
 .toast.colnext small{font-size:.74rem;font-weight:600;color:var(--muted)}
 .toast.colnext .cn-w{color:var(--ink2)}
 .toast.colnext b{font-size:.95rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ============ Rotation: the year plan in Spend, staying on a service on Discover, new seasons ============ */
+.rot-note{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:.9rem;color:var(--ink2);max-width:46ch}
+.rot-note .ic{width:16px;height:16px;flex:none;margin-top:3px;color:var(--good)}
+.rot-note.drop .ic{color:var(--gold)}
+.rot-note .textlink{white-space:nowrap}
+.rotm li.rot-mo{grid-template-columns:3.6em minmax(0,1fr) auto;align-items:start}
+.rotm li.rot-mo .mo,.rotm li.rot-mo .mp{padding-top:4px}
+.rotm li.rot-mo.skip{background:transparent;border-style:dashed}
+.rotm li.rot-mo.skip .mp{color:var(--muted)}
+.rot-mi{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rot-svcs{display:flex;flex-wrap:wrap;gap:6px}
+.rot-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--c,var(--s3)) 14%,var(--s2));border:1px solid color-mix(in srgb,var(--c,var(--s3)) 40%,var(--line));font-size:.88rem;max-width:100%}
+.rot-chip b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rot-chip small{font-size:.72rem;font-weight:700;color:var(--ink2);white-space:nowrap}
+.rot-chip.pick small{color:var(--c)}
+.rot-chip.quiet{background:var(--s1);border-color:var(--line)}
+.rot-chip.quiet b{font-weight:600;color:var(--ink2)}
+.rot-chip.none{background:none;border-style:dashed;color:var(--muted)}
+.rot-why{margin:0;font-size:.86rem;line-height:1.4;color:var(--ink2)}
+.rot-why b{color:var(--ink)}
+.rot-acts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.rot-acts li{position:relative;padding-left:16px;font-size:.82rem;line-height:1.4;color:var(--muted)}
+.rot-acts li::before{content:"";position:absolute;left:3px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.rot-box{margin-top:16px;padding:16px;border-radius:16px;background:var(--s1);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.rot-box h3,.rot-seasons h3{margin:0;font-size:1rem}
+.rot-box > p{margin:0}
+.rot-kept,.rot-sl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rot-kept li,.rot-sl li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.rot-kept li .sw,.rot-sl li .sw{align-self:start;margin-top:5px}
+.rot-kept p,.rot-sl p{margin:0;display:flex;flex-direction:column;gap:2px;font-size:.88rem;line-height:1.4;color:var(--ink2)}
+.rot-sl p{display:block}
+.rot-sl p small{display:block;color:var(--muted);font-size:.8rem}
+.rot-kept p small{color:var(--muted);font-size:.8rem}
+.rot-kept .chip,.rot-sl .chip{height:44px}
+.rot-kept .chip .ic,.rot-sl .chip .ic{width:16px;height:16px}
+.rot-seasons{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
+@media (max-width:520px){
+  .rot-kept li,.rot-sl li{grid-template-columns:auto minmax(0,1fr)}
+  .rot-kept .chip,.rot-sl .chip{grid-column:2;justify-self:start}
+  .rotm li.rot-mo{grid-template-columns:2.8em minmax(0,1fr) auto;gap:10px;padding:12px}
+  .rotm li.rot-mo .mo b{font-size:1.2rem}
+  .rotm li.rot-mo .mp{font-size:1.05rem}
+}
+.rotm .rot-acts li{display:block;padding:0 0 0 16px;margin:0;background:none;border:0;border-radius:0;overflow:visible;grid-template-columns:none}
+.rotm .rot-acts li::before{inset:auto;left:3px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--muted)}

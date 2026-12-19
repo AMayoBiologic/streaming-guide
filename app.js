@@ -513,6 +513,7 @@ function compute() {
   const from = done ? Math.max(0, monthsAhead(done.until)) : 0;
   const pl = plan(c, 3, 1, from), months = pl.map(m => ({...m, mo: m.m + from}));
   months.cands = pl.cands;
+  months.rot = pl;                                                     // the whole plan: drops, switch dates, costs
   const toAdd = per.filter(r => !r.s.free && !r.owned).sort(rank);
   const pickR = months[0] ? toAdd.find(r => r.s === months[0].s) : null;
   const os = others();
@@ -537,60 +538,11 @@ function activePick(c) {
   return end && end.until && end.until > GAME.today() ? {id: x.id, until: end.until, live: false} : null;
 }
 
-// Greedy month-by-month plan: each month, the service with the most unwatched value you can't get elsewhere.
-// A new season of a show you've watched or listed counts big in the month it premieres, so the plan times
-// a service to its returning shows.
+// The rotation plan, month by month: which paid service to have, when to drop the ones you already pay for and when
+// to come back, and the month a new season of a show you follow is worth joining for. The working is in rotation.js
+// (tested); rotationPlan() at the end of this file feeds it the household's lists, services and dates.
 function plan(c, n = 3, k = 1, from = 0) {
-  // `from`: how many months ahead the first planned month is (1 when this month is already sorted).
-  const sc = scorer(c), pool = new Map();
-  const goingBy = new Map();
-  for (const p of c.ps) for (const [k, e] of Object.entries(p.log)) if (e.s === "p") goingBy.set(k, [...(goingBy.get(k) || []), p]);
-  for (const t of DATA.titles) {
-    const k = key(t);
-    if (coveredBy(t, c) || !okForGroup(t)) continue;
-    const q = t.ir || t.r || 0;
-    if (goingBy.has(k)) pool.set(k, {t, kind: "going", q});
-    else if (c.gone.has(k)) continue;
-    else if (c.list.has(k)) pool.set(k, {t, kind: "listed", q});
-    else if (sc(t) !== null && q >= 7) pool.set(k, {t, kind: "more", q});
-  }
-  const mIdx = d => monthsAhead(d) - from;
-  // Shows you're watching, rated 4 or 5, or listed: a new season counts in the month after it starts (enough out to binge).
-  const followed = new Set(c.ps.flatMap(p => [...Object.entries(p.log).filter(([, e]) => e.s === "p" || e.r >= 4).map(([k]) => k), ...p.list]));
-  const back = DATA.titles.filter(t => t.t === "s" && t.nx && t.nxe === 1 && followed.has(key(t)) && !coveredBy(t, c) && okForGroup(t))
-    .map(t => ({t, m: mIdx(t.nx) + 1})).filter(b => b.m >= 0 && b.m < n);
-  const fan = t => c.ps.some(p => p.log[key(t)]?.s === "p" || p.log[key(t)]?.r === 5) ? 100 : 70;
-  const price = s => Math.max(5, s.from || 12);
-  const out = [];
-  const options = DATA.paid.filter(s => !c.owned.has(s.id));
-  for (let m = 0; m < n; m++) for (let j = 0; j < k; j++) {
-    const cands = [];
-    for (const s of options) {
-      const ret = back.filter(b => b.m <= m && !b.served && b.t.s.includes(s.id)).sort((a, b) => fan(b.t) - fan(a.t) || b.t.pop - a.t.pop);
-      if (out.some(o => o.s === s && o.m === m)) continue;
-      if (!ret.length && out.some(o => o.s === s && m - o.m <= 2)) continue;          // a gap before a service comes round again
-      const goingHere = [];
-      let listed = 0, more = 0;
-      for (const x of pool.values()) if (x.t.s.includes(s.id)) { if (x.kind === "going") goingHere.push(x.t); else if (x.kind === "listed") listed++; else more++; }
-      const mStart = (d => iso(new Date(d.getFullYear(), d.getMonth() + from + m, 1)))(new Date(GAME.today() + "T12:00"));
-      if ((c.held.get(s.id) || "") > mStart && !ret.length && !goingHere.length) continue;   // just had it: not straight back
-      // Your lists and shows in progress decide it; the rest of the catalogue counts with diminishing returns,
-      // so a huge library can't outvote five titles you actually want.
-      const w = 40 * (listed + goingHere.length) + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + fan(b.t), 0);
-      if (w) cands.push({s, w, listed, more, going: goingHere.length, goingT: goingHere, back: ret.map(b => b.t), m, val: w / Math.sqrt(price(s) / 10)});
-    }
-    cands.sort((a, b) => b.val - a.val);
-    if (!cands.length || (m > 0 && cands[0].w < 30)) break;                            // nothing worth paying for: stop
-    if (m === 0 && j === 0) out.cands = cands;
-    const best = cands[0];
-    out.push(best);
-    // Remove what that month covers: your titles on it and about a month's worth of the rest (the best 40).
-    const here = [...pool].filter(([, x]) => x.t.s.includes(best.s.id));
-    for (const [key_, x] of here) if (x.kind !== "more") pool.delete(key_);
-    for (const b of back) if (b.t.s.includes(best.s.id) && b.m <= m) b.served = true;
-    here.filter(([, x]) => x.kind === "more").sort((a, b) => b[1].q - a[1].q).slice(0, 40).forEach(([key_]) => pool.delete(key_));
-  }
-  return out;
+  return rotationPlan(c, n, k, from);
 }
 
 // "2 you're part-way through, 3 on your watchlist and 140 more well-rated titles you can't get on what you have now"
@@ -866,7 +818,7 @@ function vHome() {
   const nextList = ms => ms.length ? `<ol class="next">${ms.map(m => `<li style="--c:${m.s.color}"><span>${m.mo === 0 ? "This month" : "Then in " + monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} (from ${shortDate(m.back[0].nx)})` : reasons(m)}</span></li>`).join("")}</ol>` : "";
   let hero;
   const doneS = C.done && DATA.svc[C.done.id];
-  if (doneS) {
+  if ((hero = rotationHero(doneS))) { /* staying on a service you already have: see Rotation */ } else if (doneS) {
     const until = C.done.until, n = daysTo(until), next = months[0];
     const bdT = C.per.find(x => x.s === doneS)?.match.find(t => t.b);
     hero = `<article class="rec compact" style="--c:${doneS.color}">
@@ -892,6 +844,7 @@ function vHome() {
         <p class="rec-why">${reasons(m0, true)}.${m0.back?.length ? ` Plus <b>${esc(m0.back[0].n)}</b> season ${m0.back[0].nxs}, which started ${shortDate(m0.back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
         <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.plans?.[0]?.n && /ads/i.test(s.plans[0].n) ? " with ads" : ""}${s.trial && !hadIt ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
         <button class="rec-sub" type="button" data-act="subscribed" data-arg="${s.id}">${icon("check")}I've subscribed to ${esc(s.name)}</button>
+        ${rotationDropsNote()}
         ${months.length > 1 ? nextList(months.slice(1)) + `<p class="rec-foot">${money(total)} over ${months.length} months, one service at a time${hhBill ? `, on top of the ${money(hhBill)} a month ${S.profiles.length > 1 ? "you both" : "you"} already pay` : ""}.</p>` : ""}
       </div></article>`;
   } else {
@@ -1033,7 +986,7 @@ function keepOrCancel() {
   // Cancelling only to pick it again next month helps nobody: check the plan without it.
   const without = new Set([...C.c.owned].filter(id => id !== due.id));
   const alt = due.id !== C.done?.id ? plan({...C.c, owned: without, held: new Map()}, 1)[0] : null;
-  const back = !!alt && alt.s.id === due.id && alt.listed + alt.going > 0;
+  const back = rotationKeepsNow(due.id) ?? (!!alt && alt.s.id === due.id && alt.listed + alt.going > 0);
   const wait = listed.length ? ` ${plural(listed.length, "title")} on your watchlist can wait: it will come round again.` : "";
   const verdict = back && !going.length ? `It would be the pick again within a month for what's on your watchlists, so keeping it is simpler than cancelling and rejoining.`
     : !going.length ? `Nobody's part-way through anything that's only on ${esc(s.name)}. Cancel before ${shortDate(due.r)} and save ${money(price)}${next && next !== s ? `, then switch to <b>${esc(next.name)}</b>` : ""}.${wait}`
@@ -1557,21 +1510,8 @@ function vSpend() {
   const adder = add.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Paying for something else?</span><h2>Add a subscription</h2></div></div>
     <div class="chips">${add.map(s => `<button class="chip sm" type="button" data-act="addsub" data-arg="${s.id}" style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${money(s.from)}</small>${icon("plus")}</button>`).join("")}</div></section>` : "";
 
-  // Six months, one service at a time, against keeping today's bill.
-  const N = V.planN || 6, K = V.planK || 1;
-  const six = longPlan(N, K), sixCost = six.reduce((a, m) => a + GAME.priceOf(p, DATA, m.s.id), 0);
-  const months = Math.max(1, new Set(six.map(m => m.mo)).size);
-  const planner = six.length >= 2 ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${K === 1 ? "One service at a time" : "Two services at a time"}</span><h2>Your next ${N === 12 ? "twelve" : "six"} months</h2></div>
-      <button class="textlink" type="button" id="plancal">${icon("calendar")}Add to calendar</button></div>
-    <div class="plan-opts"><div class="seg sm" role="group" aria-label="How far ahead">${[[6, "6 months"], [12, "12 months"]].map(([v, l]) => `<button type="button" data-pn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>
-      <div class="seg sm" role="group" aria-label="Services at once">${[[1, "One at a time"], [2, "Two at a time"]].map(([v, l]) => `<button type="button" data-pk="${v}" aria-pressed="${K === v}">${l}</button>`).join("")}</div></div>
-    <p class="rsub">The same plan as Discover, further ahead: the best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Switch on the day the last one runs out.</p>
-    <ol class="months">${six.map(m => { const i = m.mo, d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1);
-      const why = m.done ? "You're on it" : m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : esc(reasons(m));
-      return `<li style="--c:${m.s.color}"><span class="mo"><b>${i === 0 ? "Now" : d.toLocaleString("en-AU", {month: "short"}).slice(0, 3)}</b><small>${i === 0 ? d.toLocaleString("en-AU", {month: "short"}).slice(0, 3) : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
-        <span class="mi"><span class="sw"></span><span><b>${esc(m.s.name)}</b><small>${why}</small></span></span><span class="mp">${money(GAME.priceOf(p, DATA, m.s.id))}</span></li>`; }).join("")}</ol>
-    <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}, ${months} months</span><b>${money(sixCost)}</b></div>${hhBillAll() ? `<div><span>${S.profiles.length > 1 ? "What you both already pay" : "What you already pay"}</span><b>${money(hhBillAll())}/mo</b></div>` : ""}</div>
-    ${months < N ? `<p class="muted small">After ${monthName(six[six.length - 1].mo)}, nothing stands out enough to pay for. Skip a month and save.</p>` : ""}</section>` : "";
+  // The year ahead, one service at a time: what to pay for each month, the switch dates and the saving.
+  const planner = rotationPlanner();
 
   // Current deals (expired ones drop off by themselves) and the yearly-plan table.
   const dealsFresh = !DATA.deals?.checked || GAME.daysSince(DATA.deals.checked) <= 60;
@@ -1612,19 +1552,7 @@ function longPlan(n, k) {
   const out = plan(C.c, done ? n - 1 : n, k, C.from).map(m => ({...m, mo: m.m + C.from}));
   return done ? [{s: done, mo: 0, m: 0, done: true, listed: 0, more: 0, going: 0, back: []}, ...out] : out;
 }
-function planCalendar() {
-  const p = me(), six = longPlan(V.planN || 6, V.planK || 1).filter(m => !m.done), now = new Date();
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const events = six.map((m, j) => {
-    const i = m.mo, start = new Date(now.getFullYear(), now.getMonth() + i, 1), next = six.find(x => x.mo === i + 1);
-    const from = j === 0 && C.done ? new Date(C.done.until + "T12:00") : i === 0 && now.getDate() > 1 ? now : start;
-    return {date: iso(from), time: "090000", end: "091500", title: `Streaming: switch to ${m.s.name} (${money(GAME.priceOf(p, DATA, m.s.id))})`,
-      desc: `${m.back?.length ? `${m.back[0].n} season ${m.back[0].nxs} is out. ` : ""}${next ? `${next.s.name} is next. ` : ""}Cancel straight after joining: you keep it to the end of the paid month.\n${location.origin + location.pathname}`};
-  });
-  if (C.done?.live) events.unshift({date: dayBefore(C.done.until), time: "090000", end: "091500", title: `Cancel ${DATA.svc[C.done.id].name} today`,
-    desc: `It ${me().trials?.[C.done.id] ? "stops being free" : "renews"} tomorrow. Switch to the next service.\n${location.origin + location.pathname}`});
-  icsFile("Streaming plan", events);
-}
+function planCalendar() { rotationCalendar(); }
 function subSheet(id) {
   const s = DATA.svc[id]; if (!s) return;
   const hasYearly = (s.plans || []).some(x => x.y);
@@ -2127,11 +2055,12 @@ function whySheet() {
   const max = Math.max(1, ...cands.map(x => x.val));
   openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
     <div class="sbody plain why-s"><div><span class="eyebrow gold">This month's service</span><h2 class="sh2">Why ${esc(m0.s.name)}?</h2></div>
-      <p>Each service you don't already have scores <b>40 for every title on ${c.together ? "your watchlists" : "your watchlist"}</b> or that you're part-way through, and <b>1 for every well-rated title</b> for your taste that you can't watch on a service you have or a free one. A new season of a show you follow decides its month on its own. The score is then weighed against the price, so a dear service needs more reasons.</p>
+      <p>Each service, including the ones you pay for now, scores <b>40 for every title on ${c.together ? "your watchlists" : "your watchlist"}</b> or that you're part-way through, and <b>a little for every other well-rated title</b> for your taste that you can't watch free (less for each one, so a huge library can't outvote your list). A new season of a show you follow counts once it has finished coming out, or while it airs if you watch it weekly. The score is then weighed against the price, so a dear service needs more reasons.</p>
       <ol class="why-list">${cands.map(x => `<li class="${x.s === m0.s ? "on" : ""}" style="--c:${x.s.color}">
-        <span class="wn"><span class="sw"></span><b>${esc(x.s.name)}</b><small>${x.s.from ? money(x.s.from) + "/mo" : ""}</small></span>
+        <span class="wn"><span class="sw"></span><b>${esc(x.s.name)}</b><small>${x.s.from ? money(x.s.from) + "/mo" : ""}${x.kept ? " · you have it" : ""}</small></span>
         <span class="wbar"><i style="width:${x.val / max * 100}%"></i></span>
         <span class="wd">${esc(reasons(x)) || "Nothing for you yet"}${x.back.length ? ` · ${esc(x.back[0].n)} returns` : ""}</span></li>`).join("")}</ol>
+      ${rotationWhy(m0)}
       <p class="muted small">Rate what you've seen and add to your watchlist to sharpen it.</p>
       <div class="row-btns"><button class="btn" type="button" data-act="compare" data-arg="${m0.s.id}">${icon("sliders")}Compare ${esc(m0.s.name)} with another</button></div>
     </div>`);
@@ -3774,3 +3703,314 @@ function colAnswer(ql, ans, top) {
       ${icon("chev")}</button>`;
   return top && nm(top) === q ? ans + card : card + ans;
 }
+
+/* ============================== Rotation ============================== */
+// The plan's inputs from the household (rotation.js does the working and is tested), the Spend timeline, the
+// calendar file, the Discover hero for staying on a service you already have, and two choices that steer the plan:
+// "Always keep" a service (p.stay) and "I watch it weekly" for a show's new season (p.weekly). Both are per person;
+// the plan reads everyone's.
+const rotStay = () => new Set(S.profiles.flatMap(p => Object.keys(p.stay || {})));
+const rotWeekly = (c, k) => c.ps.some(p => p.weekly?.[k]);
+const rotOwner = id => S.profiles.find(o => o.owned.includes(id) && o.subs.some(y => y.id === id && !y.b)) || S.profiles.find(o => o.owned.includes(id));
+const rotPaid = id => !!DATA.svc[id] && !DATA.svc[id].free;
+const rotDate = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"});
+const rotMonth = i => { const t = new Date(GAME.today() + "T12:00"); return new Date(t.getFullYear(), t.getMonth() + i, 1); };
+const rotMonthName = i => rotMonth(i).toLocaleString("en-AU", {month: "long"});
+const rotWhose = id => { const o = rotOwner(id); return o && o !== me() && S.profiles.length > 1 ? `${esc(o.name)}'s ` : ""; };
+
+// Fixed monthly needs from outside the rotation, such as sport: if a sportNeeds(date) function exists it is asked
+// for each month and may answer with service ids or {id, why}. Those services are paid that month on top of the
+// rotation, and what's on them counts as covered.
+function rotationFixed(i) {
+  if (typeof sportNeeds !== "function") return [];
+  let r; try { r = sportNeeds(rotMonth(i)); } catch (e) { return []; }
+  return (Array.isArray(r) ? r : []).map(x => typeof x === "string" ? {id: x, why: ""} : x && {id: x.id || x.svc || x.s?.id, why: String(x.why || x.reason || x.label || "")})
+    .filter(x => x && rotPaid(x.id));
+}
+
+// Everything the plan needs, as plain data (see ROT.plan in rotation.js for what each part means).
+function rotationInput(c, n, k, from) {
+  const today = GAME.today(), sc = scorer(c), stay = rotStay();
+  const pinned = [...c.owned].filter(id => rotPaid(id) && stay.has(id)), pinS = new Set(pinned);
+  const covered = t => t.s.some(id => DATA.svc[id]?.free || pinS.has(id));
+  const going = new Set(c.ps.flatMap(p => Object.entries(p.log).filter(([, e]) => e.s === "p").map(([kk]) => kk)));
+  const pool = [];
+  for (const t of DATA.titles) {
+    const kk = key(t);
+    if (covered(t) || !okForGroup(t)) continue;
+    const q = t.ir || t.r || 0, s = t.s.filter(rotPaid);
+    if (!s.length) continue;
+    if (going.has(kk)) pool.push({k: kk, s, kind: "going", q});
+    else if (c.gone.has(kk)) continue;
+    else if (c.list.has(kk)) pool.push({k: kk, s, kind: "listed", q});
+    else if (sc(t) !== null && q >= 7) pool.push({k: kk, s, kind: "more", q});
+  }
+  // New seasons of shows you're watching, rated 4 or 5, or listed: timed to when they finish (or as they air,
+  // for anyone who watches that show weekly).
+  const followed = new Set(c.ps.flatMap(p => [...Object.entries(p.log).filter(([, e]) => e.s === "p" || e.r >= 4).map(([kk]) => kk), ...p.list]));
+  const fan = t => c.ps.some(p => p.log[key(t)]?.s === "p" || p.log[key(t)]?.r === 5) ? 100 : 70;
+  const back = [];
+  for (const t of DATA.titles) {
+    if (t.t !== "s" || !t.nx || !followed.has(key(t)) || covered(t) || !okForGroup(t)) continue;
+    const weekly = rotWeekly(c, key(t)), w = ROT.window(t, today, weekly), s = t.s.filter(rotPaid);
+    if (!w || !s.length) continue;
+    if (weekly ? w.to < from || w.from - from >= n : Math.max(w.from, from) - from >= n) continue;
+    const lo = weekly ? w.from : Math.max(w.from, from);       // bingeing a season that finished before the plan starts: its first month
+    back.push({k: key(t), s, fan: fan(t), pop: t.pop, from: lo, to: weekly ? w.to : lo, weekly, info: w});
+  }
+  const price = {}, owned = [];
+  for (const s of DATA.paid) price[s.id] = s.from || 12;
+  for (const id of c.owned) {
+    if (!rotPaid(id)) continue;
+    const o = rotOwner(id); if (!o) continue;
+    price[id] = GAME.priceOf(o, DATA, id);
+    if (pinS.has(id)) continue;
+    const r = nextRenewal(o, id); if (!r) continue;
+    owned.push({id, renew: r, trial: !!onTrial(o, id), yearly: !!o.yearly[id], keep: S.profiles.some(p => p.keep?.[id] === r)});   // "Keep it" on this renewal
+  }
+  return {today, from, n, k, price, owned, pinned, pool, back, held: Object.fromEntries(c.held || []),
+    svcs: DATA.paid.filter(s => !pinS.has(s.id)).map(s => s.id), fixed: m => rotationFixed(m + from).map(x => x.id)};
+}
+
+// plan() answers with the months' picks (each with the service, its reasons and any new season it's timed to), and
+// the whole plan alongside: .months (what's paid each month), .drops (when to cancel what you pay for now), .total.
+function rotationPlan(c, n, k, from) {
+  const I = rotationInput(c, n, k, from), res = ROT.plan(I);
+  const info = new Map(I.back.map(b => [b.k, b]));
+  const map = e => ({...e, s: DATA.svc[e.id], goingT: e.goingK.map(kk => DATA.byKey.get(kk)).filter(Boolean),
+    back: e.back.map(b => DATA.byKey.get(b.k)).filter(Boolean),
+    backInfo: e.back.map(b => ({...info.get(b.k).info, t: DATA.byKey.get(b.k), weekly: b.weekly})).filter(x => x.t)});
+  const out = res.map(map);
+  return Object.assign(out, {cands: res.cands.map(map), months: res.months, drops: res.drops, total: res.total, input: I, from});
+}
+
+// Keep or cancel asks this first: true when this month's plan keeps paying for it, false when it drops it.
+function rotationKeepsNow(id) {
+  const r = C?.months?.rot; if (!r || C.from || !r.months[0]) return null;
+  if (r.months[0].keeps.includes(id)) return true;
+  return r.drops.some(d => d.id === id && d.m === 0) ? false : null;
+}
+
+// One sentence on why a new season sits in the month it does. mo: the month it's in (months from now), if any.
+function rotSeasonText(x, mo) {
+  const t = x.t, S_ = `season ${x.season}`, name = `<b>${esc(t.n)}</b>`, airing = x.start <= GAME.today();
+  if (x.weekly) return x.fin ? `You watch ${name} weekly: ${S_} ${airing ? "is on now and runs" : `runs from ${rotDate(x.start)}`} to ${x.how === "weekly" ? "about " : ""}${rotDate(x.fin)}.`
+    : `You watch ${name} weekly: ${S_} starts ${rotDate(x.start)}.`;
+  const tail = mo === undefined ? "." : mo === x.from ? `, so ${rotMonthName(mo)} is the month.` : ", so it's all out to binge.";
+  if (x.how === "drop") return `All of ${name} ${S_} comes out on ${rotDate(x.fin)}${tail}`;
+  if (x.how === "dated" || x.how === "last") return `${name} ${S_} ${airing ? "is on now and " : ""}finishes on ${rotDate(x.fin)}${tail}`;
+  if (x.how === "weekly") return `${name} ${S_} ${airing ? "is on now and " : "starts " + rotDate(x.start) + " and "}should finish around ${rotDate(x.fin)} (${x.count} episodes, one a week)${tail}`;
+  return `${name} ${S_} starts ${rotDate(x.start)}. How long it runs isn't known yet, so the plan allows a month for it to come out${mo === x.from ? `: ${rotMonthName(mo)}.` : "."}`;
+}
+// Why one pick sits in its month, in plain words (HTML).
+function rotEntryWhy(e, mo) {
+  if (e.backInfo?.length) return rotSeasonText(e.backInfo[0], mo) + (e.backInfo.length > 1 ? ` Plus ${plural(e.backInfo.length - 1, "more new season")}.` : "");
+  const r = esc(reasons(e));
+  return e.kept ? `Worth keeping: ${r}.` : `${r.charAt(0).toUpperCase() + r.slice(1)}.`;
+}
+
+// Discover: this month's best value is a service you already pay for. Say to stay on it.
+function rotationHero(doneS) {
+  const m0 = C.months?.[0];
+  if (!m0?.kept || (doneS && doneS !== m0.s)) return "";
+  const s = m0.s, c = C.c, o = rotOwner(s.id), price = C.months.rot?.input.price[s.id] || s.from || 0;
+  const bd = C.per.find(x => x.s === s)?.match.find(t => t.b);
+  const next = C.months.slice(1);
+  return `<article class="rec" style="--c:${s.color}">
+    <div class="rec-art">${bd ? backdrop(bd.b, "bd") + `<span class="rec-cap">${esc(bd.n)}</span>` : ""}</div>
+    <div class="rec-body">
+      <span class="eyebrow gold">${doneS ? `Sorted ${icon("check")} you're on` : `This month's service${c.together ? `, for ${groupName()}` : ""}`}</span>
+      <h1 class="rec-name"><span class="sr">This month's service: </span>${esc(s.name)}</h1>
+      <p class="rec-why">${doneS ? "Keep it another month." : `Stay on it: ${o && o !== me() ? `${esc(o.name)} already pays` : "you already pay"} for it, and it's still the best value.`} ${m0.backInfo?.length ? rotEntryWhy(m0, m0.mo) : `For ${esc(reasons(m0))}.`} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
+      <p class="rot-note">${icon("check")}<span>Let it renew on ${shortDate(m0.renew)}.</span></p>
+      ${rotationDropsNote()}
+      <div class="rec-row"><span class="price">${money(price)}<small>/month · ${o && o !== me() ? `${esc(o.name)} has it` : "you have it"}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+      ${doneS ? "" : `<button class="rec-sub" type="button" data-rotkeep="${s.id}">${icon("check")}Keep ${esc(s.name)} as this month's service</button>`}
+      ${next.length ? `<ol class="next">${next.map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${(i ? next[i - 1] : m0).s === m.s ? "Keep it: " : ""}${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
+    </div></article>`;
+}
+// Discover: the services you pay for now that this month's plan drops, and the date to cancel each.
+function rotationDropsNote() {
+  const r = C?.months?.rot; if (!r || C.from) return "";
+  const ds = r.drops.filter(d => d.m === 0); if (!ds.length) return "";
+  const save = ds.reduce((a, d) => a + (d.trial ? 0 : r.input.price[d.id] || 0), 0);
+  const items = ds.map(d => `${rotWhose(d.id)}<b>${esc(DATA.svc[d.id].name)}</b> before ${shortDate(d.on)}`);
+  return `<p class="rot-note drop">${icon("pause")}<span>Cancel ${listJoin(items)}, so you pay for one at a time${save ? `: ${money(save)} a month less` : ""}. <a class="textlink" href="#spend">Your year</a></span></p>`;
+}
+
+// Why sheet: new seasons in the running, when they count, and the weekly switch for each.
+function rotationWhy(m0) {
+  if (!C.months.rot) return "";
+  const r = plan(C.c, 12, 1, C.from), seen = new Set(), xs = [];               // a year ahead, so a season stays listed when its month moves
+  for (const b of [...r.input.back].sort((a, b) => a.from - b.from)) if (!seen.has(b.k)) { seen.add(b.k); xs.push(b); }
+  if (!xs.length) return "";
+  return `<div class="rot-seasons"><h3 class="sh3">New seasons coming up</h3>${rotSeasonList(xs.slice(0, 6), r)}</div>`;
+}
+// Each new season: when it counts, where the plan has put it, and the weekly switch.
+function rotSeasonList(xs, r) {
+  return `<ul class="rot-sl">${xs.map(b => { const t = DATA.byKey.get(b.k), on = !!me().weekly?.[b.k], sv = DATA.svc[b.s[0]];
+    const others_ = C.c.together ? C.c.ps.filter(p => p !== me() && p.weekly?.[b.k]).map(p => esc(p.name)) : [];
+    const at = r.filter(e => e.back.some(x => key(x) === b.k)).map(e => rotMonthName(e.m + r.from));
+    const hit = r.find(e => e.back.some(x => key(x) === b.k)), atM = hit?.m, mo = atM === undefined ? b.info.from : atM + r.from === b.info.from ? b.info.from : undefined;
+    return `<li style="--c:${sv?.color || "var(--muted)"}"><span class="sw"></span><p>${rotSeasonText({...b.info, t, weekly: b.weekly}, b.weekly ? undefined : mo)}${at.length && mo === undefined ? ` <small>The plan has it in ${listJoin([...new Set(at)])}${hit ? `, on ${esc(hit.s.name)}` : ""}.</small>` : ""}${others_.length && !on ? ` <small>${listJoin(others_)} watches it weekly.</small>` : ""}</p>
+      <button class="chip sm rot-wk" type="button" data-rotweekly="${esc(b.k)}" aria-pressed="${on}" aria-label="I watch ${esc(t.n)} weekly as it airs">${on ? icon("check") : ""}I watch it weekly</button></li>`; }).join("")}</ul>`;
+}
+
+// What the household pays a month now, at full price (a free trial counted as what it will cost).
+const rotBillNow = () => [...C.c.owned].filter(rotPaid).reduce((a, id) => { const o = rotOwner(id); return a + (o ? GAME.priceOf(o, DATA, id) : 0); }, 0);
+
+// The day to join each pick: when the service before it runs out (one at a time), else the 1st of its month.
+// kept: renews on that day; cont: the same pick carried on into the next month.
+function rotJoins(r, from, K) {
+  const out = new Map(), today = GAME.today();
+  let runs = C.done && from ? {d: C.done.until, id: C.done.id} : null;
+  for (let m = 0; m < r.months.length; m++) {
+    const mo = m + from, first = mo === 0 ? today : iso(rotMonth(mo));
+    for (const e of r.filter(x => x.m === m)) {
+      const cont = r.some(p => p.id === e.id && p.m === m - 1);
+      let date, after = null;
+      if (e.kept) date = e.renew;
+      else if (cont && runs?.id === e.id) date = runs.d;
+      else if (K === 1 && runs && runs.d > first) { date = runs.d; after = runs.id; }
+      else date = first;
+      const prem = !e.kept && !cont && e.backInfo?.find(x => x.weekly && x.start > first && rotMonth(mo).getMonth() === new Date(x.start + "T12:00").getMonth())?.start;
+      if (prem) { date = prem; after = null; }                                        // weekly: join for the premiere
+      if (date < today) date = today;
+      out.set(e, {date, after, kept: e.kept, cont, until: ROT.addMonths(date, 1), stays: r.some(p => p.id === e.id && p.m === m + 1)});
+      runs = {d: ROT.addMonths(date, 1), id: e.id};
+    }
+  }
+  return out;
+}
+const rotJoinText = (e, j) => j.kept ? `Let ${rotWhose(e.id)}${esc(e.s.name)} renew on ${shortDate(j.date)}.`
+  : j.cont ? `Keep ${esc(e.s.name)}: let it renew on ${shortDate(j.date)}${j.stays ? "" : `, then cancel straight away: you keep it to ${shortDate(j.until)}`}.`
+  : `${e.rejoin ? "Rejoin" : "Join"} ${esc(e.s.name)} ${j.date === GAME.today() ? "now" : "on " + shortDate(j.date)}${j.after ? `, when ${esc(DATA.svc[j.after].name)} runs out` : ""}${j.stays ? ", and keep it next month" : `, then cancel straight away: you keep it to ${shortDate(j.until)}`}.`;
+
+// Spend: the next 6 or 12 months, month by month.
+function rotationPlanner() {
+  const N = V.planN || 12, K = V.planK || 1, from = Math.min(C.from || 0, N);
+  const r = from < N ? plan(C.c, N - from, K, from) : Object.assign([], {months: [], drops: [], input: {price: {}, back: [], owned: []}});
+  const bill = rotBillNow(), doneS = C.done && DATA.svc[C.done.id];
+  const rows = [];
+  for (let i = 0; i < from; i++) rows.push({mo: i, gap: true, cost: bill, picks: [], sunk: [], fixed: [], pinned: []});
+  for (const x of r.months) rows.push({...x, mo: x.m + from});
+  if (!r.length && !doneS && !r.drops.length) return "";
+  const total = rows.reduce((a, x) => a + x.cost, 0), keepAll = ROT.keepAll(bill, N), save = keepAll - total;
+  const renewOf = Object.fromEntries(r.input.owned.map(o => [o.id, o.renew]));
+  const fixedWhy = i => Object.fromEntries(rotationFixed(i).map(x => [x.id, x.why]));
+  const chip = (id, tag, cls = "") => `<span class="rot-chip ${cls}" style="--c:${DATA.svc[id].color}"><span class="sw"></span><b>${esc(DATA.svc[id].name)}</b>${tag ? `<small>${tag}</small>` : ""}</span>`;
+  const joins = rotJoins(r, from, K);
+  const row = x => {
+    const i = x.mo, d = rotMonth(i), mon = d.toLocaleString("en-AU", {month: "short"}).slice(0, 3);
+    const ents = r.filter(e => e.m + from === i), fw = x.fixed.length ? fixedWhy(i) : {};
+    const chips = [], why = [], acts = [];
+    if (x.gap) {
+      if (doneS) chips.push(chip(doneS.id, `You're on it to ${shortDate(C.done.until)}`, "pick"));
+      [...C.c.owned].filter(id => rotPaid(id) && id !== doneS?.id).forEach(id => chips.push(chip(id, "Paid", "quiet")));
+      why.push(i === 0 ? "Sorted for now." : "Still on this month's pick.");
+    }
+    for (const e of ents) {
+      const prev = r.find(p => p.id === e.id && p.m === e.m - 1);
+      chips.push(chip(e.id, e.kept || prev ? "Keep" : e.rejoin ? "Back" : "Join", "pick"));
+      why.push((ents.length > 1 ? `<b>${esc(e.s.name)}:</b> ` : "") + rotEntryWhy(e, i));
+      acts.push(rotJoinText(e, joins.get(e)));
+    }
+    for (const id of x.sunk) chips.push(chip(id, renewOf[id] > ROT.addDays(GAME.today(), 300) ? "Paid yearly" : `Paid to ${shortDate(renewOf[id])}`, "quiet"));
+    for (const id of x.fixed) if (!x.sunk.includes(id)) chips.push(chip(id, esc(fw[id] || "Sport"), "quiet"));
+    for (const id of x.pinned) chips.push(chip(id, "Always kept", "quiet"));
+    for (const dr of r.drops.filter(dd => dd.m + from === i)) {
+      const t = dr.for && DATA.byKey.get(dr.for);
+      acts.push(`Cancel ${rotWhose(dr.id)}${esc(DATA.svc[dr.id].name)} before ${shortDate(dr.on)}${dr.trial ? ", when the free trial ends" : ""}.${dr.left ? ` ${plural(dr.left, "title")} you want there can wait.` : ""}${dr.back != null ? ` Back in ${rotMonthName(dr.back + from)}${t ? ` for ${esc(t.n)} season ${t.nxs}` : ""}.` : ""}`);
+    }
+    const skip = !x.gap && !ents.length;
+    if (skip) why.push(x.paid?.length ? "Nothing new stands out: stay on what's already paid." : "Nothing stands out enough to pay for. Skip the month and save.");
+    const c0 = ents[0]?.s.color || (x.gap && doneS ? doneS.color : x.sunk[0] ? DATA.svc[x.sunk[0]].color : "var(--line)");
+    return `<li class="rot-mo${skip ? " skip" : ""}${i === 0 ? " now" : ""}" style="--c:${c0}">
+      <span class="mo"><b>${i === 0 ? "Now" : mon}</b><small>${i === 0 ? mon : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
+      <div class="rot-mi"><div class="rot-svcs">${chips.join("") || `<span class="rot-chip none"><b>Nothing</b></span>`}</div>
+        ${why.length ? `<p class="rot-why">${why.join(" ")}</p>` : ""}
+        ${acts.length ? `<ul class="rot-acts">${acts.map(a => `<li>${a}</li>`).join("")}</ul>` : ""}</div>
+      <span class="mp">${money(x.cost)}</span></li>`;
+  };
+  // What you pay for now: what the plan does with each, and the "Always keep" switch.
+  const stay = rotStay();
+  const ownedIds = [...C.c.owned].filter(rotPaid);
+  const status = id => {
+    if (stay.has(id)) return "Kept every month, outside the rotation.";
+    const dr = r.drops.find(d => d.id === id), t = dr?.for && DATA.byKey.get(dr.for);
+    const y = rotOwner(id)?.yearly[id];
+    if (dr) return `Drop it before ${shortDate(dr.on)}.${dr.back != null ? ` Back in ${rotMonthName(dr.back + from)}${t ? ` for ${esc(t.n)}` : ""}.` : ""}`;
+    if (y) return `Paid yearly to ${shortDate(renewOf[id] || nextRenewal(rotOwner(id), id))}: the plan leaves it be.`;
+    if (id === doneS?.id && from) return `This month's pick, to ${shortDate(C.done.until)}.`;
+    return r.some(e => e.id === id && e.kept) ? "Worth keeping for now." : "Paid up for now.";
+  };
+  const kept = ownedIds.length ? `<div class="rot-box"><h3 class="sh3">What you pay for now</h3>
+    <ul class="rot-kept">${ownedIds.map(id => `<li style="--c:${DATA.svc[id].color}"><span class="sw"></span><p><b>${rotWhose(id)}${esc(DATA.svc[id].name)}</b><small>${status(id)}</small></p>
+      <button class="chip sm" type="button" data-rotstay="${id}" aria-pressed="${stay.has(id)}" aria-label="Always keep ${esc(DATA.svc[id].name)}">${stay.has(id) ? icon("check") : ""}Always keep</button></li>`).join("")}</ul>
+    <p class="muted small">Always keep takes a service out of the rotation: it's paid every month and the plan works around it.</p></div>` : "";
+  const seen = new Set(), seasons = r.input.back.filter(b => !seen.has(b.k) && seen.add(b.k)).sort((a, b) => a.from - b.from);
+  const seasonBox = seasons.length ? `<div class="rot-box"><h3 class="sh3">New seasons it's timed to</h3>
+    <p class="muted small">Bingers join once a season has finished. Watch one each week as it airs? Say so and the plan covers the weeks it's on.</p>
+    ${rotSeasonList(seasons.slice(0, 8), r)}
+    ${seasons.length > 8 ? `<details class="ymore"><summary>${plural(seasons.length - 8, "more new season")}</summary>${rotSeasonList(seasons.slice(8), r)}</details>` : ""}</div>` : "";
+  return `<section class="row rotplan" id="rotplan"><div class="rh"><div><span class="eyebrow gold">${K === 1 ? "One service at a time" : "Two services at a time"}</span><h2>Your next ${N === 12 ? "twelve" : "six"} months</h2></div>
+      <button class="textlink" type="button" id="plancal">${icon("calendar")}Add to calendar</button></div>
+    <div class="plan-opts"><div class="seg sm" role="group" aria-label="How far ahead">${[[6, "6 months"], [12, "12 months"]].map(([v, l]) => `<button type="button" data-pn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>
+      <div class="seg sm" role="group" aria-label="Services at once">${[[1, "One at a time"], [2, "Two at a time"]].map(([v, l]) => `<button type="button" data-pk="${v}" aria-pressed="${K === v}">${l}</button>`).join("")}</div></div>
+    <p class="rsub">What to pay for each month for ${C.c.together ? "you both" : "you"}, including what you have now: keep it while it's worth it, drop it when you've watched what you wanted, and come back for new seasons once they've finished.</p>
+    <div class="vs"><div><span>This plan, ${N} months</span><b>${money(total)}</b></div>
+      ${bill ? `<div class="worse"><span>Keeping everything you pay for now</span><b>${money(keepAll)}</b></div>
+      <p>${save >= 1 ? `You save <b>${money(save)}</b> over ${N} months, about ${money(save / N)} a month.` : save <= -1 ? `It costs ${money(-save)} more than keeping what you have, for shows you can't watch on it.` : "The same money as keeping what you have, with a different service most months."}</p>` : ""}</div>
+    <ol class="months rotm">${rows.map(row).join("")}</ol>
+    ${kept}${seasonBox}</section>`;
+}
+
+// Calendar file: a reminder for every switch date in the plan, including when to cancel what you pay for now.
+function rotationCalendar() {
+  const N = V.planN || 12, K = V.planK || 1, from = Math.min(C.from || 0, N);
+  const r = from < N ? plan(C.c, N - from, K, from) : [];
+  const today = GAME.today(), url = location.origin + location.pathname, ev = [];
+  const p = me(), cost = id => money(r.input?.price[id] ?? GAME.priceOf(p, DATA, id));
+  const plain = h => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+  if (C.done?.live) ev.push({date: dayBefore(C.done.until) < today ? today : dayBefore(C.done.until), time: "090000", end: "091500", title: `Cancel ${DATA.svc[C.done.id].name} today`,
+    desc: `It ${rotOwner(C.done.id)?.trials?.[C.done.id] ? "stops being free" : "renews"} tomorrow. Switch to the next service.\n${url}`});
+  for (const d of r.drops || []) {
+    const t = d.for && DATA.byKey.get(d.for), date = dayBefore(d.on) < today ? today : dayBefore(d.on);
+    ev.push({date, time: "090000", end: "091500", title: `Cancel ${DATA.svc[d.id].name} today`,
+      desc: `It ${d.trial ? "stops being free" : `renews tomorrow (${cost(d.id)})`}.${d.back != null ? ` The plan has it back in ${rotMonthName(d.back + from)}${t ? ` for ${t.n} season ${t.nxs}` : ""}.` : ""}\n${url}#spend`});
+  }
+  const joins = r.months ? rotJoins(r, from, K) : new Map();
+  for (const e of r) {
+    const j = joins.get(e); if (!j || j.kept) continue;
+    if (j.cont) {                                         // the last month of a run: cancel once it has renewed
+      if (!j.stays) ev.push({date: j.date, time: "090000", end: "091500", title: `Streaming: cancel ${e.s.name} once it renews today`,
+        desc: `You keep it to ${rotDate(j.until)}. ${plain(rotEntryWhy(e, e.m + from))}\n${url}`});
+      continue;
+    }
+    ev.push({date: j.date, time: "090000", end: "091500", title: `Streaming: ${e.rejoin ? "rejoin" : "switch to"} ${e.s.name} (${cost(e.id)})`,
+      desc: `${plain(rotEntryWhy(e, e.m + from))} ${j.stays ? "Keep it next month too." : `Cancel straight after joining: you keep it to ${rotDate(j.until)}.`}\n${url}`});
+  }
+  ev.sort((a, b) => a.date.localeCompare(b.date));
+  icsFile("Streaming plan", ev);
+}
+
+// The two switches: watch a show weekly, and always keep a service. Both go through act(), so Undo works.
+document.addEventListener("click", e => {
+  const w = e.target.closest("[data-rotweekly]"), st = e.target.closest("[data-rotstay]");
+  if (w) {
+    const k = w.dataset.rotweekly, t = DATA.byKey.get(k); if (!t) return;
+    const on = !me().weekly?.[k];
+    act(p => { p.weekly ||= {}; if (on) p.weekly[k] = 1; else delete p.weekly[k]; }, null, on ? `${t.n}: planned week by week` : `${t.n}: planned for when it's all out`);
+    if (sheet.open && $(".why-s", sheet)) whySheet();
+  } else if (e.target.closest("[data-rotkeep]")) {
+    // Staying on a service you have: it becomes this month's pick (Discover says "Sorted") and Keep or cancel stops asking.
+    const id = e.target.closest("[data-rotkeep]").dataset.rotkeep, s = DATA.svc[id], o = rotOwner(id), r = o && nextRenewal(o, id);
+    if (!s || !r) return;
+    act(p => { o.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);
+    scrollTo(0, 0);
+  } else if (st) {
+    const id = st.dataset.rotstay, s = DATA.svc[id]; if (!s) return;
+    const on = !rotStay().has(id);
+    act(p => { if (on) (p.stay ||= {})[id] = 1; else S.profiles.forEach(o => { if (o.stay) delete o.stay[id]; }); }, null, on ? `Keeping ${s.name} every month` : `${s.name} is back in the rotation`);
+  }
+});

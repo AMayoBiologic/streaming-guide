@@ -5,6 +5,7 @@ A small static site: what's on each Australian streaming service, matched to the
 - `index.html`, `app.js`, `style.css`: the site (Discover, Search, My shows, Spend and Progress tabs; Quick rate deck).
 - `lib.js`: logic with no screen of its own (CSV import, episodes, renewals, classifications), shared with the tests.
 - `pick.js`: picking together on two phones: the deck and the short #pick= link that carries it and both people's answers.
+- `rotation.js`: the rotation plan (which service each month, when to drop and rejoin the ones you pay for, and when a new season is worth joining for), shared with the tests and the weekly refresh.
 - `tests/`: `node --test tests/*.test.mjs`; also run by `.github/workflows/test.yml` on every push.
 - `game.js`: XP, levels, streaks, badges, monthly challenges, value per title and spend history, all derived from each profile's data.
 - Profiles, lists, ratings, subscriptions and prices are stored in the visitor's browser only; "Send my picks" makes a #share= link that copies a profile to another phone.
