@@ -3737,8 +3737,12 @@ function rotationFixed(i) {
   if (typeof sportNeeds !== "function") return [];
   let r; try { r = sportNeeds(rotMonth(i)); } catch (e) { return []; }
   if (r && Array.isArray(r.needs)) r = r.needs.map(n => ({id: n.id, why: n.why ? `For ${n.why}` : "Sport"}));   // sport: the services that month's followed sport needs
-  return (Array.isArray(r) ? r : []).map(x => typeof x === "string" ? {id: x, why: ""} : x && {id: x.id || x.svc || x.s?.id, why: String(x.why || x.reason || x.label || "")})
+  const xs = (Array.isArray(r) ? r : []).map(x => typeof x === "string" ? {id: x, why: ""} : x && {id: x.id || x.svc || x.s?.id, why: String(x.why || x.reason || x.label || "")})
     .filter(x => x && rotPaid(x.id));
+  // An add-on (Stan Sport) needs its base service (Stan) that month too, unless the household already pays for it.
+  const owned = new Set(S.profiles.flatMap(p => p.owned));
+  for (const x of [...xs]) { const base = DATA.svc[x.id]?.addonTo; if (base && rotPaid(base) && !owned.has(base) && !xs.some(y => y.id === base)) xs.push({id: base, why: x.why}); }
+  return xs;
 }
 
 // Everything the plan needs, as plain data (see ROT.plan in rotation.js for what each part means).
@@ -3917,8 +3921,10 @@ function rotSportRuns(N) {
     const ym = ymKey(rotMonth(i)), starts = sportFollowed().map(c => c.start).filter(d => d.length === 10 && d.slice(0, 7) === ym && d > GAME.today()).sort();
     out.push({id: x.id, why: x.why, from: i, to: i, join: starts[0] || (i === 0 ? GAME.today() : iso(rotMonth(i)))});
   }
-  for (const r of out) { r.last = ROT.addMonths(r.join, r.to - r.from); r.until = ROT.addMonths(r.last, 1); }
-  return out;
+  for (const r of out) { r.last = ROT.addMonths(r.join, r.to - r.from); r.until = ROT.addMonths(r.last, 1); r.name = DATA.svc[r.id].name; }
+  // An add-on and the base it needs, over the same months, read as one: "Stan with Stan Sport".
+  for (const r of out) { const b = out.find(x => x.id === DATA.svc[r.id].addonTo && x.from === r.from && x.to === r.to); if (b) { r.name = `${b.name} with ${r.name}`; b.skip = true; } }
+  return out.filter(r => !r.skip);
 }
 
 // Spend: the next 6 or 12 months, month by month.
@@ -3963,7 +3969,7 @@ function rotationPlanner() {
     for (const id of x.fixed) if (!x.sunk.includes(id)) chips.push(chip(id, esc(fw[id] || "Sport"), "quiet"));
     for (const id of x.pinned) chips.push(chip(id, "Always kept", "quiet"));
     for (const sr of sRuns.filter(sr => sr.from === i || sr.to === i)) {
-      const nm = esc(DATA.svc[sr.id].name);
+      const nm = esc(sr.name);
       if (sr.from === i) acts.push(`Join ${nm} ${sr.join === GAME.today() ? "now" : `on ${shortDate(sr.join)}`} (${esc(sr.why.replace(/^For /, "for "))})${sr.to === i ? "" : `, and keep it to ${rotMonthName(sr.to)}`}.`);
       if (sr.to === i) acts.push(`Cancel ${nm} once it renews on ${shortDate(sr.last)}: you keep it to ${shortDate(sr.until)}.`);
     }
@@ -4040,8 +4046,8 @@ function rotationCalendar() {
       desc: `${plain(rotEntryWhy(e, e.m + from))} ${j.stays ? "Keep it next month too." : `Cancel straight after joining: you keep it to ${rotDate(j.until)}.`}\n${url}`});
   }
   for (const sr of rotSportRuns(N)) {
-    const nm = DATA.svc[sr.id].name, why = sr.why.replace(/^For /, "for ");
-    ev.push({date: sr.join, time: "090000", end: "091500", title: `Sport: join ${nm} (${cost(sr.id)})`, desc: `${nm} ${why}. Keep it to ${rotMonthName(sr.to)}.\n${url}#spend`});
+    const nm = sr.name, why = sr.why.replace(/^For /, "for ");
+    ev.push({date: sr.join, time: "090000", end: "091500", title: `Sport: join ${nm} (${sportPrice(sr.id, sportHave()) != null ? money(sportPrice(sr.id, sportHave())) : cost(sr.id)})`, desc: `${nm} ${why}. Keep it to ${rotMonthName(sr.to)}.\n${url}#spend`});
     ev.push({date: sr.last, time: "090000", end: "091500", title: `Sport: cancel ${nm} once it renews today`, desc: `You keep it to ${rotDate(sr.until)}.\n${url}#spend`});
   }
   ev.sort((a, b) => a.date.localeCompare(b.date));
