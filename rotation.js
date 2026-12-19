@@ -78,8 +78,8 @@ const ROT = (() => {
   //   today, from (calendar months to the plan's first month), n months, k slots a month
   //   svcs:   ids of paid services that can rotate (not pinned, not free)
   //   price:  id -> what the household pays a month (owned) or the cheapest plan (not owned)
-  //   owned:  [{id, renew, trial}] services paid for now, with their next renewal (a yearly plan's renewal is a year
-  //           out, so it stays paid; a renewal the person chose to keep is already moved a month on)
+  //   owned:  [{id, renew, trial, keep}] services paid for now, with their next renewal (a yearly plan's renewal is a
+  //           year out, so it stays paid); keep: the person chose to keep paying at that renewal
   //   pinned: ids kept every month whatever the plan says (they and free services are out of the pool already)
   //   pool:   [{k, s: [ids], kind: "going"|"listed"|"more", q}] titles you can't get on a free or pinned service
   //   back:   [{k, s, fan, pop, from, to, weekly}] returning seasons (window_ above), months relative to today
@@ -111,7 +111,7 @@ const ROT = (() => {
     for (const o of I.owned || []) {
       if (pinned.has(o.id) || !o.renew) continue;
       const d = Math.min(n, Math.max(0, monthIdx(o.renew, today) - from));
-      st.set(o.id, {id: o.id, renew: o.renew, trial: !!o.trial, d, live: true, paidMonths: d, kept: 0});
+      st.set(o.id, {id: o.id, renew: o.renew, trial: !!o.trial, d, live: true, kept: 0, chosen: !!o.keep});
     }
     // Before the plan starts (the month's pick still running), what you already have has been watched.
     if (from > 0) for (const o of st.values()) { consume(o.id, -1); hist.push({id: o.id, m: -1}); }
@@ -149,29 +149,29 @@ const ROT = (() => {
         const cands = [];
         for (const id of I.svcs || []) {
           if (busy.has(id) || picks.includes(id)) continue;
-          const ret = retFor(id, m);
-          if (!ret.length && hist.some(h => h.id === id && h.m < m && m - h.m <= 2)) continue;   // a gap before it comes round again
+          const ret = retFor(id, m), o = st.get(id), keep = !!(o?.live && o.d === m), chosen = keep && o.chosen;
+          if (!chosen && !ret.length && hist.some(h => h.id === id && h.m < m && m - h.m <= 2)) continue;   // a gap before it comes round again
           const goingK = [];
           let listed = 0, more = 0;
           for (const x of pool.values()) if (x.s.includes(id)) { if (x.kind === "going") goingK.push(x.k); else if (x.kind === "listed") listed++; else more++; }
-          const o = st.get(id), keep = !!(o?.live && o.d === m);
           if (!keep && ((I.held?.[id] || "") > mFirst(m) || dropped.get(id) >= m) && !ret.length && !goingK.length) continue;   // just had it: not straight back
           // Your lists and shows in progress decide it; the rest of the catalogue counts with diminishing returns,
           // so a huge library can't outvote five titles you actually want.
           // A show you watch weekly claims its months outright: you'd want the service every week it airs.
           const w = 40 * (listed + goingK.length) + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + b.fan * (b.wk ? 10 : 1), 0);
           // Staying on what you have saves a switch: a small nudge, never enough to beat a real reason.
-          if (w) cands.push({id, w, listed, more, going: goingK.length, goingK, back: ret, m, kept: keep, val: w / Math.sqrt(weight(id) / 10) * (keep ? 1.15 : 1)});
+          // "Keep it" on this renewal (chosen) holds the slot whatever the scores say.
+          if (w || chosen) cands.push({id, w, listed, more, going: goingK.length, goingK, back: ret, m, kept: keep, chosen, val: chosen ? 1e9 : w / Math.sqrt(weight(id) / 10) * (keep ? 1.15 : 1)});
         }
         cands.sort((a, b) => b.val - a.val);
-        if (!cands.length || (m > 0 && cands[0].w < 30)) break;              // nothing worth paying for: skip the month
+        if (!cands.length || (m > 0 && cands[0].w < 30 && !cands[0].chosen)) break;              // nothing worth paying for: skip the month
         if (m === 0 && j === 0) out.cands = cands;
         const best = cands[0];
         best.rejoin = !best.kept && (hist.some(h => h.id === best.id) || !!I.held?.[best.id] || drops.some(d => d.id === best.id));
         picks.push(best.id); out.push(best); hist.push({id: best.id, m});
         consume(best.id, m);
         const o = st.get(best.id);
-        if (best.kept) { best.renew = o.renew; o.d = m + 1; o.renew = addMonths(o.renew, 1); o.kept++; }
+        if (best.kept) { best.renew = o.renew; o.d = m + 1; o.renew = addMonths(o.renew, 1); o.kept++; o.chosen = false; }
       }
       // Owned services that came up for renewal this month and didn't earn it: drop them before they renew.
       for (const o of st.values()) if (o.live && o.d === m && !picks.includes(o.id) && !keptFixed.includes(o.id)) {

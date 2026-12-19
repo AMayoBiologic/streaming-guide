@@ -96,6 +96,18 @@ test("kept services: a service paid well into the month stays paid, and the deci
   assert.equal(d.m, 1); assert.equal(d.on, "2027-01-10"); assert.equal(d.left, 0);   // watched in December: drop before it renews
 });
 
+test("kept services: \"Keep it\" on a renewal holds that month whatever the scores say, then the plan decides again", () => {
+  const pool = [...titles(5, "b"), ...titles(20, "a", "more")];
+  const free = ROT.plan(base({owned: [{id: "a", renew: "2026-12-23"}], pool}));
+  assert.equal(free[0].id, "b");                                             // left alone, the plan would switch
+  const r = ROT.plan(base({owned: [{id: "a", renew: "2026-12-23", keep: true}], pool}));
+  assert.equal(r[0].id, "a"); assert.equal(r[0].kept, true);
+  assert.equal(r[1].id, "b");                                                // next month it's a normal decision again
+  assert.deepEqual(r.drops.map(d => [d.id, d.on]), [["a", "2027-01-23"]]);
+  const later = ROT.plan(base({from: 1, owned: [{id: "a", renew: "2027-01-05", keep: true}], pool}));
+  assert.equal(later[0].id, "a");                                            // even straight after its own month
+});
+
 test("kept services: the saving against keeping everything", () => {
   const r = ROT.plan(base({n: 12, owned: [{id: "a", renew: "2026-12-23"}, {id: "b", renew: "2026-12-23"}, {id: "c", renew: "2026-12-23"}],
     pool: [...titles(2, "a"), ...titles(200, "b", "more"), ...titles(200, "c", "more")]}));

@@ -2797,9 +2797,8 @@ function rotationInput(c, n, k, from) {
     const o = rotOwner(id); if (!o) continue;
     price[id] = GAME.priceOf(o, DATA, id);
     if (pinS.has(id)) continue;
-    let r = nextRenewal(o, id); if (!r) continue;
-    if (o.keep?.[id] && o.keep[id] >= r) r = ROT.addMonths(r, 1);          // "Keep it" through this renewal
-    owned.push({id, renew: r, trial: !!onTrial(o, id), yearly: !!o.yearly[id]});
+    const r = nextRenewal(o, id); if (!r) continue;
+    owned.push({id, renew: r, trial: !!onTrial(o, id), yearly: !!o.yearly[id], keep: S.profiles.some(p => p.keep?.[id] === r)});   // "Keep it" on this renewal
   }
   return {today, from, n, k, price, owned, pinned, pool, back, held: Object.fromEntries(c.held || []),
     svcs: DATA.paid.filter(s => !pinS.has(s.id)).map(s => s.id), fixed: m => rotationFixed(m + from).map(x => x.id)};
@@ -2858,6 +2857,7 @@ function rotationHero(doneS) {
       <p class="rot-note">${icon("check")}<span>Let it renew on ${shortDate(m0.renew)}.</span></p>
       ${rotationDropsNote()}
       <div class="rec-row"><span class="price">${money(price)}<small>/month · ${o && o !== me() ? `${esc(o.name)} has it` : "you have it"}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+      ${doneS ? "" : `<button class="rec-sub" type="button" data-rotkeep="${s.id}">${icon("check")}Keep ${esc(s.name)} as this month's service</button>`}
       ${next.length ? `<ol class="next">${next.map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${(i ? next[i - 1] : m0).s === m.s ? "Keep it: " : ""}${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
     </div></article>`;
 }
@@ -3034,6 +3034,12 @@ document.addEventListener("click", e => {
     const on = !me().weekly?.[k];
     act(p => { p.weekly ||= {}; if (on) p.weekly[k] = 1; else delete p.weekly[k]; }, null, on ? `${t.n}: planned week by week` : `${t.n}: planned for when it's all out`);
     if (sheet.open && $(".why-s", sheet)) whySheet();
+  } else if (e.target.closest("[data-rotkeep]")) {
+    // Staying on a service you have: it becomes this month's pick (Discover says "Sorted") and Keep or cancel stops asking.
+    const id = e.target.closest("[data-rotkeep]").dataset.rotkeep, s = DATA.svc[id], o = rotOwner(id), r = o && nextRenewal(o, id);
+    if (!s || !r) return;
+    act(p => { o.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);
+    scrollTo(0, 0);
   } else if (st) {
     const id = st.dataset.rotstay, s = DATA.svc[id]; if (!s) return;
     const on = !rotStay().has(id);
