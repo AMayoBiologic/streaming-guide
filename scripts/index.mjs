@@ -125,7 +125,8 @@ if (prev) {
     if (changes[other][k]?.[id] && daysAgo(changes[other][k][id]) <= 14) { delete changes[other][k][id]; if (!Object.keys(changes[other][k]).length) delete changes[other][k]; return; }
     (changes[kind][k] ||= {})[id] = TODAY;
   };
-  for (const [k, ids] of Object.entries(now)) for (const id of ids) if (!(prev.m[k] || []).includes(id)) ev("added", k, id);
+  const known = new Set(Object.values(prev.m).flat());          // a service new to the guide is a baseline, not a week of arrivals
+  for (const [k, ids] of Object.entries(now)) for (const id of ids) if (known.has(id) && !(prev.m[k] || []).includes(id)) ev("added", k, id);
   for (const [k, ids] of Object.entries(prev.m)) for (const id of ids) if (!shaky.has(id) && !(now[k] || []).includes(id)) ev("left", k, id);
 }
 for (const kind of ["added", "left"]) for (const [k, e] of Object.entries(changes[kind])) {

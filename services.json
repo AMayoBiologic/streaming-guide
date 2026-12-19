@@ -181,6 +181,96 @@
     "trial": 7
   },
   {
+    "id": "foxtel",
+    "name": "Foxtel Now",
+    "color": "#e8692f",
+    "from": 35,
+    "tiers": "$35 Starter · $84 Sports + Movies · $104 Ultimate · 10-day free trial",
+    "match": "^Foxtel ?Now$",
+    "plans": [
+      {
+        "n": "Starter",
+        "p": 35
+      },
+      {
+        "n": "Sports + Movies",
+        "p": 84
+      },
+      {
+        "n": "Ultimate",
+        "p": 104
+      }
+    ],
+    "trial": 10
+  },
+  {
+    "id": "britbox",
+    "name": "BritBox",
+    "color": "#2b7fff",
+    "from": 13.99,
+    "tiers": "$13.99 a month or $139.99 a year · 7-day free trial",
+    "match": "^Brit ?Box$",
+    "plans": [
+      {
+        "n": "Standard",
+        "p": 13.99,
+        "y": 139.99
+      }
+    ],
+    "trial": 7
+  },
+  {
+    "id": "hayu",
+    "name": "Hayu",
+    "color": "#ff5fb8",
+    "from": 8.99,
+    "tiers": "$8.99 a month or $79.99 a year · 7-day free trial",
+    "match": "^hayu$",
+    "plans": [
+      {
+        "n": "Standard",
+        "p": 8.99,
+        "y": 79.99
+      }
+    ],
+    "trial": 7
+  },
+  {
+    "id": "docplay",
+    "name": "DocPlay",
+    "color": "#f0c419",
+    "from": 9.99,
+    "tiers": "$9.99 a month or $99.99 a year · 14-day free trial",
+    "match": "^Doc ?Play$",
+    "plans": [
+      {
+        "n": "Standard",
+        "p": 9.99,
+        "y": 99.99
+      }
+    ],
+    "trial": 14
+  },
+  {
+    "id": "crunchyroll",
+    "name": "Crunchyroll",
+    "color": "#ff7b1c",
+    "from": 11.99,
+    "tiers": "$11.99 Fan · $14.99 Mega Fan",
+    "match": "^Crunchyroll$",
+    "plans": [
+      {
+        "n": "Fan",
+        "p": 11.99
+      },
+      {
+        "n": "Mega Fan",
+        "p": 14.99
+      }
+    ],
+    "trial": 0
+  },
+  {
     "id": "iview",
     "name": "ABC iview",
     "color": "#e8e8e8",
@@ -224,5 +314,23 @@
     "free": true,
     "tiers": "Free with ads",
     "match": "^(10 ?play|10|Network 10)$"
+  },
+  {
+    "id": "tubi",
+    "name": "Tubi",
+    "color": "#c6f432",
+    "from": 0,
+    "free": true,
+    "tiers": "Free with ads, no sign-up",
+    "match": "^Tubi( TV)?$"
+  },
+  {
+    "id": "plex",
+    "name": "Plex",
+    "color": "#e5a00d",
+    "from": 0,
+    "free": true,
+    "tiers": "Free with ads",
+    "match": "^Plex( Channel)?$"
   }
 ]

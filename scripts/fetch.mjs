@@ -90,7 +90,7 @@ try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
 const shards = {};
 for (let n = 0; n < 100; n++) { try { shards[n] = JSON.parse(await fs.readFile(new URL(`${n}.json`, SHARDS), "utf8")); } catch { shards[n] = {}; } }
 const stale = k => { const c = cache[k], t = titles.get(k);
-  if (!c || c.v !== 3 || !shards[t.i % 100][k]) return true;
+  if (!c || c.v !== 4 || !shards[t.i % 100][k]) return true;
   if (t.t === "s" && !c.en && daysAgo(c.at || "2000-01-01") >= 6) return true;   // still airing: next-episode date moves
   return daysAgo(c.at || "2000-01-01") >= 120;                                    // everything else: a light refresh every few months
 };
@@ -107,21 +107,23 @@ async function worker() {
     const k = missing.pop(), t = titles.get(k), movie = t.t === "m";
     try {
       const d = await api(`/${movie ? "movie" : "tv"}/${t.i}`, {language: "en-AU",
-        append_to_response: movie ? "videos,credits,release_dates" : "videos,credits,content_ratings,external_ids", include_video_language: "en,null"});
+        append_to_response: movie ? "videos,credits,release_dates,recommendations" : "videos,credits,content_ratings,external_ids,recommendations", include_video_language: "en,null"});
       const im = (movie ? d.imdb_id : d.external_ids?.imdb_id) || "";
       let c = "";
       if (movie) { const au = (d.release_dates?.results || []).find(r => r.iso_3166_1 === "AU");
         c = (au?.release_dates || []).map(r => r.certification).find(Boolean) || ""; }
       else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
       const nx = d.next_episode_to_air;
-      cache[k] = movie ? {v: 3, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {})}
-        : {v: 3, at: TODAY, ...(im ? {im} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
+      const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
+      cache[k] = movie ? {v: 4, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {})}
+        : {v: 4, at: TODAY, ...(im ? {im} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
            er: (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || 0,
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
       const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
       shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(),
-        cast: (d.credits?.cast || []).slice(0, 6).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results)};
+        cast: (d.credits?.cast || []).slice(0, 6).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results),
+        rec: (d.recommendations?.results || []).slice(0, 16).map(x => (x.media_type === "tv" ? "s" : x.media_type === "movie" ? "m" : t.t) + x.id)};
     } catch (e) { if (!cache[k]) cache[k] = {x: 1, at: TODAY}; }
     if (++done % 500 === 0) console.log(`  ${done} details`);
   }
