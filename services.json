@@ -4,7 +4,7 @@
     "name": "Netflix",
     "color": "#ff4d4d",
     "from": 9.99,
-    "tiers": "$9.99 with ads · $20.99 standard · $28.99 premium",
+    "tiers": "$9.99 with ads · $20.99 standard · $28.99 premium · no yearly plan",
     "match": "^Netflix",
     "plans": [
       {
@@ -19,37 +19,16 @@
         "n": "Premium",
         "p": 28.99
       }
-    ]
+    ],
+    "trial": 0
   },
   {
     "id": "stan",
     "name": "Stan",
     "color": "#5b8cff",
-    "from": 12,
-    "tiers": "$12 · $17 · $22",
-    "match": "^Stan$",
-    "plans": [
-      {
-        "n": "Basic",
-        "p": 12
-      },
-      {
-        "n": "Standard",
-        "p": 17
-      },
-      {
-        "n": "Premium",
-        "p": 22
-      }
-    ]
-  },
-  {
-    "id": "disney",
-    "name": "Disney+",
-    "color": "#2fd6c5",
     "from": 9.99,
-    "tiers": "$9.99 with ads · $17.99 standard · $24.99 premium",
-    "match": "^Disney ?(Plus|\\+)",
+    "tiers": "$9.99 with ads · $17.99 standard · $23.99 premium · no yearly plan",
+    "match": "^Stan$",
     "plans": [
       {
         "n": "With ads",
@@ -61,103 +40,145 @@
       },
       {
         "n": "Premium",
-        "p": 24.99
+        "p": 23.99
       }
-    ]
+    ],
+    "trial": 0
+  },
+  {
+    "id": "disney",
+    "name": "Disney+",
+    "color": "#2fd6c5",
+    "from": 9.99,
+    "tiers": "$9.99 with ads · $17.99 standard · $24.99 premium · yearly from $179.99",
+    "match": "^Disney ?(Plus|\\+)",
+    "plans": [
+      {
+        "n": "With ads",
+        "p": 9.99
+      },
+      {
+        "n": "Standard",
+        "p": 17.99,
+        "y": 179.99
+      },
+      {
+        "n": "Premium",
+        "p": 24.99,
+        "y": 249.99
+      }
+    ],
+    "trial": 0
   },
   {
     "id": "hbomax",
     "name": "HBO Max",
     "color": "#b48cff",
     "from": 11.99,
-    "tiers": "$11.99 with ads · $15.99 standard · $21.99 premium",
+    "tiers": "$11.99 with ads · $15.99 standard · $21.99 premium · yearly from $119.99",
     "match": "^(HBO )?Max$",
     "plans": [
       {
         "n": "With ads",
-        "p": 11.99
+        "p": 11.99,
+        "y": 119.99
       },
       {
         "n": "Standard",
-        "p": 15.99
+        "p": 15.99,
+        "y": 159.99
       },
       {
         "n": "Premium",
-        "p": 21.99
+        "p": 21.99,
+        "y": 219.99
       }
-    ]
+    ],
+    "trial": 0
   },
   {
     "id": "binge",
     "name": "Binge",
     "color": "#ff9a3d",
     "from": 10,
-    "tiers": "$10 with ads · $19 standard · $22 premium",
+    "tiers": "$10 basic · $19 standard · $22 premium · yearly from $79 · 7-day free trial",
     "match": "^Binge$",
     "plans": [
       {
-        "n": "With ads",
-        "p": 10
+        "n": "Basic",
+        "p": 10,
+        "y": 79
       },
       {
         "n": "Standard",
-        "p": 19
+        "p": 19,
+        "y": 149
       },
       {
         "n": "Premium",
-        "p": 22
+        "p": 22,
+        "y": 179
       }
-    ]
+    ],
+    "trial": 7
   },
   {
     "id": "prime",
     "name": "Prime Video",
     "color": "#6fd3ff",
-    "from": 9.99,
-    "tiers": "About $9.99, included with Amazon Prime",
+    "from": 12.99,
+    "tiers": "$12.99 a month or $99 a year, as part of Amazon Prime · 30-day free trial",
     "match": "^Amazon Prime Video( with Ads)?$",
     "plans": [
       {
         "n": "Amazon Prime",
-        "p": 9.99
+        "p": 12.99,
+        "y": 99
       }
-    ]
+    ],
+    "trial": 30
   },
   {
     "id": "apple",
     "name": "Apple TV",
     "color": "#d5dae3",
     "from": 15.99,
-    "tiers": "$15.99 · or in Apple One from $24.95 · 7-day free trial",
+    "tiers": "$15.99 · yearly $159.99 (check Apple) · 7-day free trial",
     "match": "^Apple TV ?(Plus|\\+)?$",
     "plans": [
       {
-        "n": "On its own",
-        "p": 15.99
-      },
-      {
-        "n": "Apple One",
-        "p": 24.95
+        "n": "Standard",
+        "p": 15.99,
+        "y": 159.99
       }
-    ]
+    ],
+    "trial": 7
   },
   {
     "id": "paramount",
     "name": "Paramount+",
     "color": "#ffd84a",
     "from": 7.99,
-    "tiers": "$7.99 with ads · $12.99 standard",
+    "tiers": "$7.99 with ads · $12.99 standard · $17.99 premium · yearly from $70.99 · 7-day free trial",
     "match": "^Paramount ?(Plus|\\+)",
     "plans": [
       {
         "n": "With ads",
-        "p": 7.99
+        "p": 7.99,
+        "y": 70.99
       },
       {
         "n": "Standard",
-        "p": 12.99
+        "p": 12.99,
+        "y": 115.99
+      },
+      {
+        "n": "Premium",
+        "p": 17.99,
+        "y": 159.99
       }
-    ]
+    ],
+    "trial": 7
   },
   {
     "id": "iview",

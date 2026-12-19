@@ -710,3 +710,42 @@ footer a{color:var(--ink2)}
   .tabs a span{font-size:.64rem}
   .ss-head h2{font-size:1.8rem}
 }
+.deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px}
+.deal{--c:var(--gold);display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:18px;background:color-mix(in srgb,var(--c) 8%,var(--s1));border:1px solid color-mix(in srgb,var(--c) 28%,var(--line))}
+.deal-top{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700}
+.deal-who{flex:1;color:var(--ink2);letter-spacing:.04em;text-transform:uppercase}
+.deal-end{padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad);white-space:nowrap}
+.deal-end.quiet{background:var(--s3);color:var(--muted)}
+.deal b{font-size:1.05rem;line-height:1.25}
+.deal p{margin:0;font-size:.88rem;color:var(--ink2);line-height:1.4}
+.deal a{font-size:.78rem;color:var(--muted);margin-top:auto}
+.ytable{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:2px;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:8px}
+.ytable li{--c:#fff;display:grid;grid-template-columns:minmax(150px,1.3fr) 1fr 1fr .8fr 1fr;gap:12px;align-items:center;padding:10px 12px;border-radius:12px}
+.ytable li.mine{background:color-mix(in srgb,var(--c) 9%,transparent)}
+.ytable li.none{opacity:.6}
+.ytable .yh{font-size:.68rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:6px 12px}
+.ytable .yn{display:flex;align-items:center;gap:10px;min-width:0}
+.ytable .yn > span:last-child{display:flex;flex-direction:column;min-width:0}
+.ytable small{display:block;font-size:.74rem;color:var(--muted);font-weight:600;font-family:var(--body)}
+.ytable .ym,.ytable .yy{font-weight:700;font-variant-numeric:tabular-nums}
+.ytable .ym{color:var(--ink2)}
+.ytable .yy{font-family:var(--display);font-weight:900;font-size:1.25rem}
+.ytable .ys b{font-family:var(--display);font-weight:900;font-size:1.25rem;color:var(--good);font-variant-numeric:tabular-nums}
+.ytable .yt{font-size:.78rem;color:var(--gold);font-weight:700;text-align:right}
+.ss-tip{display:flex;gap:10px;align-items:flex-start;margin:0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--good) 10%,var(--s2));border:1px solid color-mix(in srgb,var(--good) 30%,var(--line));font-size:.9rem;color:var(--ink2);line-height:1.4}
+.ss-tip .ic{width:20px;height:20px;flex:none;color:var(--good);margin-top:1px}
+.ss-tip b{color:var(--ink)}
+.ss-plan{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ss-plan .seg button{min-height:36px;padding:0 14px;font-size:.86rem}
+.plans button small{font-size:.72rem;color:var(--good);font-weight:700}
+@media (max-width:700px){
+  .ytable .yh{display:none}
+  .ytable li{grid-template-columns:1fr auto;gap:4px 12px;padding:12px}
+  .ytable .yn{grid-column:1/-1}
+  .ytable .ym{grid-column:1;grid-row:2}
+  .ytable .yy{grid-column:2;grid-row:2;text-align:right}
+  .ytable .ys{grid-column:1;grid-row:3;display:flex;gap:8px;align-items:baseline}
+  .ytable .ys:empty{display:none}
+  .ytable .yt{grid-column:2;grid-row:3}
+  .ytable .ys b::after{content:" a year";font-family:var(--body);font-size:.74rem;color:var(--muted);font-weight:600}
+}

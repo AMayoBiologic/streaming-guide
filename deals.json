@@ -1,0 +1,41 @@
+{
+  "checked": "2026-12-19",
+  "deals": [
+    {
+      "svc": null,
+      "name": "Foxtel Now",
+      "color": "#7c5cff",
+      "title": "Foxtel Now Ultimate bundle for $65 a month",
+      "detail": "12 months at $65 instead of $104, after a 10-day trial. New and returning Foxtel Now customers.",
+      "until": "2026-12-28",
+      "src": "https://www.comparetv.com.au/streaming-deals/",
+      "srcName": "Compare TV"
+    },
+    {
+      "svc": "disney",
+      "title": "Qantas points on Disney+",
+      "detail": "9 Qantas points per $1 when you sign up through Qantas Shopping. On a yearly Standard plan that's about 1,600 points.",
+      "until": "2026-12-31",
+      "src": "https://www.whistleout.com.au/PayTV/Guides/Disney-Plus-Deals-Australia",
+      "srcName": "WhistleOut"
+    },
+    {
+      "svc": null,
+      "name": "Optus",
+      "color": "#00a3ad",
+      "title": "Netflix included with Optus internet",
+      "detail": "Optus's Family Entertainer internet plan includes Netflix Standard, and Optus SubHub puts several services on one bill. Worth checking if you're changing internet anyway.",
+      "src": "https://mozo.com.au/broadband/articles/how-to-save-money-on-streaming-subscriptions-and-tv-bundles-through-your-telco-service",
+      "srcName": "Mozo"
+    },
+    {
+      "svc": null,
+      "name": "Vodafone",
+      "color": "#e60000",
+      "title": "Bundle discounts through Vodafone and Hubbl",
+      "detail": "Vodafone customers get bigger discounts the more services they bundle through Hubbl, including Netflix, Disney+ and Binge.",
+      "src": "https://finder.com.au/news/vodafone-hubbl-team-up-2024",
+      "srcName": "Finder"
+    }
+  ]
+}

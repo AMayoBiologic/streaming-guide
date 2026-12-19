@@ -31,6 +31,7 @@ const I = {
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
   wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v11a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   down: '<path d="M12 4v16M6 14l6 6 6-6"/>',
   flame: '<path d="M12 3c1 3.5 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4.2 2.4-5.3.2 2.1 1.2 3.3 2.6 3.3 0-3.5-1.2-5.6 1-9z"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
@@ -69,6 +70,7 @@ function migrate(p) {
   for (const k of ["genres", "list", "hidden", "owned", "skip"]) p[k] ||= [];
   p.log ||= {};
   p.price ||= {};
+  p.yearly ||= {};                                 // service id -> yearly amount, when paid yearly (p.price holds the monthly equivalent)
   p.subs ||= [];
   for (const id of p.owned) if (!p.subs.some(x => x.id === id && !x.b)) p.subs.push({id, a: GAME.today(), b: null});
   if (Array.isArray(p.seen)) {                     // v1 "Seen it" marks become unrated backlog entries
@@ -167,7 +169,9 @@ async function init() {
     history.replaceState(null, "", location.pathname);
   }
   try {
+    const deals = fetch("deals.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({deals: []}));
     DATA = await (await fetch("data/catalogue.json", {cache: "no-cache"})).json();
+    DATA.deals = await deals;
   } catch (e) {
     app.innerHTML = `<div class="gate"><h1>Can't load <em>the guide</em></h1><p class="lede">Check your connection, then try again.</p><div><button class="btn primary" type="button" onclick="location.reload()">Try again</button></div></div>`;
     return;
@@ -520,7 +524,7 @@ function vHome() {
         <span class="eyebrow gold">This month${c.together ? `, for ${who}` : ""}</span>
         <h1 class="rec-name">${esc(s.name)}</h1>
         <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.</p>
-        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
         ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.listed ? `${m.listed} listed · ` : ""}${plural(m.more, "more title")}</span></li>`).join("")}</ol>
           <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time.</p>` : ""}
       </div></article>`;
@@ -726,7 +730,19 @@ function vShelf() {
 }
 
 /* ============================== Spend ============================== */
-const planName = (s, price) => (s.plans || []).find(x => Math.abs(x.p - price) < .005)?.n || "Your price";
+const near = (a, b) => Math.abs(a - b) < .005;
+function planName(p, s) {
+  const y = p.yearly[s.id], price = GAME.priceOf(p, DATA, s.id);
+  if (y) { const pl = (s.plans || []).find(x => x.y && near(x.y, y)); return `${pl ? pl.n + ", " : ""}paid yearly`; }
+  return (s.plans || []).find(x => near(x.p, price))?.n || "Your price";
+}
+// Yearly option for the tier this person is on (else the cheapest yearly plan), with what it saves over paying monthly.
+function yearlyFor(s, monthly) {
+  const ys = (s.plans || []).filter(x => x.y);
+  if (!ys.length) return null;
+  const pl = ys.find(x => near(x.p, monthly)) || ys[0];
+  return {...pl, save: pl.p * 12 - pl.y, pct: Math.round((1 - pl.y / (pl.p * 12)) * 100)};
+}
 function billOf(p) {
   const subs = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({s: DATA.svc[id], price: GAME.priceOf(p, DATA, id)}))
     .sort((a, b) => b.price - a.price);
@@ -765,7 +781,7 @@ function vSpend() {
   };
   const rows = subs.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Tap one to change your plan or cancel</span><h2>What you pay for</h2></div></div>
     <div class="subs">${subs.map(x => { const v = val[x.s.id], [cls, tag] = verdict(x, v); return `<button class="sub" type="button" data-act="sub" data-arg="${x.s.id}" style="--c:${x.s.color}">
-      <span class="sub-id"><span class="sw"></span><span><b>${esc(x.s.name)}</b><small>${esc(planName(x.s, x.price))}</small></span></span>
+      <span class="sub-id"><span class="sw"></span><span><b>${esc(x.s.name)}</b><small>${esc(planName(p, x.s))}</small></span></span>
       <span class="sub-use"><span>${plural(v?.n || 0, "title")} in ${monthName()}${v?.n ? ` · ${money(x.price / v.n)} each` : ""}</span><small>${ago(last[x.s.id])}</small></span>
       <span class="vtag ${cls}">${tag}</span>
       <span class="sub-pr">${money(x.price)}<small>/mo</small></span>${icon("chev")}</button>`; }).join("")}</div></section>` : "";
@@ -781,6 +797,13 @@ function vSpend() {
     const cheapest = (x.s.plans || [])[0];
     if (cheapest && x.price - cheapest.p > .5)
       tips.push({ic: "down", svc: x.s.id, c: x.s.color, save: x.price - cheapest.p, html: `<b>Drop ${esc(x.s.name)} to ${esc(cheapest.n)}.</b> ${money(cheapest.p)} instead of ${money(x.price)}.`, act: x.s.id});
+  }
+  for (const x of subs) {
+    if (p.yearly[x.s.id]) continue;
+    const yo = yearlyFor(x.s, x.price), d = GAME.daysSince(last[x.s.id]);
+    if (yo && near(yo.p, x.price) && yo.save > 5 && (val[x.s.id]?.n || (d !== null && d <= 45) || inUse(x.s.id)))
+      tips.push({ic: "calendar", svc: x.s.id, c: x.s.color, save: yo.save / 12, act: x.s.id,
+        html: `<b>Keeping ${esc(x.s.name)} all year? Pay yearly.</b> ${money(yo.y)} a year instead of ${money(yo.p * 12)} (${yo.pct}% off). It locks you in for 12 months, so only for the one you'd never cancel.`});
   }
   if (subs.length >= 2) {
     const keep = [...subs].sort((a, b) => (val[b.s.id]?.n || 0) - (val[a.s.id]?.n || 0) || a.price - b.price)[0];
@@ -821,45 +844,78 @@ function vSpend() {
   const adder = add.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Paying for something else?</span><h2>Add a subscription</h2></div></div>
     <div class="chips">${add.map(s => `<button class="chip sm" type="button" data-act="addsub" data-arg="${s.id}" style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${money(s.from)}</small>${icon("plus")}</button>`).join("")}</div></section>` : "";
 
+  // Current deals (expired ones drop off by themselves) and the yearly-plan table.
+  const live = (DATA.deals?.deals || []).filter(d => !d.until || d.until >= GAME.today());
+  const ends = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"});
+  const dealCards = live.map(d => { const sv = d.svc && DATA.svc[d.svc]; return `<div class="deal" style="--c:${sv ? sv.color : d.color || "var(--gold)"}">
+      <span class="deal-top"><span class="sw"></span><span class="deal-who">${esc(sv ? sv.name : d.name)}</span>${d.until ? `<span class="deal-end">Ends ${ends(d.until)}</span>` : `<span class="deal-end quiet">Ongoing</span>`}</span>
+      <b>${esc(d.title)}</b><p>${esc(d.detail)}</p><a href="${esc(d.src)}" target="_blank" rel="noopener">Source: ${esc(d.srcName)}</a></div>`; }).join("");
+  const yrows = DATA.paid.map(s => {
+    const mine = p.owned.includes(s.id), monthly = mine && !p.yearly[s.id] ? GAME.priceOf(p, DATA, s.id) : s.from, yo = yearlyFor(s, monthly);
+    return `<li style="--c:${s.color}" class="${mine ? "mine" : ""}${yo ? "" : " none"}"><span class="yn"><span class="sw"></span><span><b>${esc(s.name)}</b><small>${yo ? esc(yo.n) : "Monthly only"}${!mine ? "" : p.yearly[s.id] ? " · you pay yearly" : yo && !near(yo.p, monthly) ? ` · you're on ${esc(planName(p, s))}` : " · you have it"}</small></span></span>
+      <span class="ym">${yo ? `${money(yo.p * 12)}<small>monthly × 12</small>` : `${money(s.from)}<small>a month</small>`}</span>
+      <span class="yy">${yo ? `${money(yo.y)}<small>${money(yo.y / 12)} a month</small>` : `<small>No yearly plan</small>`}</span>
+      <span class="ys">${yo ? `<b>${money(yo.save)}</b><small>${yo.pct}% off</small>` : ""}</span>
+      <span class="yt">${s.trial ? `${s.trial}-day free trial` : ""}</span></li>`; }).join("");
+  const checked = DATA.deals?.checked ? new Date(DATA.deals.checked + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}) : "December 2026";
+  const deals = `<section class="row"><div class="rh"><div><span class="eyebrow gold">Checked ${checked}</span><h2>Deals and yearly plans</h2></div></div>
+    <p class="rsub">Yearly plans are the cheapest way to keep a service you'd never cancel. For the rest, rotating month to month still wins.</p>
+    ${dealCards ? `<div class="deals">${dealCards}</div>` : ""}
+    <ol class="ytable"><li class="yh"><span>Service</span><span>Monthly</span><span>Yearly</span><span>You save</span><span></span></li>${yrows}</ol>
+    <p class="muted small">Yearly prices from Compare TV and WhistleOut, checked ${checked}; Apple's yearly plan isn't on every comparison site, so check Apple's own page. Yearly plans lock you in for 12 months. Prices change: check the service before you sign up.</p></section>`;
+
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Spend</h1></div>
-    ${hero}${pickNote}${rows}${save_}${history}${adder}
+    ${hero}${pickNote}${rows}${save_}${deals}${history}${adder}
     <p class="muted small fine">Each service is priced at its cheapest plan until you tap it and pick yours.</p>`;
 }
 
 function subSheet(id) {
   const s = DATA.svc[id]; if (!s) return;
+  const hasYearly = (s.plans || []).some(x => x.y);
+  let cyc = me().yearly[id] ? "y" : "m";
   const paint = () => {
-    const p = me(), owned = p.owned.includes(id), price = GAME.priceOf(p, DATA, id);
+    const p = me(), owned = p.owned.includes(id), price = GAME.priceOf(p, DATA, id), yearly = p.yearly[id];
     const v = GAME.value(p, DATA, C.pick).find(x => x.s.id === id), sub = p.subs.filter(x => x.id === id).sort((a, b) => a.a.localeCompare(b.a))[0];
-    const custom = !(s.plans || []).some(x => Math.abs(x.p - price) < .005);
+    const plans = (s.plans || []).filter(x => cyc === "m" || x.y);
+    const isOn = x => cyc === "y" ? !!yearly && near(x.y, yearly) : !yearly && near(x.p, price);
+    const custom = cyc === "y" ? !!yearly && !plans.some(isOn) : !yearly && !plans.some(isOn);
+    const cur = yearly ? yearly : price;
+    const yo = !yearly && owned ? yearlyFor(s, price) : null;
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="sbody plain subsheet" style="--c:${s.color}">
         <div class="ss-head"><span class="sw big"></span><div><span class="eyebrow">${owned ? "You pay" : "Not on your bill"}</span><h2>${esc(s.name)}</h2></div>
-          <div class="ss-price">${money(price)}<small>/month</small></div></div>
+          <div class="ss-price">${money(cur)}<small>${yearly ? `a year · ${money(price)}/month` : "/month"}</small></div></div>
         ${owned ? `<p class="muted small">${v?.n ? `${plural(v.n, "title")} in ${monthName()}, ${money(price / v.n)} each.` : `Nothing watched on it in ${monthName()} yet.`}${sub ? ` On your bill since ${new Date(sub.a + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"})}.` : ""}</p>` : ""}
-        <span class="eyebrow">Your plan</span>
-        <div class="plans">${(s.plans || []).map(x => `<button type="button" data-plan="${x.p}" aria-pressed="${!custom && Math.abs(x.p - price) < .005}"><b>${esc(x.n)}</b><span>${money(x.p)}</span></button>`).join("")}</div>
-        <form class="ownprice" id="own"><label for="op">Paying something else?</label>
-          <span class="money-in"><span>$</span><input id="op" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${price.toFixed(2)}" value="${custom ? price.toFixed(2) : ""}" aria-label="Your monthly price"></span>
+        ${yo && near(yo.p, price) ? `<p class="ss-tip">${icon("calendar")}<span>Paying yearly on the ${esc(yo.n)} plan costs <b>${money(yo.y)}</b>, saving <b>${money(yo.save)}</b> a year (${yo.pct}% off). It locks you in for 12 months.</span></p>` : ""}
+        ${!hasYearly ? `<p class="muted small">${esc(s.name)} has no yearly plan; it's month to month only.</p>` : ""}
+        <div class="ss-plan"><span class="eyebrow">Your plan</span>
+          ${hasYearly ? `<div class="seg" role="group" aria-label="Billing"><button type="button" data-cyc="m" aria-pressed="${cyc === "m"}">Monthly</button><button type="button" data-cyc="y" aria-pressed="${cyc === "y"}">Yearly</button></div>` : ""}</div>
+        <div class="plans">${plans.map(x => `<button type="button" data-plan="${cyc === "y" ? x.y : x.p}" aria-pressed="${isOn(x)}"><b>${esc(x.n)}</b>
+          <span>${money(cyc === "y" ? x.y : x.p)}</span>${cyc === "y" ? `<small>${money(x.y / 12)}/mo · save ${money(x.p * 12 - x.y)}</small>` : ""}</button>`).join("")}</div>
+        <form class="ownprice" id="own"><label for="op">Paying something else? Enter it ${cyc === "y" ? "per year" : "per month"}.</label>
+          <span class="money-in"><span>$</span><input id="op" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${(cyc === "y" ? (yearly || price * 12) : price).toFixed(2)}" value="${custom ? (cyc === "y" ? yearly : price).toFixed(2) : ""}" aria-label="Your ${cyc === "y" ? "yearly" : "monthly"} price"></span>
           <button class="btn" type="submit">Set</button></form>
         <div class="row-btns">
           <button class="btn" type="button" data-act="all" data-arg="${id}">See what's on${icon("chev")}</button>
           ${owned ? `<button class="btn danger" type="button" id="cancel">${icon("pause")}I've cancelled it</button>` : `<button class="btn primary" type="button" id="addit">${icon("plus")}I pay for this</button>`}
         </div>
       </div>`);
+    // A yearly amount is kept as-is and its monthly equivalent drives every total.
     const setPrice = n => {
-      if (!(n >= 0 && n < 500)) return;
+      if (!(n >= 0 && n < (cyc === "y" ? 5000 : 500))) return;
       const p = me();
-      if (Math.abs(n - (s.from || 0)) < .005) delete p.price[id]; else p.price[id] = Math.round(n * 100) / 100;
+      if (cyc === "y") { p.yearly[id] = Math.round(n * 100) / 100; p.price[id] = p.yearly[id] / 12; }
+      else { delete p.yearly[id]; if (near(n, s.from || 0)) delete p.price[id]; else p.price[id] = Math.round(n * 100) / 100; }
       save(); paint(); refresh();
     };
+    $(".seg", sheet)?.addEventListener("click", e => { const b = e.target.closest("[data-cyc]"); if (b) { cyc = b.dataset.cyc; paint(); } });
     $(".plans", sheet).onclick = e => { const b = e.target.closest("[data-plan]"); if (b) setPrice(Number(b.dataset.plan)); };
     $("#own").onsubmit = e => { e.preventDefault(); setPrice(Number($("#op").value.replace(/[^0-9.]/g, ""))); };
     $("#addit")?.addEventListener("click", () => { setOwned(me(), id, true); save(); paint(); refresh(); note(`${s.name} added`, `${money(GAME.priceOf(me(), DATA, id))} a month`); });
     $("#cancel")?.addEventListener("click", e => {
       const b = e.currentTarget;
       if (!b.dataset.armed) { b.dataset.armed = 1; b.innerHTML = "Tap again to take it off your bill"; return; }
-      setOwned(me(), id, false); save(); sheet.close(); refresh(); note(`${s.name} off your bill`, `Saving ${money(price)} a month`);
+      setOwned(me(), id, false); if (yearly) { delete me().yearly[id]; delete me().price[id]; } save(); sheet.close(); refresh(); note(`${s.name} off your bill`, yearly ? "Yearly plans run to the end of the year you paid for" : `Saving ${money(price)} a month`);
     });
     $$("[data-act='all']", sheet).forEach(b => b.addEventListener("click", () => sheet.close()));
   };
