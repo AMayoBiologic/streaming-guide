@@ -1929,9 +1929,9 @@ function dragToClose(el) {
 
 let detailStack = [], detailK = null;
 // Pick the season and episode you're up to in one go (aired episodes only).
-function episodePicker(k) {
+function episodePicker(k, se0) {
   const t = DATA.byKey.get(k), eps = epsOf(t) || [], e = me().log[k] || {};
-  let se = Math.min(e.se || 1, Math.max(1, eps.length));
+  let se = Math.min(se0 || e.se || 1, Math.max(1, eps.length));
   const paint = () => openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
     <div class="sbody plain"><div><span class="eyebrow gold">${esc(t.n)}</span><h2 class="sh2">Where are you up to?</h2></div>
       <div class="chips" role="group" aria-label="Season">${eps.map((n, i) => `<button class="chip sm" type="button" data-ps="${i + 1}" aria-pressed="${se === i + 1}">Season ${i + 1}</button>`).join("")}</div>
@@ -1943,7 +1943,7 @@ function episodePicker(k) {
   $(".sheet", sheet).onclick = ev => {
     const a = ev.target.closest("[data-ps]"), b = ev.target.closest("[data-pe]");
     if (a) { se = Number(a.dataset.ps); paint(); }
-    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); $("[data-pick]", sheet)?.focus(); }
+    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); $(se0 ? `[data-tse="${se}"]` : "[data-pick]", sheet)?.focus(); }
   };
 }
 function openDetail(k, back) {
@@ -1961,25 +1961,29 @@ function openDetail(k, back) {
     const p = me(), e = p.log[k], on = p.list.includes(k), hid = p.hidden.includes(k);
     const st = e?.s === "w" ? "watched" : e?.s === "p" ? "watching" : hid ? "hidden" : on ? "want" : "";
     const scrollTop = $(".sheet", sheet)?.scrollTop || 0;
-    const friends = others().map(o => ({o, e: o.log[k], l: o.list.includes(k)})).filter(x => x.e || x.l);
     const states = [["want", "bookmark", on ? "On watchlist" : "Watchlist"], ...(t.t === "s" ? [["watching", "play", "Watching"]] : []), ["watched", "check", "Watched"], ["hidden", "x", "Not for me"]];
     openSheet(`
-      <div class="art">${t.b ? backdrop(t.b) : t.p ? img(POSTER + t.p, "blur", true) : ""}
+      <div class="art tart${t.b ? "" : " noart"}">${t.b ? backdrop(t.b) : t.p ? img(POSTER + t.p, "blur", true) : ""}
         ${ex?.tr ? `<a class="trailer" href="https://www.youtube.com/watch?v=${encodeURIComponent(ex.tr)}" target="_blank" rel="noopener"><span>${icon("play")}</span>Trailer</a>` : ""}</div>
       <button class="x" type="button" aria-label="Close">${icon("x")}</button>
       ${detailStack.length || returnTo ? `<button class="sback" type="button" data-sback>${icon("back")}${esc(detailStack.length ? DATA.byKey.get(detailStack[detailStack.length - 1])?.n || "Back" : returnTo.label)}</button>` : ""}
-      <div class="sbody" data-k="${k}">
+      <div class="sbody tpage" data-k="${k}">
         <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
           <div><h2>${esc(t.n)}</h2>
-            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y, t.t === "m" ? esc(runtime(t)) : t.ss ? plural(t.ss, "season") : ""].filter(Boolean).join('<span class="dotsep"></span>')}</div>
             <div class="scores">${t.ir ? `<a class="score imdb-s" href="https://www.imdb.com/title/${esc(t.im)}/" target="_blank" rel="noopener"><span class="imdb">IMDb</span><b>${t.ir.toFixed(1)}</b><small>${t.iv >= 1000 ? fmt(t.iv / 1000) + "k" : fmt(t.iv)}</small></a>` : ""}${t.r ? `<span class="score"><span class="star">★</span><b>${t.r.toFixed(1)}</b><small>TMDB</small></span>` : ""}</div>
-            <div class="meta">${esc([runtime(t), t.g.map(g => DATA.genres[g]).join(" · ")].filter(Boolean).join(" · "))}</div></div></div>
+            ${t.g.length ? `<div class="tgenres">${t.g.map(g => `<span>${esc(DATA.genres[g])}</span>`).join("")}</div>` : ""}</div></div>
         ${air ? `<p class="airing${air.n <= 7 ? " soon" : ""}">${icon(air.premiere ? "spark" : "tv")}<span>${esc(air.long)}</span></p>` : ""}
         ${recentlyLeft(t).length ? `<p class="airing gone">${icon("x")}<span>Left ${esc(recentlyLeft(t).map(([id, d]) => `${DATA.svc[id].name} on ${shortDate(d)}`).join(" and "))}</span></p>` : ""}
         ${isNew(t) ? `<p class="airing new">${icon("bolt")}<span>Just added to ${esc(Object.entries(addedTo(t)).filter(([, d]) => GAME.daysSince(d) <= 21).map(([id]) => DATA.svc[id]?.name).filter(Boolean).join(" and "))}</span></p>` : ""}
-        ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
-        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${whereRows(t)}${t.mn ? `<p class="muted small">Checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}</div>
+        ${tpFit(t, ex)}
+        ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
+        ${ov ? (ov.length > 240 ? `<p class="ov clamp" tabindex="0" role="button" aria-label="Show the full description" onclick="this.classList.remove('clamp');this.removeAttribute('role');this.removeAttribute('aria-label')">${esc(ov)}</p>` : `<p class="ov">${esc(ov)}</p>`) : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
+        ${t.lite && ex !== undefined && !ov ? `<p class="muted small">We only have the basics for this one.</p>` : ""}
+        <div class="where"><span class="eyebrow">Where to watch</span>${tpCost(t)}${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${whereRows(t)}${t.mn ? `<p class="muted small">Checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}</div>
+        <!-- Other features' lines go here, after Where to watch: register them with TITLE_LINES.push(fn) -->
+        ${titleLines(t, ex)}
         ${e ? `<div class="rate">
             <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
             <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" aria-pressed="${e.r === i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
@@ -1992,20 +1996,20 @@ function openDetail(k, back) {
                 ${epsOf(t) ? `<button class="btn sm" type="button" data-pick aria-label="Choose the episode you're up to">Up to…</button>` : ""}</div>
             </div>`; })() : ""}
           </div>` : `<p class="hint">${icon("star")}<span>Tap <b>Watched</b> to rate it.</span></p>`}
-        ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
-        ${ov ? (ov.length > 240 ? `<p class="ov clamp" tabindex="0" role="button" aria-label="Show the full description" onclick="this.classList.remove('clamp');this.removeAttribute('role');this.removeAttribute('aria-label')">${esc(ov)}</p>` : `<p class="ov">${esc(ov)}</p>`) : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
-        ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.slice(0, 8).map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
+        ${tpSeasons(t, ex, e)}
+        ${tpCast(t, ex)}
         ${(() => { const recs = (ex?.rec || []).map(r => DATA.byKey.get(r)).filter(r => r && r.p && !p.hidden.includes(key(r)))
             .sort((a, b) => (b.s.length ? 1 : 0) - (a.s.length ? 1 : 0)).slice(0, 12);
           return recs.length ? `<div class="mlt"><span class="eyebrow">More like this</span><div class="rail">${recs.map(r => card(r)).join("")}</div></div>` : ""; })()}
-        <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" target="_blank" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
         <a class="textlink" href="https://www.justwatch.com/au/search?q=${encodeURIComponent(t.n)}" target="_blank" rel="noopener">Check JustWatch for rentals and prices${icon("chev")}</a>
+        ${tpBar(t, k)}
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;
     $("#tshare")?.addEventListener("click", () => shareTitle(t));
     $(".sbody", sheet).onclick = ev => {
+      if (tpClick(ev, t, k)) return;
       if (ev.target.closest("[data-pick]")) return episodePicker(k);
       const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]"), pn = ev.target.closest("[data-person]"), epd = ev.target.closest("[data-epd]");
       if (pn) showPerson(pn.dataset.person);
@@ -3083,3 +3087,146 @@ async function pkShare(url, text, out, sentMsg) {
 // The way in, under "Pass the phone" in Decide together (Tonight → Pick together).
 const pickEntry = name => `<div class="pk-entry"><span>Not on the same couch?</span><button class="btn" type="button" data-pickstart>${icon("link")}Send ${esc(name === "Your partner" ? "your partner" : name)} a link instead</button></div>`;
 document.addEventListener("click", e => { if (e.target.closest("[data-pickstart]")) pickStart(); });
+
+/* ============================== Title page ============================== */
+// The title page answers, at a glance: is it for us, where is it and what does it cost us, how far through
+// are we, and who's in it. openDetail() lays the page out from these pieces.
+
+// Other features add a line to the title page after Where to watch by registering a function here:
+//   TITLE_LINES.push((t, ex) => html or "")
+// t is the title, ex its extras (overview, cast, trailer, similar titles; undefined while they load).
+// Return escaped HTML. A line that throws is left out rather than breaking the page.
+const TITLE_LINES = [];
+const titleLines = (t, ex) => TITLE_LINES.map(f => { try { return f(t, ex) || ""; } catch (err) { console.error(err); return ""; } }).join("");
+
+// One person's answer to "is it for me?": what they've done with it if anything, else how it fits their taste.
+function tpWho(q, t, ex) {
+  const k = key(t), e = q.log[k], you = q === me(), who = you ? "You" : q.name;
+  if (e?.r) return {lv: e.r >= 4 ? 3 : e.r === 3 ? 1 : 0, label: RATE_WORDS[e.r], why: `${who} rated it ${e.r} star${e.r > 1 ? "s" : ""}`, r: e.r, seen: e.s === "w"};
+  if (e?.s === "p") return {lv: 2, label: "Watching", why: e.ep ? `Up to season ${e.se || 1}, episode ${e.ep}` : "Just started"};
+  if (e?.s === "w") return {lv: 2, label: "Seen it", why: "Not rated yet", seen: true};
+  if (q.hidden.includes(k)) return {lv: 0, label: "Not interested", why: `${who} hid it from ${you ? "your" : "their"} picks`};
+  const tp = GAME.tasteProfile(q, DATA), w = i => tp[i]?.w || 0;
+  // Anime and cartoon series, kids' TV and reality count only for people who like them, as in the picks (niche()).
+  const liked = new Set(t.g.filter(i => w(i) >= 2)), nich = niche(t, {liked}) ? t.g.filter(i => ["Animation", "Kids", "Reality"].includes(DATA.genres[i]) && !liked.has(i)) : [];
+  const likes = [...liked].sort((a, b) => w(b) - w(a)).map(i => DATA.genres[i]);
+  const dislikes = [...nich, ...t.g.filter(i => w(i) <= -3 && !nich.includes(i)).sort((a, b) => w(a) - w(b))].map(i => DATA.genres[i]);
+  const recs = (ex?.rec || []).map(r => ({r: q.log[r]?.r || 0, t: DATA.byKey.get(r)})).filter(x => x.r >= 4 && x.t)
+    .sort((a, b) => b.r - a.r).slice(0, 2).map(x => ({n: x.t.n, r: x.r}));
+  const f = tasteFit({name: q.name, you, likes, dislikes, recs, q: t.ir || t.r || null, known: !t.lite && t.g.length > 0,
+    taste: !!(q.genres?.length || Object.values(q.log).some(x => x.r))});
+  return q.list.includes(k) ? {...f, lv: Math.max(f.lv, 2), label: `On ${you ? "your" : "their"} watchlist`} : f;
+}
+function tpFit(t, ex) {
+  const rows = [me(), ...others()].slice(0, 4).map(q => ({q, f: tpWho(q, t, ex)})), two = rows.length > 1;
+  const head = two ? householdFit(rows.map(x => x.f.lv), rows.map(x => x.q === me() ? "you" : x.q.name), rows.every(x => x.f.seen)) : null;
+  const kids = kidsMode() && !kidSafe(t);
+  return `<section class="tfit${two ? "" : " solo"}" aria-labelledby="tfit-h">
+    <div class="tfit-h"><span class="eyebrow" id="tfit-h">${two ? "Is it for us?" : "Is it for you?"}</span>${head ? `<b>${esc(head)}</b>` : ""}</div>
+    ${two && rows.every(x => x.f.lv < 0 && x.f.why === rows[0].f.why) ? `<p class="tf-one">${esc(rows[0].f.why)}</p>` : `<ul>${rows.map(({q, f}) => `<li class="lv${f.lv < 0 ? "q" : f.lv}">${two ? avatar(q, "sm") : ""}<span class="tf-t">
+      <span class="tf-l">${two ? `<b>${esc(q === me() ? "You" : q.name)}</b>` : ""}<em>${esc(f.label)}</em>${f.r ? stars(f.r, "sm") : ""}</span>
+      <small>${esc(f.why)}</small></span></li>`).join("")}</ul>`}
+    ${kids ? `<p class="tf-kids">${icon("x")}<span>Not for kids' profiles${t.c ? `: it's rated ${esc(t.c)}` : ""}</span></p>` : ""}
+  </section>`;
+}
+
+// The one line on what it costs this household: included in something you have, free, this month's pick, or not.
+function tpCost(t) {
+  if (!t.s.length) return "";
+  const picks = new Map();
+  if (C?.done) picks.set(C.done.id, 0);
+  for (const m of C?.months || []) if (m.s && !picks.has(m.s.id)) picks.set(m.s.id, m.mo);
+  const on = t.s.map(id => DATA.svc[id]).filter(Boolean).sort((a, b) => svcRank(a) - svcRank(b)).map(s => ({name: s.name, free: !!s.free, from: s.from || 0,
+    who: me().owned.includes(s.id) ? "you" : S.profiles.find(o => o.owned.includes(s.id))?.name || null, pick: picks.has(s.id) ? (picks.get(s.id) === 0 ? "this month" : monthName(picks.get(s.id))) : null, at: picks.get(s.id)}));
+  if (!on.length) return "";
+  const c = costLine(on);
+  return `<p class="tcost ${c.kind}">${icon(c.kind === "have" || c.kind === "free" ? "check" : c.kind === "pick" ? "calendar" : "coin")}<span>${esc(c.text)}</span></p>`;
+}
+
+// Seasons: each with its episodes and year, what you've seen, and the next one's start date. Tap one to set
+// where you're up to. Long-running shows fold to the seasons around where you are.
+let tpAllSeasons = null;
+const capFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
+function tpSeasons(t, ex, e) {
+  if (t.t !== "s") return "";
+  const rows = seasonRows(t, e, Array.isArray(ex?.sy) ? ex.sy : null); if (!rows.length) return "";
+  const k = key(t), aired = rows.filter(r => r.out), eps = aired.reduce((a, r) => a + r.out, 0);
+  const left = minutesLeftIn(t, e), nx = e?.s === "p" ? upNext(t, e) : null;
+  const sum = [plural(aired.length, "season"), plural(eps, "episode"), t.er ? `${t.er} min each` : "", t.ss ? (t.en ? "Ended" : "Ongoing") : ""].filter(Boolean).join(" · ");
+  const status = e?.s === "w" ? "You've seen it all" : e?.s === "p" ? (left ? `${capFirst(aboutTime(left))} left${nx ? `. Next up: S${nx.se} E${nx.ep}` : ""}` : "You're up to date")
+    : left ? `${capFirst(aboutTime(left))} to watch it all` : "";
+  const fold = rows.length > 6 && tpAllSeasons !== k, cur = rows.findIndex(r => r.state === "now" || r.state === "todo");
+  const a = fold ? Math.max(0, Math.min((cur < 0 ? rows.length : cur) - 1, rows.length - 5)) : 0, shown = fold ? rows.slice(a, a + 5) : rows;
+  const sub = r => [r.year, r.count ? (r.out && r.out < r.count ? `${r.out} of ${r.count} episodes out` : plural(r.count, "episode")) : ""].filter(Boolean).join(" · ");
+  const st = r => r.state === "soon" ? (r.date ? `Starts ${shortDate(r.date)}` : "Coming") : r.state === "done" ? (r.out < r.count ? "Up to date" : "Seen")
+    : r.state === "now" ? `${r.seen} of ${r.out}` : "";
+  const row = r => {
+    const inner = `<span class="ts-n" aria-hidden="true">${r.state === "done" ? icon("check") : r.se}</span>
+      <span class="ts-m"><b>Season ${r.se}</b>${sub(r) ? `<small>${sub(r)}</small>` : ""}${r.state === "now" ? `<i class="ts-bar"><b style="width:${Math.round(r.seen / r.out * 100)}%"></b></i>` : ""}</span>
+      <span class="ts-s">${st(r)}</span>`;
+    return `<li>${r.out ? `<button type="button" class="ts-row ${r.state}" data-tse="${r.se}" aria-label="Season ${r.se}${sub(r) ? `, ${sub(r)}` : ""}${st(r) ? `. ${st(r)}` : ""}. Choose the episode you're up to">${inner}${icon("chev", "ts-c")}</button>`
+      : `<div class="ts-row soon">${inner}</div>`}</li>`;
+  };
+  return `<section class="tseasons" aria-labelledby="ts-h">
+    <div class="ts-h"><span class="eyebrow" id="ts-h">Seasons</span><span class="muted small">${esc(sum)}</span></div>
+    ${status ? `<p class="ts-left">${icon("clock")}<span>${esc(status)}</span></p>` : ""}
+    <ol class="ts-list">${shown.map(row).join("")}</ol>
+    ${rows.length > 6 ? `<button class="textlink ts-all" type="button" data-tsall aria-expanded="${!fold}">${fold ? `Show all ${rows.length} seasons` : "Show fewer seasons"}</button>` : ""}
+  </section>`;
+}
+
+// Cast and crew with photos when the data has them (TMDB profile paths), else initials. Each opens their titles.
+const PROFILE_IMG = "https://image.tmdb.org/t/p/w185";
+const okPath = s => typeof s === "string" && /^\/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$/.test(s);
+const initials = n => { const w = String(n).trim().split(/\s+/); return ((w[0]?.[0] || "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
+const nameHue = n => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+function tpCast(t, ex) {
+  if (!ex) return "";
+  const cast = (ex.cast || []).slice(0, 10).map((n, i) => ({n, ph: ex.cp?.[i]}));
+  const crew = (ex.by || []).filter(n => !cast.some(x => x.n === n)).map((n, i) => ({n, role: t.t === "m" ? "Director" : "Creator", ph: ex.bp?.[i]}));
+  const all = [...cast, ...crew].filter(x => x.n);
+  if (!all.length) return "";
+  return `<section class="tcast" aria-labelledby="tc-h"><span class="eyebrow" id="tc-h">Cast and crew</span>
+    <div class="rail tc-row">${all.map(x => `<button type="button" class="tc" data-person="${esc(x.n)}" aria-label="${esc(x.n)}${x.role ? `, ${x.role.toLowerCase()}` : ""}. Show their titles">
+      <span class="tc-ph" style="--h:${nameHue(x.n)}"><span aria-hidden="true">${esc(initials(x.n))}</span>${okPath(x.ph) ? `<img loading="lazy" decoding="async" src="${PROFILE_IMG + x.ph}" alt="" onerror="this.remove()">` : ""}</span>
+      <b>${esc(x.n)}</b>${x.role ? `<small>${x.role}</small>` : ""}</button>`).join("")}</div>
+  </section>`;
+}
+// A person's titles in Search. Someone in only this title isn't in people.json, so add them for this search.
+function tpPerson(name, k, btn) {
+  const go = () => { if (PEOPLE && !PEOPLE.some(x => x.name === name)) PEOPLE.push({name, keys: [k], n: norm(name)}); showPerson(name); };
+  if (PEOPLE) return go();
+  btn?.setAttribute("aria-busy", "true");
+  loadPeople().then(go);
+}
+
+// The thumb bar at the bottom: the one thing to do next, and Send to someone.
+function tpBar(t, k) {
+  const p = me(), e = p.log[k], c = C.c, listed = p.list.includes(k);
+  const can = t.s.map(id => DATA.svc[id]).filter(s => s && (s.free || c.owned.has(s.id))).sort((a, b) => svcRank(a) - svcRank(b));
+  const best = can[0], url = best?.open ? best.open.replace("{q}", encodeURIComponent(t.n)) : null;
+  const ext = `target="_blank" rel="noopener"`;
+  let main = "";
+  if (best && !e) main = url ? `<a class="btn primary" href="${esc(url)}" ${ext} data-tw>${icon("play")}Watch tonight on ${esc(best.name)}</a>`
+    : `<button class="btn primary" type="button" data-tw>${icon("play")}Watch it tonight</button>`;
+  else if (best && url) main = `<a class="btn primary" href="${esc(url)}" ${ext}>${icon("play")}Open in ${esc(best.name)}</a>`;
+  else if (!best && !e) main = `<button class="btn${listed ? "" : " primary"}" type="button" data-st="want" data-tb aria-pressed="${listed}">${icon(listed ? "check" : "bookmark")}${listed ? "On my watchlist" : "Add to my watchlist"}</button>`;
+  return `<div class="tbar">${main}<button class="btn tb-share${main ? "" : " wide"}" type="button" id="tshare"${main ? ` aria-label="Send to someone"` : ""}>${icon("share")}${main ? "" : "Send to someone"}</button></div>`;
+}
+// Watch tonight from the title page: a series goes to Continue watching, a film gets a "How was it?" next time.
+// For everyone planning together. Through act() so it can be undone.
+function tpTonight(t, k) {
+  const ps = group(), two = ps.length > 1;
+  act(() => { for (const q of ps) { if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); } else q.tonight = {k, d: GAME.today(), at: Date.now()}; } },
+    t.n, t.t === "s" ? `Added to Continue watching${two ? " for you both" : ""}` : "We'll ask how it was next time");
+  $(".tbar .btn", sheet)?.focus({preventScroll: true});
+}
+// Clicks on the title page's own controls; true when handled.
+function tpClick(ev, t, k) {
+  const se = ev.target.closest("[data-tse]"), all = ev.target.closest("[data-tsall]"), tw = ev.target.closest("[data-tw]"), pn = ev.target.closest("[data-person]");
+  if (se) { episodePicker(k, Number(se.dataset.tse)); return true; }
+  if (all) { tpAllSeasons = tpAllSeasons === k ? null : k; refreshers.forEach(f => f()); $("[data-tsall]", sheet)?.focus(); return true; }
+  if (tw) { setTimeout(() => tpTonight(t, k), 0); return true; }    // after the link has opened the app
+  if (pn) { tpPerson(pn.dataset.person, k, pn); return true; }
+  return false;
+}

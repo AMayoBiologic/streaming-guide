@@ -3,6 +3,7 @@
 // Run: TMDB_API_KEY=... node scripts/fetch.mjs
 import fs from "node:fs/promises";
 import zlib from "node:zlib";
+import {credits, seasonYears} from "./credits.mjs";
 
 const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token)."); process.exit(1); }
@@ -163,7 +164,8 @@ for (const t of titles.values()) for (const id of t.s) fetched.s[id] = (fetched.
 //     m: rt = runtime (min), c = AU rating.  s: ss seasons, ep episodes, er min/episode, en ended (1/0), c = AU rating,
 //     nx = next episode air date, nxs/nxe = its season/episode number.
 //   data/t/NN.json     the rest, loaded by the app when a title is opened (NN = TMDB id % 100):
-//     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key.
+//     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key,
+//     cp/bp photo paths for cast/by, sy series: the year each season first aired (scripts/credits.mjs).
 //   Cache version: films 4, series 5 (series moved to 5 when episode lengths became the median runtime, so each
 //   series is read again once; films keep their v4 entries).
 const CACHE_V = {m: 5, s: 6};          // films bumped once to pick up their country
@@ -174,8 +176,11 @@ let cache = {};
 try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
 const shards = {};
 for (let n = 0; n < 100; n++) { try { shards[n] = JSON.parse(await fs.readFile(new URL(`${n}.json`, SHARDS), "utf8")); } catch { shards[n] = {}; } }
+// Titles fetched before photos and season years were kept get them over a few weekly runs, not all at once.
+let backfill = Number(process.env.BACKFILL || 3000);
 const stale = k => { const c = cache[k], t = titles.get(k);
   if (!c || c.v !== CACHE_V[t.t] || !shards[t.i % 100][k]) return true;
+  if (!("cp" in shards[t.i % 100][k]) && backfill > 0) { backfill--; return true; }
   if (t.t === "s" && !c.en && daysAgo(c.at || "2000-01-01") >= 6) return true;   // still airing: next-episode date moves
   return daysAgo(c.at || "2000-01-01") >= 120;                                    // everything else: a light refresh every few months
 };
@@ -212,9 +217,8 @@ async function worker() {
            er: Math.min(70, episodeLength(d)), ...(lengthGuessed(d) ? {erg: 1} : {}),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
-      const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
-      shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(),
-        cast: (d.credits?.cast || []).slice(0, 10).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results),
+      const cr = credits(d, movie), sy = movie ? null : seasonYears(d);
+      shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(), ...cr, ...(sy ? {sy} : {}), tr: pickTrailer(d.videos?.results),
         rec: (d.recommendations?.results || []).slice(0, 16).map(x => (x.media_type === "tv" ? "s" : x.media_type === "movie" ? "m" : t.t) + x.id)};
     } catch (e) { if (!cache[k]) cache[k] = {x: 1, at: TODAY}; }
     if (++done % 500 === 0) console.log(`  ${done} details`);
