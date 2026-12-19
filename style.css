@@ -1161,7 +1161,7 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .koc-thumbs img.in{opacity:1}
 .koc-thumbs button span{font-size:.5rem;padding:2px;display:block}
 .koc-thumbs .more{font-size:.8rem;color:var(--muted);font-weight:700;padding-left:4px}
-.koc-btns{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px}
+.koc-btns{display:flex;flex-wrap:wrap;gap:8px}.koc-btns .btn{flex:1 1 auto}
 .koc-btns .btn{justify-content:center;padding-inline:8px;white-space:nowrap}
 
 /* Start here: a new profile's first steps. */

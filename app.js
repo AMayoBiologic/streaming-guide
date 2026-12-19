@@ -383,12 +383,14 @@ function context() {
   const ps = group();
   const w = new Array(DATA.genres.length).fill(0);
   for (const p of ps) GAME.tasteProfile(p, DATA).forEach(g => { w[g.i] += g.w; });
-  const liked = new Set(w.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0));
+  // Genres someone picked at setup stay liked: one low rating shouldn't undo a choice.
+  const liked = new Set([...w.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0), ...ps.flatMap(p => p.genres)]);
   const disliked = new Set(w.map((x, i) => x <= -3 ? i : -1).filter(i => i >= 0));
   const done = k => ps.every(p => p.log[k] || p.hidden.includes(k));
   const gone = new Set(ps.flatMap(p => [...Object.keys(p.log), ...p.hidden]).filter(done));
   return {ps, w, liked, disliked, gone, together: ps.length > 1,
-    list: new Set(ps.flatMap(p => p.list)), owned: new Set(ps.flatMap(p => p.owned))};
+    // Subscriptions belong to the household: a service either of you pays for is one you have.
+    list: new Set(ps.flatMap(p => p.list)), owned: new Set(S.profiles.flatMap(p => p.owned))};
 }
 const coveredBy = (t, c) => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
 // null = not for you; otherwise higher is better.
@@ -405,10 +407,21 @@ function kidSafe(t) {
   return kidsy && !grown;
 }
 const okForGroup = t => !kidsMode() || kidSafe(t);
+// Titles in a niche that many tags would otherwise drag into everyone's picks: anime and cartoon series,
+// kids' TV and reality. They count only for people who like that genre (or on a kids' profile).
+function niche(t, c) {
+  const gi = n => DATA.genres.indexOf(n);
+  const A = gi("Animation"), F = gi("Family"), K = gi("Kids"), R = gi("Reality");
+  if (t.g.includes(A) && !c.liked.has(A) && (t.t === "s" || t.l === "ja") && !(t.t === "m" && t.g.includes(F))) return true;
+  if (t.g.includes(K) && !c.liked.has(K)) return true;
+  if (t.g.includes(R) && !c.liked.has(R)) return true;
+  return false;
+}
 function scorer(c) {
   const kids = kidsMode();
   return t => {
     if (kids && !kidSafe(t)) return null;
+    if (!kids && niche(t, c)) return null;
     const m = c.liked.size ? t.g.filter(g => c.liked.has(g)).length : 1;
     if (!m) return null;
     if (t.g.some(g => c.disliked.has(g)) && m < 2) return null;
@@ -443,11 +456,15 @@ function compute() {
   scored.sort((a, b) => b[0] - a[0]);
   const weight = r => r.listed * 5 + r.good;
   const rank = (a, b) => weight(b) - weight(a);
-  const months = plan(c);
+  // Subscribed to this month's pick already? Then this month is sorted and the plan starts next month.
+  const thisM = GAME.month(GAME.today());
+  const done = S.profiles.map(p => p.monthPick).find(x => x && x.m === thisM && c.owned.has(x.id) && DATA.svc[x.id]) || null;
+  const pl = plan(c), months = pl.map(m => ({...m, mo: m.m + (done ? 1 : 0)}));
+  months.cands = pl.cands;
   const toAdd = per.filter(r => !r.s.free && !r.owned).sort(rank);
   const pickR = months[0] ? toAdd.find(r => r.s === months[0].s) : null;
   const os = others();
-  return {c, score, typed, per, ranked: scored.map(x => x[1]), months, pickR, pick: pickR?.s.id || null,
+  return {c, score, typed, per, ranked: scored.map(x => x[1]), months, done, pickR, pick: done?.id || pickR?.s.id || null,
     toAdd, have: per.filter(r => !r.s.free && r.owned).sort(rank), free: per.filter(r => r.s.free).sort(rank),
     game: GAME.summary(me(), DATA, {others: os}), others: os};
 }
@@ -456,37 +473,53 @@ function compute() {
 // A new season of a show you've watched or listed counts big in the month it premieres, so the plan times
 // a service to its returning shows.
 function plan(c, n = 3, k = 1) {
-  const pool = new Map();
+  const sc = scorer(c), pool = new Map();
+  const going = new Set(c.ps.flatMap(p => Object.entries(p.log).filter(([, e]) => e.s === "p").map(([k]) => k)));
   for (const t of DATA.titles) {
     const k = key(t);
-    if (c.gone.has(k) || coveredBy(t, c)) continue;
-    if (c.list.has(k)) pool.set(k, {t, w: 5, listed: true});
-    else if ((c.liked.size ? t.g.some(g => c.liked.has(g)) : true) && t.r >= 7) pool.set(k, {t, w: 1, listed: false});
+    if (coveredBy(t, c) || !okForGroup(t)) continue;
+    if (going.has(k)) pool.set(k, {t, w: 25, kind: "going"});
+    else if (c.gone.has(k)) continue;
+    else if (c.list.has(k)) pool.set(k, {t, w: 25, kind: "listed"});
+    else if (sc(t) !== null && (t.ir || t.r) >= 7) pool.set(k, {t, w: 1, kind: "more"});
   }
   const now = new Date(), mIdx = d => { const x = new Date(d + "T12:00"); return (x.getFullYear() - now.getFullYear()) * 12 + x.getMonth() - now.getMonth(); };
   const followed = new Set(c.ps.flatMap(p => [...Object.entries(p.log).filter(([, e]) => e.s === "p" || (e.s === "w" && e.r !== 1 && e.r !== 2)).map(([k]) => k), ...p.list]));
-  const back = DATA.titles.filter(t => t.t === "s" && t.nx && t.nxe === 1 && followed.has(key(t)) && !coveredBy(t, c) && mIdx(t.nx) >= 0 && mIdx(t.nx) < n)
+  const back = DATA.titles.filter(t => t.t === "s" && t.nx && t.nxe === 1 && followed.has(key(t)) && !coveredBy(t, c) && okForGroup(t) && mIdx(t.nx) >= 0 && mIdx(t.nx) < n)
     .map(t => ({t, m: mIdx(t.nx)}));
-  const fan = t => Math.max(0, ...c.ps.map(p => p.log[key(t)]?.r || (p.list.includes(key(t)) ? 3 : 0)));   // your best rating of it
+  const fan = t => Math.max(0, ...c.ps.map(p => p.log[key(t)]?.r || (p.list.includes(key(t)) ? 3 : 0)));
+  const price = s => Math.max(5, s.from || 12);
   const out = [];
   const options = DATA.paid.filter(s => !c.owned.has(s.id));
-  for (let m = 0; m < n; m++) for (let j = 0; j < k; j++) {     // k services a month
-    let best = null;
+  for (let m = 0; m < n; m++) for (let j = 0; j < k; j++) {
+    const cands = [];
     for (const s of options) {
-      const ret = back.filter(b => b.m === m && b.t.s.includes(s.id))
-        .sort((a, b) => fan(b.t) - fan(a.t) || b.t.pop - a.t.pop);
+      const ret = back.filter(b => b.m === m && b.t.s.includes(s.id)).sort((a, b) => fan(b.t) - fan(a.t) || b.t.pop - a.t.pop);
       if (out.some(o => o.s === s && o.m === m)) continue;
-      if (out.some(o => o.s === s) && !ret.length) continue;       // a service can come back for a returning show
-      let w = 0, listed = 0, more = 0;
-      for (const x of pool.values()) if (x.t.s.includes(s.id)) { w += x.w; x.listed ? listed++ : more++; }
-      w += ret.reduce((a, b) => a + 1000 * (1 + fan(b.t)), 0);   // a new season of a show you follow decides its month
-      if (w && (!best || w > best.w)) best = {s, w, listed, more, back: ret.map(b => b.t), m};
+      if (out.some(o => o.s === s) && !ret.length) continue;
+      let w = 0, listed = 0, more = 0, goingN = 0;
+      for (const x of pool.values()) if (x.t.s.includes(s.id)) { w += x.w; x.kind === "going" ? goingN++ : x.kind === "listed" ? listed++ : more++; }
+      w += ret.reduce((a, b) => a + 1000 * (1 + fan(b.t)), 0);
+      // Weighed against price, gently: a $35 service needs about twice the reasons of a $10 one.
+      if (w) cands.push({s, w, listed, more, going: goingN, back: ret.map(b => b.t), m, val: w / Math.sqrt(price(s) / 10)});
     }
-    if (!best) break;
+    cands.sort((a, b) => b.val - a.val);
+    if (!cands.length) break;
+    if (m === 0 && j === 0) out.cands = cands;
+    const best = cands[0];
     out.push(best);
-    for (const [k, x] of pool) if (x.t.s.includes(best.s.id)) pool.delete(k);
+    for (const [key_, x] of pool) if (x.t.s.includes(best.s.id)) pool.delete(key_);
   }
   return out;
+}
+
+// "2 you're part-way through, 3 on your watchlist and 140 more well-rated titles you can't get on what you have now"
+function reasons(m, long) {
+  const c = C?.c, lists = c?.together ? "your watchlists" : "your watchlist";
+  const parts = [m.going ? `<b>${m.going}</b> you're part-way through` : "", m.listed ? `<b>${m.listed}</b> on ${lists}` : ""].filter(Boolean);
+  const more = m.more ? `<b>${fmt(m.more)}</b> ${parts.length ? "more " : ""}well-rated title${m.more === 1 ? "" : "s"} for your taste` : "";
+  if (!long) return [...parts, more].filter(Boolean).join(", ").replace(/<\/?b>/g, "");
+  return (parts.length && more ? parts.join(", ") + " and " + more : parts.join(" and ") || more) + " you can't get on what you have now";
 }
 
 /* ============================== actions (with rewards) ============================== */
@@ -646,7 +679,7 @@ function globalClick(e) {
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
     case "why": whySheet(); break;
-    case "subscribed": { const p = me(); setOwned(p, arg, true); save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "Here's what to add after it"); break; }
+    case "subscribed": { const p = me(); setOwned(p, arg, true); p.monthPick = {id: arg, m: GAME.month(GAME.today())}; save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "You're set for " + monthName()); break; }
     case "compare": compareSheet(arg || null); break;
     case "keep": { const [id, r] = arg.split("|"); act(p => { p.keep[id] = r; }, null, `Keeping ${DATA.svc[id].name}`); break; }
     case "remind": remindCancel(me(), arg); break;
@@ -708,25 +741,40 @@ function vHome() {
   const top = list => list.filter(fresh).slice(0, 24);
   const best = (fn, n = 24) => ranked.filter(t => typed(t) && fn(t)).slice(0, n);
 
+  // The household's monthly bill: every paid service anyone here pays for, once.
+  const hhBill = [...c.owned].filter(id => DATA.svc[id] && !DATA.svc[id].free).reduce((t, id) => t + GAME.priceOf(S.profiles.find(x => x.owned.includes(id)) || p, DATA, id), 0);
+  const nextList = ms => ms.length ? `<ol class="next">${ms.map(m => `<li style="--c:${m.s.color}"><span>${m.mo === 0 ? "This month" : "Then in " + monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : reasons(m)}</span></li>`).join("")}</ol>` : "";
   let hero;
-  if (pickR && (pickR.good || pickR.listed)) {
-    const s = pickR.s, bd = pickR.fresh.find(t => t.b), art = pickR.fresh.filter(t => t.p);
+  const doneS = C.done && DATA.svc[C.done.id];
+  if (doneS) {
+    const owner = S.profiles.find(x => x.owned.includes(doneS.id)) || p, r = nextRenewal(owner, doneS.id);
+    const bdT = C.per.find(x => x.s === doneS)?.match.find(t => t.b);
+    hero = `<article class="rec" style="--c:${doneS.color}">
+      <div class="rec-art">${bdT ? backdrop(bdT.b, "bd") : ""}${bdT ? `<span class="rec-cap">${esc(bdT.n)}</span>` : ""}</div>
+      <div class="rec-body">
+        <span class="eyebrow gold">${monthName()} is sorted ${icon("check")}</span>
+        <h1 class="rec-name">${esc(doneS.name)}</h1>
+        <p class="rec-why">You're on ${esc(doneS.name)} this month.${r ? ` It renews ${shortDate(r)}: cancel before then${months[0] ? ` and switch to <b>${esc(months[0].s.name)}</b>` : ""}.` : months[0] ? ` Next month: <b>${esc(months[0].s.name)}</b>.` : ""}</p>
+        <div class="rec-row"><button class="btn primary" type="button" data-act="all" data-arg="${doneS.id}">See what's on${icon("chev")}</button></div>
+        ${nextList(months)}
+      </div></article>`;
+  } else if (pickR && months[0]) {
+    const m0 = months[0], s = m0.s, bd = pickR.fresh.find(t => t.b), art = pickR.fresh.filter(t => t.p);
     const total = months.reduce((a, m) => a + (m.s.from || 0), 0);
     hero = `<article class="rec" style="--c:${s.color}">
       <div class="rec-art">${bd ? backdrop(bd.b, "bd") : `<div class="fan">${art.slice(0, 3).map(t => img(POSTER + t.p, "", true)).join("")}</div>`}
         ${bd ? `<span class="rec-cap">${esc(bd.n)}</span>` : ""}</div>
       <div class="rec-body">
-        <span class="eyebrow gold">This month${c.together ? `, for ${who}` : ""}</span>
+        <span class="eyebrow gold">This month's service${c.together ? `, for ${who}` : ""}</span>
         <h1 class="rec-name">${esc(s.name)}</h1>
-        <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.${months[0]?.back?.length ? ` Plus <b>${esc(months[0].back[0].n)}</b> season ${months[0].back[0].nxs} starts ${shortDate(months[0].back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
-        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+        <p class="rec-why">${reasons(m0, true)}.${m0.back?.length ? ` Plus <b>${esc(m0.back[0].n)}</b> season ${m0.back[0].nxs} starts ${shortDate(m0.back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
+        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.plans?.[0]?.n && /ads/i.test(s.plans[0].n) ? " with ads" : ""}${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
         <button class="rec-sub" type="button" data-act="subscribed" data-arg="${s.id}">${icon("check")}I've subscribed to ${esc(s.name)}</button>
-        ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} S${m.back[0].nxs} returns ${shortDate(m.back[0].nx)}` : `${m.listed ? `${m.listed} listed · ` : ""}${plural(m.more, "more title")}`}</span></li>`).join("")}</ol>
-          <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time.</p>` : ""}
+        ${months.length > 1 ? nextList(months.slice(1)) + `<p class="rec-foot">${money(total)} over ${months.length} months, one service at a time${hhBill ? `, on top of the ${money(hhBill)} a month you already pay` : ""}.</p>` : ""}
       </div></article>`;
   } else {
     hero = `<article class="rec solo"><div class="rec-body"><span class="eyebrow gold">This month</span><h1 class="rec-name" style="--c:var(--ink)">${toAdd.length ? "Nothing yet" : "You're covered"}</h1>
-      <p class="rec-why">${toAdd.length ? "Nothing matches your taste yet. Pick a few more genres and we'll find you a service." : "You already have every paid service. Enjoy."}</p></div></article>`;
+      <p class="rec-why">${toAdd.length ? "Nothing matches your taste yet. Pick a few more genres and it will find you a service." : "You already have every paid service. Enjoy."}</p></div></article>`;
   }
   const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
   const freeNote = bestFree?.good ? `<p class="freenote"><span class="sw" style="--c:${bestFree.s.color}"></span><span>Free meanwhile: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span></p>` : "";
@@ -834,20 +882,22 @@ function startHere() {
 function keepOrCancel() {
   const p = me();
   const due = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({id, r: nextRenewal(p, id)}))
-    .filter(x => x.r && daysTo(x.r) <= 10 && p.keep[x.id] !== x.r).sort((a, b) => a.r.localeCompare(b.r))[0];
+    .filter(x => x.r && daysTo(x.r) <= 7 && p.keep[x.id] !== x.r).sort((a, b) => a.r.localeCompare(b.r))[0];
   if (!due) return "";
-  const s = DATA.svc[due.id], keepers = new Set([...p.owned.filter(id => id !== due.id), ...DATA.services.filter(x => x.free).map(x => x.id)]);
+  // Shows part-way through decide it (anyone in the household); unstarted watchlist titles can wait for the plan to bring it back.
+  const s = DATA.svc[due.id], keepers = new Set([...C.c.owned].filter(id => id !== due.id).concat(DATA.services.filter(x => x.free).map(x => x.id)));
   const onlyHere = t => t.s.includes(due.id) && !t.s.some(id => keepers.has(id));
-  const going = Object.entries(p.log).filter(([, e]) => e.s === "p").map(([k, e]) => ({t: DATA.byKey.get(k), e})).filter(x => x.t && onlyHere(x.t) && !upNextDone(x.t, x.e));
-  const listed = p.list.map(k => DATA.byKey.get(k)).filter(t => t && onlyHere(t));
-  const mins = going.reduce((a, x) => a + leftOf(x.t, x.e, GAME.minutes), 0) + listed.reduce((a, t) => a + leftOf(t, null, GAME.minutes), 0);
+  const going = S.profiles.flatMap(o => Object.entries(o.log).filter(([, e]) => e.s === "p").map(([k, e]) => ({t: DATA.byKey.get(k), e})))
+    .filter((x, i, a) => x.t && onlyHere(x.t) && !upNextDone(x.t, x.e) && a.findIndex(y => y.t === x.t) === i);
+  const listed = [...new Set(S.profiles.flatMap(o => o.list))].map(k => DATA.byKey.get(k)).filter(t => t && onlyHere(t));
+  const mins = going.reduce((a, x) => a + leftOf(x.t, x.e, GAME.minutes), 0);
   const h = Math.max(1, Math.round(mins / 60)), n = daysTo(due.r), price = p.yearly[due.id] || GAME.priceOf(p, DATA, due.id);
   const when = n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
   const next = C.months?.[0]?.s;
-  const left = [going.length ? plural(going.length, "show") + " in progress" : "", listed.length ? listed.length + " on your list" : ""].filter(Boolean).join(" and ");
-  const verdict = !left ? `Nothing you're watching or listed needs it. Cancel before ${shortDate(due.r)} and save ${money(price)}${next ? `, then try <b>${esc(next.name)}</b>` : ""}.`
-    : h <= Math.max(3, n * 1.5) ? `Only there: ${left}, about ${plural(h, "hour")}. Finish ${going.length ? "what you're watching" : "them"} by ${shortDate(due.r)}, then cancel.`
-    : `Only there: ${left}, about ${plural(h, "hour")}. Worth another month.`;
+  const wait = listed.length ? ` ${plural(listed.length, "title")} on your watchlist can wait: it will come round again.` : "";
+  const verdict = !going.length ? `Nobody's part-way through anything that's only on ${esc(s.name)}. Cancel before ${shortDate(due.r)} and save ${money(price)}${next && next !== s ? `, then switch to <b>${esc(next.name)}</b>` : ""}.${wait}`
+    : h <= Math.max(3, n * 2) ? `${plural(going.length, "show")} in progress only here, about ${plural(h, "hour")} left. Finish by ${shortDate(due.r)}, then cancel.${wait}`
+    : `${plural(going.length, "show")} in progress only here, about ${plural(h, "hour")} left. Worth another month.`;
   const items = [...going.map(x => x.t), ...listed];
   return `<section class="koc" style="--c:${s.color}">
     <div class="koc-h"><span class="sw"></span><div><span class="eyebrow">Keep or cancel?</span><h2>${esc(s.name)} renews ${when}</h2><small>${money(price)}${p.yearly[due.id] ? " for the year" : ""} on ${shortDate(due.r)}</small></div></div>
@@ -855,8 +905,8 @@ function keepOrCancel() {
     ${items.length ? `<div class="koc-thumbs">${items.slice(0, 7).map(t => `<button type="button" data-open="${key(t)}" aria-label="${esc(t.n)}">${t.p ? img(POSTER_SM + t.p) : `<span>${esc(t.n)}</span>`}</button>`).join("")}${items.length > 7 ? `<span class="more">+${items.length - 7}</span>` : ""}</div>` : ""}
     <div class="koc-btns">
       <button class="btn sm" type="button" data-act="keep" data-arg="${due.id}|${due.r}">Keep it</button>
-      <button class="btn sm" type="button" data-act="remind" data-arg="${due.id}">${icon("calendar")}Remind me</button>
-      <button class="btn sm${left ? "" : " primary"}" type="button" data-act="cancelled" data-arg="${due.id}">Cancelled</button>
+      ${n > 1 ? `<button class="btn sm" type="button" data-act="remind" data-arg="${due.id}">${icon("calendar")}Remind me</button>` : ""}
+      <button class="btn sm${going.length ? "" : " primary"}" type="button" data-act="cancelled" data-arg="${due.id}">I've cancelled it</button>
     </div></section>`;
 }
 const upNextDone = (t, e) => { const pr = progressOf(t, e); return pr && pr.pct >= 1; };
@@ -899,16 +949,16 @@ function stackUp() {
 }
 
 function valueBlock(compact) {
-  const v = GAME.value(me(), DATA, C.pick);
+  const v = GAME.value(me(), DATA, C.pick).filter(x => C.c.owned.has(x.s.id));
   if (!v.length) return "";
-  const verdict = x => x.n === 0 ? ["bad", x.owned ? "Nothing watched yet. Worth pausing?" : "Nothing yet"]
-    : x.each === null ? ["", "Price to check"] : x.each <= 3 ? ["good", "Great value"] : x.each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
+  const verdict = x => x.n === 0 ? ["bad", "Nothing watched yet"]
+    : x.each === null ? ["", "Price unknown"] : x.each <= 3 ? ["good", "Great value"] : x.each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
   return `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} so far</span><h2>Value for money</h2></div><a class="textlink" href="#spend">${compact && billOf(me()).total ? `Your bill ${money(billOf(me()).total)}` : "Spend"}${icon("chev")}</a></div>
     <p class="rsub">What each service is costing you per title you've actually watched this month.</p>
     <div class="rail vrail">${v.map(x => { const [cls, txt] = verdict(x); return `<div class="vcard ${cls}" style="--c:${x.s.color}">
       <span class="vh"><span class="sw"></span>${esc(x.s.name)}</span>
       <b class="vnum">${x.each !== null ? money(x.each) : "–"}<small>${x.each !== null ? " a title" : ""}</small></b>
-      <span class="vsub">${plural(x.n, "title")} · ${x.price ? money(x.price) + "/month" : "price to check"}</span>
+      <span class="vsub">${plural(x.n, "title")} · ${x.price ? money(x.price) + "/month" : "price unknown"}</span>
       <span class="vtag">${txt}</span></div>`; }).join("")}</div></section>`;
 }
 
@@ -1145,8 +1195,8 @@ function icsFile(name, events) {
 function remindCancel(p, id) {
   const s = DATA.svc[id], r = nextRenewal(p, id); if (!r) return;
   const yearly = p.yearly[id], amt = yearly ? `${money(yearly)} for the year` : `${money(GAME.priceOf(p, DATA, id))}`;
-  icsFile(`Cancel ${s.name}`, [{date: dayBefore(r), title: `${s.name} renews tomorrow (${amt})`, rrule: yearly ? "FREQ=YEARLY" : "FREQ=MONTHLY",
-    desc: `Still watching it? Keep it. If not, cancel today and switch to next month's pick. Delete this reminder once you've cancelled.\n${location.origin + location.pathname}#spend`,
+  icsFile(`Cancel ${s.name}`, [{date: dayBefore(r), title: `${s.name} renews tomorrow (${amt})`,
+    desc: `Still watching it? Keep it. If not, cancel today and switch to next month's pick. Open the guide to see what's next.\n${location.origin + location.pathname}#spend`,
     url: location.origin + location.pathname + "#spend"}]);
 }
 
@@ -1177,6 +1227,7 @@ function vSpend() {
   const soon = subs.filter(x => renews[x.s.id] && daysTo(renews[x.s.id]) <= 7).sort((a, b) => renews[a.s.id].localeCompare(renews[b.s.id]));
   const ago = d => { const n = GAME.daysSince(d); return n === null ? "Not used yet" : n === 0 ? "Used today" : n === 1 ? "Used yesterday" : `Used ${n} days ago`; };
   const inUse = id => Object.entries(p.log).some(([k, e]) => e.s === "p" && DATA.byKey.get(k)?.s.includes(id));
+  const inUseHH = id => S.profiles.some(o => Object.entries(o.log).some(([k, e]) => e.s === "p" && DATA.byKey.get(k)?.s.includes(id)));
 
   // Hero: the bill, and how it splits.
   const hero = subs.length ? `<section class="bill">
@@ -1190,14 +1241,16 @@ function vSpend() {
         </div></div>
       <div class="billbar" role="img" aria-label="How your bill splits">${subs.map(x => `<span style="--c:${x.s.color};flex:${x.price}" title="${esc(x.s.name)} ${money(x.price)}"></span>`).join("")}</div>
       <ul class="billkey">${subs.map(x => `<li style="--c:${x.s.color}"><span class="sw"></span>${esc(x.s.name)}<b>${Math.round(x.price / total * 100)}%</b></li>`).join("")}</ul>
-      ${soon.length ? `<div class="soon">${soon.map(x => { const n = daysTo(renews[x.s.id]); return `<button type="button" data-act="sub" data-arg="${x.s.id}" style="--c:${x.s.color}">${icon("calendar")}<span><b>${esc(x.s.name)}</b> renews ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}, ${money(p.yearly[x.s.id] || x.price)}</span>${icon("chev")}</button>`; }).join("")}</div>` : ""}
+      ${"" && soon.length ? `<div class="soon">${soon.map(x => { const n = daysTo(renews[x.s.id]); return `<button type="button" data-act="sub" data-arg="${x.s.id}" style="--c:${x.s.color}">${icon("calendar")}<span><b>${esc(x.s.name)}</b> renews ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}, ${money(p.yearly[x.s.id] || x.price)}</span>${icon("chev")}</button>`; }).join("")}</div>` : ""}
     </section>`
     : `<section class="bill empty"><span class="eyebrow gold">${esc(p.name)}'s streaming bill</span><div class="bill-num">$0<small>/month</small></div>
       <p class="muted">Add the services you pay for below and this page keeps a running total, what each one costs per thing you watch, and where you could save.</p></section>`;
 
   // One row per subscription.
+  const fresh = id => { const o = p.subs.find(x => x.id === id && !x.b); return o && GAME.daysSince(o.a) < 30; };
   const verdict = (x, v) => {
     const n = v?.n || 0, each = n ? x.price / n : null, d = GAME.daysSince(last[x.s.id]);
+    if (fresh(x.s.id) && !n) return ["ok", "New this month"];
     if (!n && (d === null || d > 30) && !inUse(x.s.id)) return ["bad", "Not earning its keep"];
     if (!n) return ["ok", "Nothing this month yet"];
     return each <= 3 ? ["good", "Great value"] : each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
@@ -1213,12 +1266,13 @@ function vSpend() {
   const tips = [];
   for (const x of subs) {
     const d = GAME.daysSince(last[x.s.id]);
-    if ((d === null || d > 30) && !(val[x.s.id]?.n) && !inUse(x.s.id))
-      tips.push({ic: "pause", svc: x.s.id, c: x.s.color, save: x.price, html: d === null ? `<b>Using ${esc(x.s.name)}?</b> Nothing's logged on it yet. Log what you watch, or pause it: you can rejoin any month.` : `<b>Pause ${esc(x.s.name)}.</b> Nothing watched on it in ${d} days. You can rejoin any month.`, act: x.s.id});
+    if (fresh(x.s.id) || p.yearly[x.s.id] || inUseHH(x.s.id)) continue;
+    if ((d === null || d > 30) && !(val[x.s.id]?.n))
+      tips.push({ic: "pause", svc: x.s.id, c: x.s.color, save: x.price, html: d === null ? `<b>Using ${esc(x.s.name)}?</b> Nothing's logged on it yet. Log what you watch, or cancel it: you can rejoin any month.` : `<b>Cancel ${esc(x.s.name)}.</b> Nothing watched on it in ${d} days. You can rejoin any month.`, act: x.s.id});
   }
   for (const x of subs) {
     const cheapest = (x.s.plans || [])[0];
-    if (cheapest && x.price - cheapest.p > .5)
+    if (cheapest && x.price - cheapest.p > .5 && !p.yearly[x.s.id])
       tips.push({ic: "down", svc: x.s.id, c: x.s.color, save: x.price - cheapest.p, html: `<b>Drop ${esc(x.s.name)} to ${esc(cheapest.n)}.</b> ${money(cheapest.p)} instead of ${money(x.price)}.`, act: x.s.id});
   }
   for (const x of subs) {
@@ -1227,11 +1281,6 @@ function vSpend() {
     if (yo && near(yo.p, x.price) && yo.save > 5 && (val[x.s.id]?.n || (d !== null && d <= 45) || inUse(x.s.id)))
       tips.push({ic: "calendar", svc: x.s.id, c: x.s.color, save: yo.save / 12, act: x.s.id,
         html: `<b>Keeping ${esc(x.s.name)} all year? Pay yearly.</b> ${money(yo.y)} a year instead of ${money(yo.p * 12)} (${yo.pct}% off). It locks you in for 12 months, so only for the one you'd never cancel.`});
-  }
-  if (subs.length >= 2) {
-    const keep = [...subs].sort((a, b) => (val[b.s.id]?.n || 0) - (val[a.s.id]?.n || 0) || a.price - b.price)[0];
-    if (total - keep.price > 1) tips.push({ic: "spark", c: "var(--gold)", save: total - keep.price,
-      html: `<b>Rotate instead of stacking.</b> Keep one at a time and swap each month. Starting with ${esc(keep.s.name)}, that's ${money(keep.price)} a month, and you still get to everything eventually.`});
   }
   const others_ = S.profiles.filter(o => o !== p);
   for (const o of others_) for (const id of o.owned.filter(id => p.owned.includes(id) && !DATA.svc[id]?.free)) {
@@ -1242,7 +1291,7 @@ function vSpend() {
   const perSvc = {};
   for (const t of tips) if (t.svc) perSvc[t.svc] = Math.max(perSvc[t.svc] || 0, t.save);
   const best = Object.values(perSvc).reduce((a, x) => a + x, 0);
-  const save_ = tips.length ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${best ? `Up to ${money(best)} a month back` : "Ideas"}</span><h2>Where you could save</h2></div></div>
+  const save_ = tips.length ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${best ? `Save up to ${money(best)} a month` : "Ideas"}</span><h2>Where you could save</h2></div></div>
     <div class="tips">${tips.map(t => `<div class="tip" style="--c:${t.c}"><span class="tip-ic">${icon(t.ic)}</span><p>${t.html}</p>
       <span class="tip-save"><b>${money(t.save)}</b><small>a month</small><small>${money(t.save * 12)} a year</small></span>
       ${t.act ? `<button class="btn sm" type="button" data-act="sub" data-arg="${t.act}">Change</button>` : ""}</div>`).join("")}</div></section>`
@@ -1268,20 +1317,19 @@ function vSpend() {
     <div class="chips">${add.map(s => `<button class="chip sm" type="button" data-act="addsub" data-arg="${s.id}" style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${money(s.from)}</small>${icon("plus")}</button>`).join("")}</div></section>` : "";
 
   // Six months, one service at a time, against keeping today's bill.
-  const solo = {...C.c, owned: new Set()}, N = V.planN || 6, K = V.planK || 1;
-  const six = plan(solo, N, K), sixCost = six.reduce((a, m) => a + GAME.priceOf(p, DATA, m.s.id), 0);
+  const N = V.planN || 6, K = V.planK || 1;
+  const six = longPlan(N, K), sixCost = six.reduce((a, m) => a + GAME.priceOf(p, DATA, m.s.id), 0);
   const months = Math.max(1, ...six.map(x => x.m + 1));
   const planner = six.length >= 2 ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${K === 1 ? "One service at a time" : "Two services at a time"}</span><h2>Your next ${N === 12 ? "twelve" : "six"} months</h2></div>
       <button class="textlink" type="button" id="plancal">${icon("calendar")}Add to calendar</button></div>
     <div class="plan-opts"><div class="seg sm" role="group" aria-label="How far ahead">${[[6, "6 months"], [12, "12 months"]].map(([v, l]) => `<button type="button" data-pn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>
       <div class="seg sm" role="group" aria-label="Services at once">${[[1, "One at a time"], [2, "Two at a time"]].map(([v, l]) => `<button type="button" data-pk="${v}" aria-pressed="${K === v}">${l}</button>`).join("")}</div></div>
-    <p class="rsub">${p.owned.some(id => !DATA.svc[id]?.free) ? `If you dropped ${esc(listJoin(p.owned.filter(id => !DATA.svc[id]?.free).map(id => DATA.svc[id].name)))} and rotated instead, so it can differ from Discover's pick, which assumes you keep them. ` : ""}Best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Subscribe on the 1st, cancel before the next.</p>
-    <ol class="months">${six.map(m => { const i = m.m, d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1);
-      const why = m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : `${m.listed ? `${m.listed} from ${C.c.together ? "your lists" : "your list"}, ` : ""}${plural(m.more, "great title")}`;
+    <p class="rsub">The same plan as Discover, further ahead: the best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Join on the 1st, cancel before the next.</p>
+    <ol class="months">${six.map(m => { const i = m.mo, d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1);
+      const why = m.done ? "You're on it" : m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : esc(reasons(m));
       return `<li style="--c:${m.s.color}"><span class="mo"><b>${i === 0 ? "Now" : d.toLocaleString("en-AU", {month: "short"})}</b><small>${i === 0 ? d.toLocaleString("en-AU", {month: "short"}) : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
         <span class="mi"><span class="sw"></span><span><b>${esc(m.s.name)}</b><small>${why}</small></span></span><span class="mp">${money(GAME.priceOf(p, DATA, m.s.id))}</span></li>`; }).join("")}</ol>
-    <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}</span><b>${money(sixCost)}</b></div>${total ? `<div class="${total * months > sixCost ? "worse" : ""}"><span>Keeping your ${plural(subs.length, "service")}</span><b>${money(total * months)}</b></div>
-      ${total * months > sixCost ? `<p><b>${money(total * months - sixCost)}</b> less over ${months} months by rotating.</p>` : ""}` : ""}</div></section>` : "";
+    <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}, ${months} months</span><b>${money(sixCost)}</b></div>${total ? `<div><span>What you already pay</span><b>${money(total)}/mo</b></div>` : ""}</div></section>` : "";
 
   // Current deals (expired ones drop off by themselves) and the yearly-plan table.
   const live = (DATA.deals?.deals || []).filter(d => !d.until || d.until >= GAME.today());
@@ -1311,15 +1359,21 @@ function vSpend() {
     <p class="muted small">Yearly prices from Compare TV and WhistleOut, checked ${checked}; Apple's yearly plan isn't on every comparison site, so check Apple's own page. Yearly plans lock you in for 12 months. Prices change: check the service before you sign up.</p></section>`;
 
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Spend</h1></div>
-    ${hero}${pickNote}${rows}${save_}${planner}${deals}${history}${adder}
+    ${hero}${rows}${save_}${planner}${deals}${history}${adder}
     <p class="muted small fine">Each service is priced at its cheapest plan until you tap it and pick yours.</p>`;
 }
 
+// The plan further ahead, with this month's subscription at the top when it's already sorted.
+function longPlan(n, k) {
+  const done = C.done && DATA.svc[C.done.id];
+  const out = plan(C.c, done ? n - 1 : n, k).map(m => ({...m, mo: m.m + (done ? 1 : 0)}));
+  return done ? [{s: done, mo: 0, m: 0, done: true, listed: 0, more: 0, going: 0, back: []}, ...out] : out;
+}
 function planCalendar() {
-  const p = me(), six = plan({...C.c, owned: new Set()}, V.planN || 6, V.planK || 1), now = new Date();
+  const p = me(), six = longPlan(V.planN || 6, V.planK || 1).filter(m => !m.done), now = new Date();
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   icsFile("Streaming plan", six.map(m => {
-    const i = m.m, start = new Date(now.getFullYear(), now.getMonth() + i, 1), next = six.find(x => x.m === i + 1);
+    const i = m.mo, start = new Date(now.getFullYear(), now.getMonth() + i, 1), next = six.find(x => x.mo === i + 1);
     const from = i === 0 && now.getDate() > 1 ? now : start;
     return {date: iso(from), time: "090000", end: "091500", title: `Streaming: ${m.s.name} this month (${money(GAME.priceOf(p, DATA, m.s.id))})`,
       desc: `${m.back?.length ? `${m.back[0].n} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}. ` : ""}Cancel before the end of the month${next ? `; ${next.s.name} is next` : ""}.\n${location.origin + location.pathname}`};
@@ -1651,7 +1705,7 @@ function openDetail(k) {
             .sort((a, b) => (b.s.length ? 1 : 0) - (a.s.length ? 1 : 0)).slice(0, 12);
           return recs.length ? `<div class="mlt"><span class="eyebrow">More like this</span><div class="rail">${recs.map(r => card(r)).join("")}</div></div>` : ""; })()}
         <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
-          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
+          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || (s.from ? "from " + money(s.from) + "/month" : "price unknown")}</small></div>`).join("")}</div>
         <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
@@ -1752,21 +1806,18 @@ function filtersSheet() {
 /* ============================== Why this pick ============================== */
 // The working behind the monthly pick: each service you don't have, scored the same way the plan scores it.
 function whySheet() {
-  const {toAdd, pickR, c, months} = C;
-  const rows = toAdd.slice(0, 6).map(r => ({r, score: r.listed * 5 + r.good, back: DATA.titles.filter(t => t.s.includes(r.s.id) && airing(t)?.premiere && airing(t).n >= 0 && airing(t).n <= 31).length}));
-  const max = Math.max(1, ...rows.map(x => x.score));
-  const runner = rows.find(x => x.r !== pickR);
+  const {c, months} = C, m0 = months[0], cands = (months.cands || []).slice(0, 6);
+  if (!m0) return;
+  const max = Math.max(1, ...cands.map(x => x.val));
   openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
-    <div class="sbody plain why-s"><div><span class="eyebrow gold">This month's pick</span><h2 class="sh2">Why ${esc(pickR.s.name)}?</h2></div>
-      <p>Each service you don't already have gets <b>5 points for every title on ${c.together ? "your lists" : "your list"}</b> and <b>1 point for every great title</b> (rated 7 or more${c.liked.size ? ", in genres you like" : ""}) that you can't watch on a service you have or a free one.${months[0]?.back?.length ? ` A new season of a show you follow decides its month on its own.` : ""}</p>
-      <ol class="why-list">${rows.map(x => `<li class="${x.r === pickR ? "on" : ""}" style="--c:${x.r.s.color}">
-        <span class="wn"><span class="sw"></span><b>${esc(x.r.s.name)}</b><small>${x.r.s.from ? money(x.r.s.from) + "/mo" : ""}</small></span>
-        <span class="wbar"><i style="width:${x.score / max * 100}%"></i></span>
-        <span class="wd">${x.r.listed ? `${x.r.listed} listed × 5 + ` : ""}${fmt(x.r.good)} great = <b>${fmt(x.score)}</b>${x.back ? ` · ${plural(x.back, "new season")} this month` : ""}</span></li>`).join("")}</ol>
-      ${(() => { const me_ = rows.find(x => x.r === pickR); if (!runner || !me_) return "";
-        const gap = me_.score - runner.score;
-        return `<p class="muted small">${gap >= 0 ? `${esc(pickR.s.name)} beats ${esc(runner.r.s.name)} by ${fmt(gap)} points.` : `${esc(runner.r.s.name)} scores higher overall, but ${esc(pickR.s.name)} has a show you follow coming back, so it gets this month and ${esc(runner.r.s.name)} comes later.`} Rate more titles and add to your list to sharpen it.</p>`; })()}
-      <div class="row-btns"><button class="btn" type="button" data-act="compare" data-arg="${pickR.s.id}">${icon("sliders")}Compare ${esc(pickR.s.name)} with another</button></div>
+    <div class="sbody plain why-s"><div><span class="eyebrow gold">This month's service</span><h2 class="sh2">Why ${esc(m0.s.name)}?</h2></div>
+      <p>Each service you don't already have scores <b>25 for every title on ${c.together ? "your watchlists" : "your watchlist"}</b> or that you're part-way through, and <b>1 for every well-rated title</b> for your taste that you can't watch on a service you have or a free one. A new season of a show you follow decides its month on its own. The score is then weighed against the price, so a dear service needs more reasons.</p>
+      <ol class="why-list">${cands.map(x => `<li class="${x.s === m0.s ? "on" : ""}" style="--c:${x.s.color}">
+        <span class="wn"><span class="sw"></span><b>${esc(x.s.name)}</b><small>${x.s.from ? money(x.s.from) + "/mo" : ""}</small></span>
+        <span class="wbar"><i style="width:${x.val / max * 100}%"></i></span>
+        <span class="wd">${esc(reasons(x)) || "Nothing for you yet"}${x.back.length ? ` · ${esc(x.back[0].n)} returns` : ""}</span></li>`).join("")}</ol>
+      <p class="muted small">Rate what you've seen and add to your watchlist to sharpen it.</p>
+      <div class="row-btns"><button class="btn" type="button" data-act="compare" data-arg="${m0.s.id}">${icon("sliders")}Compare ${esc(m0.s.name)} with another</button></div>
     </div>`);
 }
 
@@ -1791,7 +1842,8 @@ function compareSheet(a, b) {
         price: s.free ? 0 : GAME.priceOf(p, DATA, s.id), have: s.free || c.owned.has(s.id)};
     });
     const [A, B] = sides;
-    const onlyA = A.r.match.filter(t => !t.s.includes(B.s.id)), onlyB = B.r.match.filter(t => !t.s.includes(A.s.id));
+    const elsewhere = (t, self) => t.s.some(id => id !== self && (DATA.svc[id]?.free || C.c.owned.has(id)));
+    const onlyA = A.r.match.filter(t => !t.s.includes(B.s.id) && !elsewhere(t, A.s.id)), onlyB = B.r.match.filter(t => !t.s.includes(A.s.id) && !elsewhere(t, B.s.id));
     const both = A.r.match.filter(t => t.s.includes(B.s.id)).length;
     const rows = [
       ["Titles for your taste", A.r.match.length, B.r.match.length, 1],
@@ -1854,10 +1906,13 @@ function loadAll() {
   return allLoading;
 }
 // The one-line answer: where it's streaming, or that it isn't.
+// Who in the household pays for a service: "You have it", "Sam has it".
+const hhHas = id => S.profiles.some(o => o.owned.includes(id));
+const hasLabel = id => me().owned.includes(id) ? "You have it" : (o => o ? `${o.name} has it` : null)(S.profiles.find(o => o.owned.includes(id)));
 function whereLine(t, p = me()) {
   const on = t.s.map(id => DATA.svc[id]).filter(Boolean);
   if (!on.length) return {yes: false, text: `Not streaming on any service in Australia${t.rb ? ". You can rent or buy it." : "."}`};
-  const have = on.filter(s => s.free || p.owned.includes(s.id));
+  const have = on.filter(s => s.free || hhHas(s.id));
   return {yes: true, on, have, text: have.length ? `You can watch it now on ${have.map(s => s.name).join(" and ")}${have.some(s => s.free) && have.every(s => s.free) ? ", free" : ""}`
     : `On ${on.map(s => s.name).join(", ").replace(/, ([^,]*)$/, " and $1")}`};
 }
@@ -1917,7 +1972,7 @@ function updates() {
         html: `<b>${esc(t.n)}</b> left ${esc(DATA.svc[id].name)} on ${shortDate(d)}<em>${still.length ? `Still on ${esc(still.join(" and "))}` : "Not streaming anywhere now"}</em>`});
     }
   }
-  for (const id of p.owned) { const r = nextRenewal(p, id); if (r && daysTo(r) <= 3)
+  for (const id of []) { const r = nextRenewal(p, id); if (r && daysTo(r) <= 3)
     out.push({id: `rn:${id}:${r}`, sub: id, icon: "calendar", d: r, sort: daysTo(r) - 50,
       html: `<b>${esc(DATA.svc[id].name)}</b> renews ${daysTo(r) === 0 ? "today" : daysTo(r) === 1 ? "tomorrow" : "in " + daysTo(r) + " days"}, ${money(p.yearly[id] || GAME.priceOf(p, DATA, id))}`}); }
   for (const d of DATA.deals?.deals || []) if (d.until && d.until >= GAME.today() && daysTo(d.until) <= 7)
