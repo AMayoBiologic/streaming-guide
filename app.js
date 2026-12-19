@@ -165,7 +165,7 @@ const UNDAY = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function shareLink(p) {
   const w = Object.entries(p.log).filter(([, e]) => !(e.q && !e.r)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
   return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, t: GAME.today(), k: p.kids ? 1 : 0,
-    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}})}`;
+    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}, ...(p.sport ? {sp: sportClean(p.sport)} : {})})}`;
 }
 function readLog(w) {
   const log = {};
@@ -246,6 +246,7 @@ async function init() {
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   DATA.paid = DATA.services.filter(s => !s.free);
   for (const p of S.profiles) { p.owned = p.owned.filter(id => DATA.svc[id]); p.subs = p.subs.filter(x => DATA.svc[x.id]); }
+  if (sportAnyone()) await loadSport();      // sport guide data, only for households that follow sport
   DATA.byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
   DATA.bigSeries = DATA.byVotes.filter(t => t.t === "s");
   DATA.blockbusters = DATA.byVotes.filter(t => t.t === "m");
@@ -347,7 +348,8 @@ function importScreen() {
       ...(x.en && typeof x.en === "object" ? {ended: Object.fromEntries(Object.entries(x.en).filter(([id, v]) => DATA.svc[id] && v && /^\d{4}-\d\d-\d\d$/.test(v.d) && /^\d{4}-\d\d-\d\d$/.test(v.until || v.d)))} : {}),
       ...(Array.isArray(x.sb) ? {subs: x.sb.filter(y => y && DATA.svc[y.id] && /^\d{4}-\d\d-\d\d$/.test(y.a))} : {}),
       ...(x.rn && typeof x.rn === "object" ? {renew: Object.fromEntries(Object.entries(x.rn).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
-      ...(x.tr && typeof x.tr === "object" ? {trials: Object.fromEntries(Object.entries(x.tr).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {})});
+      ...(x.tr && typeof x.tr === "object" ? {trials: Object.fromEntries(Object.entries(x.tr).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
+      ...(x.sp && typeof x.sp === "object" ? {sport: sportClean(x.sp)} : {})});
     p.updatedOn = GAME.today();
     if (x.v === 2) p.log = log;
     S.together = true; pendingShare = null; save(); route();
@@ -933,6 +935,7 @@ function vHome() {
   const tiles = [
     {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services side by side"},
     {href: "#spend", ic: "wallet", c: "var(--good)", t: hhBillAll() ? money(hhBillAll()) + "/mo" : "Spend", s: hhBillAll() ? (S.profiles.length > 1 ? "Household bill" : "Your bill") : "Plan the year"},
+    sportTile(),
   ].filter(Boolean);
   const quick = `<nav class="quick" aria-label="Shortcuts">${tiles.map(x => `${x.href ? `<a href="${x.href}"` : `<button type="button" data-act="${x.act}"`} class="qk" style="--c:${x.c}">
       <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
@@ -1600,7 +1603,7 @@ function vSpend() {
     <p class="muted small">Yearly prices from Compare TV and WhistleOut, checked ${checked}; Apple's yearly plan isn't on every comparison site, so check Apple's own page. Yearly plans lock you in for 12 months. Prices change: check the service before you sign up.</p></section>`;
 
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Spend</h1></div>
-    ${hero}${rows}${save_}${planner}${deals}${history}${adder}
+    ${hero}${rows}${save_}${planner}${sportSpend()}${deals}${history}${adder}
     <p class="muted small fine">Each service is priced at its cheapest plan until you tap it and pick yours.</p>`;
 }
 
@@ -2632,6 +2635,7 @@ function profileSheet() {
         <button class="btn" type="button" id="edit">Change genres and services</button>
         <button class="btn" type="button" id="switch">Switch person</button>
       </div>
+      ${sportProfilePanel()}
       <div class="panel import"><span class="eyebrow">Bring your history</span>
         <p>Import ratings and watched films from <b>IMDb</b> (Your Ratings, export as CSV) or <b>Letterboxd</b> (Settings, Data, Export: ratings.csv, diary.csv, watched.csv or watchlist.csv).</p>
         <div class="row-btns"><button class="btn" type="button" onclick="document.getElementById('imp').click()">${icon("upload")}Choose a CSV file</button><input type="file" id="imp" accept=".csv,text/csv" hidden></div>
@@ -2806,3 +2810,264 @@ function confetti(n, accent) {
     if (t - t0 < 2600) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })(t0);
 }
+
+/* ============================== Sport ============================== */
+// Which sport each person follows, where it streams, what's free, and when the household needs to pay.
+// Data: data/sport.json (every competition carries its sources and the date it was checked) and the `sport: true`
+// entries in services.json (Kayo, Stan Sport; the weekly refresh skips them). Both load only once someone in the
+// household follows sport, so for everyone else the app is unchanged. A profile keeps
+// p.sport = {f: [competition ids followed], h: [sport services already paid for: kayo, stansport, foxtel]}.
+// The season and cost logic is in lib.js (sportOn, sportCover...); sportNeeds() below is the hook for the monthly plan.
+const SPORT = {data: null, svc: {}, loading: null, failed: false, view: null};
+const SPORT_HAS = ["kayo", "stansport", "foxtel"];
+I.ball = '<ellipse cx="12" cy="12" rx="10" ry="6.2" transform="rotate(-40 12 12)"/><path d="M8.6 15.4l6.8-6.8M10.2 11.4l2.4 2.4M11.8 9.8l2.4 2.4"/>';
+const sportIds = p => Array.isArray(p?.sport?.f) ? p.sport.f.filter(x => typeof x === "string") : [];
+const sportHas = p => Array.isArray(p?.sport?.h) ? p.sport.h.filter(x => SPORT_HAS.includes(x)) : [];
+const sportAnyone = () => S.profiles.some(p => sportIds(p).length);
+// Share links and imports: keep only well-formed ids (unknown competitions are ignored when shown).
+const sportClean = x => ({f: (Array.isArray(x?.f) ? x.f : []).filter(id => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id)).slice(0, 60),
+  h: (Array.isArray(x?.h) ? x.h : []).filter(id => SPORT_HAS.includes(id))});
+function loadSport() {
+  if (SPORT.data) return Promise.resolve(true);
+  return SPORT.loading ||= Promise.all(["data/sport.json", "services.json"].map(u => fetch(u, {cache: "no-cache"}).then(r => r.ok ? r.json() : Promise.reject(new Error(u)))))
+    .then(([d, svcs]) => {
+      if (!d || !Array.isArray(d.comps) || !Array.isArray(svcs)) throw new Error("sport data");
+      SPORT.svc = Object.fromEntries(svcs.filter(s => s && s.sport && typeof s.id === "string").map(s => [s.id, s]));
+      d.byId = new Map(d.comps.map(c => [c.id, c]));
+      SPORT.data = d; SPORT.failed = false; return true;
+    }).catch(() => { SPORT.loading = null; SPORT.failed = true; return false; });
+}
+// Load in the background, then redraw the page behind (used when a partner's link brings sport in).
+function sportEnsure() {
+  if (SPORT.data || SPORT.loading || SPORT.failed) return;
+  loadSport().then(ok => { if (ok && app.dataset.mode === "shell") { if (sheet.open) behindDirty = true; else renderView(true); } });
+}
+const sportSvc = id => SPORT.svc[id] || DATA.svc[id] || (SPORT.data?.others?.[id] ? {id, ...SPORT.data.others[id], other: true} : null);
+// Monthly price of a service for sport, given what's already held; null when we don't know it.
+function sportPrice(id, have) {
+  const s = SPORT.svc[id] || DATA.svc[id];
+  if (!s) return null;
+  if (s.free) return 0;
+  if (id === "foxtel") return (s.plans || []).find(x => /sport/i.test(x.n))?.p ?? null;    // Foxtel needs its sport pack
+  const base = s.addonTo ? (have?.has(s.addonTo) ? 0 : DATA.svc[s.addonTo]?.from) : 0;
+  return base == null || !s.from ? null : Math.round((s.from + base) * 100) / 100;
+}
+// "Stan with Stan Sport" when the add-on needs a base service the household doesn't have.
+const sportLabel = (id, have) => { const s = sportSvc(id); if (!s) return id; return s.addonTo && !have?.has(s.addonTo) && DATA.svc[s.addonTo] ? `${DATA.svc[s.addonTo].name} with ${s.name}` : s.name; };
+function sportFollowed(people = S.profiles) {
+  if (!SPORT.data) return [];
+  const ids = new Set(people.flatMap(sportIds));
+  return SPORT.data.comps.filter(c => ids.has(c.id));
+}
+// What the household already has: services anyone pays for (Foxtel only when someone says theirs has sport), plus extras.
+function sportHave(extra) {
+  const have = new Set(S.profiles.flatMap(p => p.owned).filter(id => id !== "foxtel"));
+  for (const p of S.profiles) sportHas(p).forEach(id => have.add(id));
+  for (const id of extra || []) have.add(id);
+  return have;
+}
+
+/**
+ * sportNeeds(monthDate, opts) — the paid services the household's followed sport needs in one calendar month, and why.
+ *   monthDate: a Date in that month, or "YYYY-MM" / "YYYY-MM-DD".
+ *   opts.have: optional array or Set of service ids the household will also have that month (such as the rotation's
+ *     pick). They count as already paid for: Paramount+ as the pick covers the A-Leagues, and with Stan as the pick
+ *     Stan Sport is just its $20 add-on.
+ * Returns {month, ready, on, needs, have, free, none, total}:
+ *   ready  false until the sport data has loaded (await loadSport() first; it resolves true when ready)
+ *   on     [{id, name}] followed competitions with games that month
+ *   needs  [{id, name, label, color, cost, comps: [{id, name, partial}], why}] the cheapest set of paid services that shows
+ *          every game that month. partial: no service shows every game, so this one shows the most for the least.
+ *          label reads "Stan with Stan Sport" when the add-on's cost includes Stan itself.
+ *   have   [{id, name, comps: [{id, name}]}] followed sport covered by something the household already has
+ *   free   [{id, name, svc, svcName}] followed sport that's free in full that month
+ *   none   [{id, name}] followed sport with no priced way to watch
+ *   total  the month's cost of `needs`, in dollars
+ * When nobody follows sport (or the data hasn't loaded), every list is empty and total is 0.
+ */
+function sportNeeds(monthDate, opts = {}) {
+  const month = ymKey(monthDate instanceof Date ? monthDate : String(monthDate));
+  const comps = sportFollowed();
+  if (!comps.length) return {month, ready: !!SPORT.data, on: [], needs: [], have: [], free: [], none: [], total: 0};
+  const have = sportHave(opts.have);
+  const r = sportCover(comps, month, {have, price: sportPrice, today: GAME.today()});
+  const cc = c => ({id: c.id, name: c.short});
+  return {month, ready: true, total: r.total, on: r.on.map(cc),
+    needs: r.needs.map(n => ({id: n.id, name: sportSvc(n.id)?.name || n.id, label: sportLabel(n.id, have), color: sportSvc(n.id)?.color, cost: n.cost,
+      comps: n.comps.map(x => ({...cc(x.c), partial: x.partial})), why: listJoin(n.comps.map(x => x.c.short))})),
+    have: r.have.map(h => ({id: h.id, name: sportSvc(h.id)?.name || h.id, comps: h.comps.map(x => cc(x.c))})),
+    free: r.free.map(x => ({...cc(x.c), svc: x.w.svc, svcName: sportSvc(x.w.svc)?.name || x.w.svc})),
+    none: r.none.map(cc)};
+}
+
+const sportMonth = (ym, style = "long") => new Date(ym + "-15T12:00").toLocaleString("en-AU", {month: style});
+const sportSpan = r => r.from === r.to ? sportMonth(r.from) : `${sportMonth(r.from)} to ${sportMonth(r.to)}`;
+const sportNext12 = () => { const now = ymKey(GAME.today()); return Array.from({length: 12}, (_, i) => ymAdd(now, i)); };
+const sportDate = d => d.length === 10 ? new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"}) : sportMonth(d);
+
+// Discover: one tile among the shortcuts, only when someone here follows sport.
+function sportTile() {
+  if (!sportAnyone()) return null;
+  const t = {act: "sport", ic: "ball", c: "#2ee88a", t: "Your sport", s: "Where to watch"};
+  if (!SPORT.data) { sportEnsure(); return t; }
+  const n = sportNeeds(new Date());
+  if (n.needs.length) t.s = n.needs.length === 1 ? `${n.needs[0].name} this month` : `${n.needs.length} services this month`;
+  else if (n.on.length) t.s = "Free this month";
+  else { const nx = sportFollowed().map(c => ({c, st: sportStatus(c, GAME.today())})).filter(x => x.st.ym).sort((a, b) => a.st.ym.localeCompare(b.st.ym))[0];
+    if (nx) t.s = `${nx.c.short} from ${sportMonth(nx.st.ym, "short")}`; }
+  return t;
+}
+
+// Profile sheet: the way in, for everyone.
+function sportProfilePanel() {
+  SPORT.view = {f: () => profileSheet(), label: "Profile"};
+  const p = me(), mine = sportIds(p), names = SPORT.data ? sportFollowed([p]).map(c => c.short) : [];
+  if (mine.length && !SPORT.data) sportEnsure();
+  return `<div class="panel sp-panel"><span class="eyebrow gold">Sport</span>
+    <p>${mine.length ? (names.length ? `You follow ${esc(listJoin(names))}.` : `You follow ${plural(mine.length, "competition")}.`) : "Follow the AFL, the cricket, F1 or other sport? See where each one streams, what's free, and when you'd need to pay."}</p>
+    <div class="row-btns"><button class="btn" type="button" data-act="sportpick">${icon("ball")}${mine.length ? "Change my sport" : "Choose my sport"}</button>${sportAnyone() ? `<button class="btn" type="button" data-act="sport">See where to watch</button>` : ""}</div></div>`;
+}
+
+const sportBack = () => returnTo ? `<button class="sback" type="button" data-sback>${icon("back")}${esc(returnTo.label)}</button>` : "";
+function sportWait(then) {
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain"><h2>Sport</h2><p class="muted" role="status">Loading…</p></div>`, "sport");
+  loadSport().then(ok => { if (!sheet.open) return; if (ok) then(); else openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain"><h2>Sport</h2><p>Couldn't load the sport guide. Check your connection, then try again.</p></div>`, "sport"); });
+}
+
+// Choosing: one chip per competition, grouped by sport, plus what the household already pays for.
+function sportPicker() {
+  if (!SPORT.data) return sportWait(sportPicker);
+  SPORT.view = {f: () => sportPicker(), label: "Choose sport"};
+  const p = me(), mine = new Set(sportIds(p)), has = new Set(sportHas(p)), D = SPORT.data;
+  const others_ = others().filter(o => sportFollowed([o]).length);
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>${sportBack()}
+    <div class="sbody plain sport">
+      <div><span class="eyebrow gold">Optional · pick as many as you like</span><h2>What sport do you follow?</h2>
+        <p class="muted">You'll see where each one streams, what's free, and the months you'd need to pay.${others_.length ? ` ${esc(listJoin(others_.map(o => `${o.name} follows ${listJoin(sportFollowed([o]).map(c => c.short))}`)))}.` : ""}</p></div>
+      ${D.groups.map(g => { const cs = D.comps.filter(c => c.sport === g); return cs.length ? `<div class="sp-group"><p class="step">${esc(g)}</p>
+        <div class="chips">${cs.map(c => `<button class="chip sm" type="button" data-spf="${esc(c.id)}" aria-pressed="${mine.has(c.id)}" aria-label="${esc(c.name)}">${esc(c.short)}</button>`).join("")}</div></div>` : ""; }).join("")}
+      <div class="sp-group"><p class="step">Already paying for any of these?</p>
+        <div class="chips">${SPORT_HAS.map(id => `<button class="chip sm" type="button" data-sph="${id}" aria-pressed="${has.has(id)}">${esc(id === "foxtel" ? "Foxtel with sport" : sportSvc(id)?.name || id)}</button>`).join("")}</div>
+        <p class="muted small">Then we won't suggest paying for it again.</p></div>
+      <div class="row-btns"><button class="btn primary" type="button" id="spdone"></button></div>
+    </div>`, "sport");
+  const done = $("#spdone", sheet);
+  const label = () => { const n = sportIds(me()).length; done.textContent = n ? `See where to watch ${n === 1 ? "it" : `these ${n}`}` : "Done"; };
+  label();
+  $(".sport", sheet).addEventListener("click", e => {
+    const b = e.target.closest("[data-spf],[data-sph]"); if (!b) return;
+    const [k, id] = b.dataset.spf ? ["f", b.dataset.spf] : ["h", b.dataset.sph];
+    act(q => { const s = sportClean(q.sport); s[k] = s[k].includes(id) ? s[k].filter(x => x !== id) : [...s[k], id]; q.sport = s; });
+    b.setAttribute("aria-pressed", sportClean(me().sport)[k].includes(id)); label();
+  });
+  done.onclick = () => {
+    if (!sportAnyone()) { if (returnTo) history.back(); else sheet.close(); return; }
+    if (returnTo && returnTo.label === "Your sport") history.back(); else sportSheet();
+  };
+}
+
+// "Your sport": this month first, then one card per followed competition.
+function sportSheet() {
+  if (!SPORT.data) return sportWait(sportSheet);
+  const comps = sportFollowed();
+  if (!comps.length) return sportPicker();
+  SPORT.view = {f: () => sportSheet(), label: "Your sport"};
+  const today = GAME.today(), now = ymKey(today), n = sportNeeds(now), have = sportHave();
+  const fans = S.profiles.filter(p => sportFollowed([p]).length);
+  const order = {on: 0, soon: 1, next: 2, over: 3};
+  const cards = comps.map(c => ({c, st: sportStatus(c, today)}))
+    .sort((a, b) => order[a.st.state] - order[b.st.state] || String(a.st.ym).localeCompare(String(b.st.ym)) || a.c.short.localeCompare(b.c.short));
+  const lines = [
+    ...n.needs.map(x => `<li style="--c:${esc(x.color || "var(--gold)")}"><span class="sw"></span><span><b>${esc(x.label)}</b> for ${esc(x.why)}${x.comps.some(c => c.partial) ? " (the most games, but not all)" : ""}</span><b class="sp-pr">${money(x.cost)}<small>a month</small></b></li>`),
+    ...n.have.map(x => `<li class="ok"><span class="sw" style="--c:var(--good)"></span><span><b>${esc(x.name)}</b>, which you have, covers ${esc(listJoin(x.comps.map(c => c.name)))}</span></li>`),
+    ...n.free.map(x => `<li class="ok"><span class="sw" style="--c:var(--good)"></span><span>${esc(x.name)}: free on <b>${esc(x.svcName)}</b></span></li>`)];
+  const nextUp = cards.find(x => x.st.state === "next");
+  const summary = `<div class="panel sp-now"><span class="eyebrow gold">${esc(sportMonth(now))}</span>
+    ${lines.length ? `<ul class="sp-lines">${lines.join("")}</ul>` : `<p>No games this month in what ${fans.length > 1 ? "you all follow" : "you follow"}.${nextUp ? ` ${esc(nextUp.c.short)} is back in ${esc(sportMonth(nextUp.st.ym))}.` : ""}</p>`}
+    ${n.total ? `<p class="muted small">${money(n.total)} this month for sport, on top of any other streaming. Spend shows the next 12 months.</p>` : ""}</div>`;
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>${sportBack()}
+    <div class="sbody plain sport">
+      <div><span class="eyebrow gold">${fans.length > 1 ? `For ${esc(listJoin(fans.map(p => p.name)))}` : "Sport you follow"}</span><h2>Your sport</h2></div>
+      ${summary}
+      <p class="sp-key" aria-hidden="true"><span><i class="paid"></i>Pay to see every game</span><span><i class="free"></i>Free</span><span><i></i>No games</span></p>
+      ${cards.map(x => sportCard(x.c, x.st, have, today)).join("")}
+      <p class="muted small">Rights and dates checked ${esc(sportDate(SPORT.data.checked))} ${esc(SPORT.data.checked.slice(0, 4))}, from each league's and broadcaster's own announcements and news reports (see Sources on each). Prices are the cheapest plan. Rights change: check before you pay.</p>
+      <div class="row-btns"><button class="btn" type="button" data-act="sportpick">${icon("ball")}Change my sport</button><a class="btn" href="#spend" data-spgo>${icon("wallet")}See it in Spend</a></div>
+    </div>`, "sport");
+  $("[data-spgo]", sheet)?.addEventListener("click", () => sheet.close());
+}
+
+function sportCard(c, st, have, today) {
+  const now = ymKey(today), next12 = sportNext12();
+  const state = {on: "On now", soon: `Starts ${sportDate(c.start)}`, next: `From ${sportMonth(st.ym)}`, over: "Season over"}[st.state];
+  const strip = `<ol class="sp-strip" aria-label="The next 12 months">${next12.map(ym => { const paid = sportPaidOn(c, ym, today), on = sportOn(c, ym, today);
+    return `<li class="${paid ? "paid" : on ? "free" : ""}${ym === now ? " now" : ""}" title="${esc(sportMonth(ym))} ${ym.slice(0, 4)}"><span aria-hidden="true">${sportMonth(ym, "narrow")}</span><span class="sr">${esc(sportMonth(ym))}: ${paid ? "pay to see every game" : on ? "free" : "no games"}</span></li>`; }).join("")}</ol>`;
+  // The cheapest way to see every game: free if there is one, else what you have, else the cheapest priced service.
+  const priced = c.watch.filter(w => w.live && sportPrice(w.svc, have) !== null && !w.free);
+  const all = priced.filter(w => w.cover === "all"), pool = all.length ? all : priced;
+  const held = pool.find(w => have.has(w.svc));
+  const cheap = [...pool].sort((a, b) => sportPrice(a.svc, have) - sportPrice(b.svc, have))[0];
+  const paidRuns = sportRuns(next12.filter(ym => sportPaidOn(c, ym, today)));
+  const when = paidRuns.length ? `, ${paidRuns.map(sportSpan).join(" and ")}` : "";
+  const free = sportFreeAll(c), someFree = c.watch.find(w => w.free && w.live && w.cover === "some");
+  const allOther = c.watch.find(w => w.cover === "all" && w.live && sportPrice(w.svc, have) === null && !w.free);
+  const best = free ? `<b>Every game is free</b> on ${esc(sportSvc(free.svc)?.name)}.`
+    : held ? `<b>You have ${esc(sportSvc(held.svc)?.name)}</b>: it shows ${held.cover === "all" ? "every game" : "the most games"}.`
+    : cheap ? `<b>${all.length ? "Every game" : "Most games"}:</b> ${esc(sportLabel(cheap.svc, have))}, ${money(sportPrice(cheap.svc, have))} a month${esc(when)}.${!all.length ? " No one service shows every game." : ""}${someFree ? ` Or some ${c.sport === "Motor sport" ? "races" : "games"} free on ${esc(sportSvc(someFree.svc)?.name)}.` : ""}`
+    : "";
+  const where = c.watch.map(w => { const s = sportSvc(w.svc) || {name: w.name || w.svc}, pr = w.free ? 0 : sportPrice(w.svc, have);
+    const tag = w.free ? "Free" : have.has(w.svc) ? "You have it" : pr ? `${money(pr)}/mo` : "";
+    return `<li style="--c:${esc(s.color || "var(--muted)")}"><span class="sw"></span><span class="sp-w"><b>${esc(w.name || s.name)}</b><small>${esc(w.note)}</small></span>
+      <span class="sp-tags"><span class="sp-cov ${w.cover === "all" && w.live ? "all" : ""}">${!w.live ? "Replays" : w.cover === "all" ? "Every game" : "Some games"}</span>${tag ? `<span class="sp-pr${w.free ? " free" : ""}">${esc(tag)}</span>` : ""}</span></li>`; }).join("");
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
+  const src = (c.src || []).filter(u => /^https:\/\/[^\s"<>]+$/.test(u));
+  return `<article class="spc">
+    <header><div><span class="eyebrow">${esc(c.sport)}</span><h3>${esc(c.name)}</h3></div><span class="sp-state ${st.state}">${esc(state)}</span></header>
+    <p class="sp-season">${esc(c.seasonNote)}</p>
+    ${strip}
+    ${best ? `<p class="sp-best">${best}</p>` : ""}
+    ${allOther && !free ? `<p class="muted small">${esc(allOther.name || sportSvc(allOther.svc)?.name)} also shows every game; we haven't checked its price.</p>` : ""}
+    <ul class="sp-where">${where}</ul>
+    <details class="sp-src"><summary>Sources · checked ${esc(sportDate(c.checked))}</summary>
+      ${c.est ? `<p class="small">These are last season's months: this season's dates aren't out yet.</p>` : ""}${c.caveats ? `<p class="small">${esc(c.caveats)}</p>` : ""}
+      <ul>${src.map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a></li>`).join("")}</ul></details>
+  </article>`;
+}
+
+// Spend: the months each followed sport needs a paid service, with the cost, next to the rotating pick.
+function sportSpend() {
+  if (!sportAnyone()) return "";
+  if (!SPORT.data) { sportEnsure(); return ""; }
+  const comps = sportFollowed(); if (!comps.length) return "";
+  const months = sportNext12(), per = months.map(m => sportNeeds(m));
+  const bySvc = new Map();
+  per.forEach((r, i) => r.needs.forEach(x => {
+    const s = bySvc.get(x.id) || {x, months: [], comps: new Map(), partial: false, max: 0};
+    s.months.push(months[i]); x.comps.forEach(c => { s.comps.set(c.id, c.name); s.partial ||= c.partial; }); s.max = Math.max(s.max, x.cost); bySvc.set(x.id, s);
+  }));
+  const rows = [...bySvc.values()].flatMap(s => sportRuns(s.months).map(r => ({s, r}))).sort((a, b) => a.r.from.localeCompare(b.r.from));
+  const total = per.reduce((a, r) => a + r.total, 0);
+  // Free in full whenever it's on, over the year.
+  const freeAll = comps.filter(c => months.some(m => sportOn(c, m, GAME.today())) && months.every(m => !sportOn(c, m, GAME.today()) || per[months.indexOf(m)].free.some(f => f.id === c.id)));
+  // A sport service someone pays for that the followed sport doesn't need every month: pause it in between.
+  const pause = SPORT_HAS.filter(id => sportHave().has(id)).map(id => { const used = months.filter((m, i) => per[i].have.some(h => h.id === id));
+    return {id, used, idle: 12 - used.length, price: SPORT.svc[id]?.addonTo ? SPORT.svc[id].from : sportPrice(id, new Set())}; }).filter(x => x.idle > 0 && x.price);
+  const li = ({s, r}) => `<li style="--c:${esc(s.x.color || "var(--gold)")}"><span class="mo"><b>${esc(sportMonth(r.from, "short").slice(0, 3))}</b><small>${plural(r.n, "month")}</small></span>
+    <span class="mi"><span class="sw"></span><span><b>${esc(s.x.label)}</b><small>${esc(sportSpan(r))}: for ${esc(listJoin([...s.comps.values()]))}${s.partial ? " (the most games, not all)" : ""}</small></span></span><span class="mp">${money(s.max)}<small>/mo</small></span></li>`;
+  return `<section class="row sp-spend" id="sportspend"><div class="rh"><div><span class="eyebrow gold">Sport you follow</span><h2>Sport, next 12 months</h2></div>
+      <button class="textlink" type="button" data-act="sport">${icon("ball")}Where to watch</button></div>
+    <p class="rsub">What ${esc(listJoin(comps.map(c => c.short)))} need${comps.length === 1 ? "s" : ""}, on top of the rotating pick above. Start a service the month its season starts and cancel after.</p>
+    ${rows.length ? `<ol class="months">${rows.map(li).join("")}</ol>` : `<p class="panel">Nothing to pay for: ${per.some(r => r.have.length) ? "what you already have covers it" : "it's all free or out of season"} for the next 12 months.</p>`}
+    ${freeAll.length ? `<p class="sp-freeline">${icon("check")}<span>Free whenever it's on: ${esc(listJoin(freeAll.map(c => `${c.short} (${sportSvc(sportFreeAll(c)?.svc || c.watch.find(w => w.free)?.svc)?.name || "free TV"})`)))}.</span></p>` : ""}
+    ${pause.map(x => `<p class="sp-freeline">${icon("pause")}<span>You pay for ${esc(sportSvc(x.id)?.name)}, but your sport needs it ${x.used.length ? `only ${esc(sportRuns(x.used).map(sportSpan).join(" and "))}` : "in none of the next 12 months"}. Pausing it for the other ${plural(x.idle, "month")} saves about ${money(x.price * x.idle)}.</span></p>`).join("")}
+    ${total ? `<div class="vs"><div><span>Sport over 12 months</span><b>${money(total)}</b></div><div><span>Months you'd pay for sport</span><b>${per.filter(r => r.total).length}</b></div></div>` : ""}
+  </section>`;
+}
+
+// The ways in: Discover's tile, Spend's link, the profile sheet's buttons. From inside a sheet, Back returns to it.
+document.addEventListener("click", e => {
+  const b = e.target.closest('[data-act="sport"],[data-act="sportpick"]'); if (!b || !DATA) return;
+  if (sheet.open && sheet.contains(b) && SPORT.view) { returnTo = SPORT.view; history.pushState({sheet: 1}, ""); }
+  else if (!sheet.open) returnTo = null;
+  (b.dataset.act === "sport" ? sportSheet : sportPicker)();
+});
