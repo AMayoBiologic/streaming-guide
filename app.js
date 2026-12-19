@@ -2318,13 +2318,13 @@ function tonightPool(n, o = TONIGHT) {
 // remembered and the app asks how it was next time it opens.
 function watchTonight(t, both) {
   const k = key(t), ps = both && S.profiles.length > 1 ? S.profiles : group();
-  for (const q of ps) {
-    if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); }
-    else q.tonight = {k, d: GAME.today(), at: Date.now()};
-  }
-  save(); refresh();
-  const where = whereLine(t);
-  note(`Enjoy ${t.n}`, where.have?.length ? `On ${where.have.map(s => s.name).join(" and ")}` : both ? "You both picked it" : t.t === "s" ? "It's in Continue watching" : "");
+  const where = whereLine(t), on = where.have?.length ? ` on ${where.have.map(s => s.name).join(" and ")}` : "";
+  act(() => {                                          // through act(), so Undo puts Watching back as it was
+    for (const q of ps) {
+      if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); }
+      else q.tonight = {k, d: GAME.today(), at: Date.now()};
+    }
+  }, null, t.t === "s" ? `${t.n} is in Continue watching${on ? `. Watch it${on}` : ""}` : `Enjoy ${t.n}${on}`);
 }
 let returnTo = null;          // a sheet to come back to with Back (Tonight → More about it → Back)
 function tonightSheet(resume) {
@@ -2402,7 +2402,7 @@ function togetherSheet() {
         : `<div class="tg-pass">${icon("x", "big")}<b>No matches</b><p>${one.length ? `${plural(one.length, "title")} got one yes. Try again with a different mood, or go with one of these.` : "Nobody said yes to anything. Shuffle and go again."}</p></div>
           ${one.length ? `<div class="rail">${one.map(t => card(t)).join("")}</div>` : ""}`;
       body += `<button class="btn" type="button" id="tgagain">${icon("undo")}New picks, go again</button>`; }
-    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Decide together</span><h2 class="sh2">Swipe and match</h2></div>${body}</div>`, "qr");
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Pick together</span><h2 class="sh2">Swipe and match</h2></div>${body}</div>`, "qr");
     $("#tggo")?.addEventListener("click", () => { phase = "swipe"; i = 0; paint(); });
     $("#tgagain")?.addEventListener("click", () => { TONIGHT.seed++; sheet.close(); setTimeout(togetherSheet, 50); });
     $("#tgwatch")?.addEventListener("click", () => { const t = deck.find((x, j) => votes[0][j] && votes[1][j]); watchTonight(t, true); sheet.close(); });
