@@ -979,13 +979,14 @@ function startHere() {
     {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
     {done: p.list.length >= 3, act: "toprow", t: "Save three to your watchlist", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then Watchlist"},
     {done: !!(p.owned.length || p.seenSpend || others().some(o => o.owned.length)), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
-    {done: !!p.sentOn, act: "sendpicks", t: others().length ? `Send ${esc(others()[0].name)} your picks back` : "Share with your partner", s: others().length ? "So both phones give the same answer" : "Optional: send a link and plan together"},
+    {done: !!p.sentOn, act: "sendpicks", t: others().length ? `Send ${esc(others()[0].name)} your picks back` : "Share with your partner", s: others().length ? "So both phones give the same answer" : "Optional: send a link and plan together", opt: !others().length},
   ];
-  const n = steps.filter(x => x.done).length;
-  if (n === steps.length) return "";
+  // The optional step doesn't count: someone on their own is done once the other three are.
+  const need = steps.filter(x => !x.opt), n = need.filter(x => x.done).length;
+  if (n === need.length) return "";
   return `<section class="start" aria-label="Start here">
-    <div class="start-h"><span class="eyebrow gold">Start here · ${n} of ${steps.length} done</span><button class="x sm" type="button" data-act="startdone" aria-label="Hide these tips">${icon("x")}</button></div>
-    <div class="start-bar"><i style="width:${n / steps.length * 100}%"></i></div>
+    <div class="start-h"><span class="eyebrow gold">Start here · ${n} of ${need.length} done</span><button class="x sm" type="button" data-act="startdone" aria-label="Hide these tips">${icon("x")}</button></div>
+    <div class="start-bar"><i style="width:${n / need.length * 100}%"></i></div>
     <ol>${steps.map(x => `<li class="${x.done ? "done" : ""}">${x.href ? `<a href="${x.href}">` : `<button type="button" data-act="${x.act}">`}
       <span class="tick">${x.done ? icon("check") : ""}</span><span><b>${x.t}</b><small>${x.s}</small></span>${x.done ? "" : icon("chev")}${x.href ? "</a>" : "</button>"}</li>`).join("")}</ol>
     ${importNudge()}
