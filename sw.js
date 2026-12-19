@@ -48,7 +48,7 @@ self.addEventListener("fetch", e => {
   if (url.origin === location.origin) {
     if (req.mode === "navigate") return e.respondWith(networkFirst(req, e));
     if (/\/data\//.test(url.pathname) && url.searchParams.has("h")) return e.respondWith(cacheFirst(req));   // content-hashed: unchanged until the hash changes
-    if (/\/data\/|deals\.json$/.test(url.pathname)) return e.respondWith(freshOrSaved(req, e));
+    if (/\/data\/|(deals|services)\.json$/.test(url.pathname)) return e.respondWith(freshOrSaved(req, e));
     if (/\.(js|css|png|json)$/.test(url.pathname)) return e.respondWith(cacheFirst(req));
     return;
   }

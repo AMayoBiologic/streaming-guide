@@ -1,0 +1,1272 @@
+{
+ "checked": "2026-12-19",
+ "about": "Where to watch sport in Australia, 2026-27 summer and 2027 seasons. Every competition has its sources and the date they were checked. months = calendar months with play; paid = months when seeing every game costs money (defaults to months); start/end = this season's window (YYYY-MM-DD, or YYYY-MM when only the month is known); est = dates are last season's. watch[].cover: all = every game, some = some games.",
+ "groups": [
+  "Australian rules",
+  "Rugby league",
+  "Cricket",
+  "Rugby union",
+  "Football (soccer)",
+  "Motor sport",
+  "Tennis",
+  "More sport"
+ ],
+ "others": {
+  "nbaleaguepass": {
+   "name": "NBA League Pass",
+   "color": "#c9082a"
+  },
+  "mainevent": {
+   "name": "Main Event",
+   "color": "#d4a017"
+  }
+ },
+ "comps": [
+  {
+   "id": "afl",
+   "name": "AFL",
+   "short": "AFL",
+   "sport": "Australian rules",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "paid": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "start": "2027-03-17",
+   "end": "2027-10-02",
+   "seasonNote": "Round 1 is 17 to 21 March 2027. Finals start in early September. The Grand Final is on Saturday 2 October.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live, with no ad breaks during play."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game on Fox Footy, which is being renamed Kayo Footy."
+    },
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "Free games most rounds (in 2026: Thursday and Friday nights, Sunday afternoons and some Sunday nights) and every final. The Grand Final is live only on Seven.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.afl.com.au/news/1636515/afl-2027-fixture-statement",
+    "https://www.afl.com.au/news/1600446/afl-confirms-start-date-for-the-2027-toyota-afl-premiership-season",
+    "https://www.afl.com.au/tv-radio/kayo",
+    "https://www.afl.com.au/finals/broadcast",
+    "https://sevenwestmedia.com.au/wp-content/uploads/2025/11/Seven-welcomes-2026-AFL-fixture.pdf"
+   ],
+   "conf": "high",
+   "caveats": "Seven's 2027 time slots aren't out; the free slots are from 2026. Most Saturday games are on Kayo and Foxtel only.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "aflw",
+   "name": "AFLW",
+   "short": "AFLW",
+   "sport": "Australian rules",
+   "months": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "start": "2027-08",
+   "end": "2027-11",
+   "est": true,
+   "seasonNote": "This season's dates aren't out yet. In 2026 it ran from 9 August to the finals in late November.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "About 42 of the 108 games free in 2026, plus more in each team's home state.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://resources.afl.com.au/afl/document/2026/07/16/60dd224b-1c00-4670-b288-72bbf67a6b38/FAN_2026_0387_AFLW-Fixture-PDF_Digital_FA.pdf",
+    "https://sevenwestmedia.com.au/wp-content/uploads/2025/11/Seven-welcomes-2026-AFL-fixture.pdf"
+   ],
+   "conf": "medium",
+   "caveats": "Based on 2026. The AFL's deal with Seven and Foxtel runs to 2031.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "nrl",
+   "name": "NRL",
+   "short": "NRL",
+   "sport": "Rugby league",
+   "months": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "paid": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "start": "2027-02-28",
+   "end": "2027-10-03",
+   "seasonNote": "Starts in Las Vegas on 28 February 2027 (Australian time). Finals from 9 September. The Grand Final is on Sunday 3 October.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live except the Grand Final, with no ad breaks during play."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game on Fox League (becoming Kayo League), except the Grand Final."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Usually three games a round free (in 2026: Thursday night, Friday night and Sunday afternoon). The Grand Final is only on Nine.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.zerotackle.com/nrl-2027-season-structure-bye-rounds-confirmed-261934/",
+    "https://www.sbs.com.au/news/article/nrl-grand-final-nrlw-koori-knockout-details/6bdkovt26",
+    "https://www.bandt.com.au/dazn-unites-foxtel-kayo-into-kayo-sports/"
+   ],
+   "conf": "high",
+   "caveats": "2027 is the last year of the current deal. Nine's 2027 slots aren't out yet.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "nrlw",
+   "name": "NRLW",
+   "short": "NRLW",
+   "sport": "Rugby league",
+   "months": [
+    7,
+    8,
+    9,
+    10
+   ],
+   "start": "2027-07-01",
+   "end": "2027-10",
+   "seasonNote": "Starts 1 July 2027. Eleven rounds, then three weeks of finals. The Grand Final date isn't confirmed.",
+   "watch": [
+    {
+     "svc": "9now",
+     "cover": "all",
+     "live": true,
+     "note": "Every game free, including the finals (as in 2026).",
+     "free": true
+    },
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game on Fox League."
+    }
+   ],
+   "src": [
+    "https://tvblackbox.com.au/page/2026/07/02/nrlw-returns-for-2026-with-every-match-live-and-free-on-nine/",
+    "https://foxtelgroup.com.au/newsroom/fox-leagues-nrlw-season-kicks-off-tonight-on-kayo-sports"
+   ],
+   "conf": "medium",
+   "caveats": "Coverage is from 2026, under the same deal.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "origin",
+   "name": "State of Origin",
+   "short": "State of Origin",
+   "sport": "Rugby league",
+   "months": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "start": "2027-04-29",
+   "end": "2027-07-07",
+   "seasonNote": "Women: 29 April, 12 May and 27 May 2027. Men: 26 May, 16 June and 7 July.",
+   "watch": [
+    {
+     "svc": "9now",
+     "cover": "all",
+     "live": true,
+     "note": "Every men's and women's game, live and only on Nine.",
+     "free": true
+    },
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": false,
+     "note": "Replays after the game, not live."
+    }
+   ],
+   "src": [
+    "https://www.mediaweek.com.au/where-to-watch-every-state-of-origin-2026-match",
+    "https://www.nrl.com/news/2026/11/22/2027-draw-debrief-womens-origin-to-make-history-in-penrith/",
+    "https://www.zerotackle.com/nrl-2027-season-structure-bye-rounds-confirmed-261934/"
+   ],
+   "conf": "medium",
+   "caveats": "Broadcast detail is from 2026; Nine's live rights run through 2027.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "cricket-tests",
+   "name": "Australia men's Tests",
+   "short": "Men's Tests",
+   "sport": "Cricket",
+   "months": [
+    12,
+    1,
+    3
+   ],
+   "start": "2026-12-09",
+   "end": "2027-03-15",
+   "seasonNote": "Four Tests against New Zealand, 9 December 2026 to 8 January 2027, then a Test against England at the MCG, 11 to 15 March.",
+   "watch": [
+    {
+     "svc": "7plus",
+     "cover": "all",
+     "live": true,
+     "note": "Every home Test, live and free.",
+     "free": true
+    },
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every Test live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every Test on Fox Cricket."
+    }
+   ],
+   "src": [
+    "https://www.cricket.com.au/news/4473637/schedule-revealed-for-2026-27-aussie-summer-of-cricket"
+   ],
+   "conf": "high",
+   "caveats": "The deal with Seven and Foxtel runs to 2031.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "cricket-women",
+   "name": "Australia women's internationals",
+   "short": "Australian women",
+   "sport": "Cricket",
+   "months": [
+    10,
+    2,
+    3
+   ],
+   "start": "2026-10",
+   "end": "2027-03-07",
+   "seasonNote": "T20s against New Zealand on 21, 24 and 26 February 2027, then one-dayers on 1, 5 and 7 March. No women's Test this summer.",
+   "watch": [
+    {
+     "svc": "7plus",
+     "cover": "all",
+     "live": true,
+     "note": "Every game, live and free.",
+     "free": true
+    },
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    }
+   ],
+   "src": [
+    "https://www.cricket.com.au/news/4473637/schedule-revealed-for-2026-27-aussie-summer-of-cricket"
+   ],
+   "conf": "high",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "cricket-white",
+   "name": "Australia men's one-dayers and T20s",
+   "short": "Men's ODIs and T20s",
+   "sport": "Cricket",
+   "months": [
+    11,
+    12
+   ],
+   "start": "2026-11-13",
+   "end": "2026-12-02",
+   "seasonNote": "Against England, 13 November to 2 December 2026. Finished for this summer.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live. Only on Kayo and Foxtel."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    }
+   ],
+   "src": [
+    "https://www.cricket.com.au/news/4473637/schedule-revealed-for-2026-27-aussie-summer-of-cricket"
+   ],
+   "conf": "high",
+   "caveats": "Men's one-dayers and T20s aren't on free TV under the deal to 2031.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "bbl",
+   "name": "Big Bash League",
+   "short": "BBL",
+   "sport": "Cricket",
+   "months": [
+    12,
+    1
+   ],
+   "start": "2026-12-12",
+   "end": "2027-01-26",
+   "seasonNote": "12 December 2026 to the final on 26 January 2027.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "All 44 games live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "All 44 games on Fox Cricket."
+    },
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "30 of the 40 regular-season games and all four finals, free.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.cricket.com.au/news/4534480",
+    "https://wisden.com/series/big-bash-league-2026-27/cricket-news/bbl-2026-27-live-streaming-and-tv-channels"
+   ],
+   "conf": "high",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "wbbl",
+   "name": "Women's Big Bash League",
+   "short": "WBBL",
+   "sport": "Cricket",
+   "months": [
+    10,
+    11,
+    12
+   ],
+   "start": "2026-10-29",
+   "end": "2026-12-05",
+   "seasonNote": "29 October to 5 December 2026. Finished for this summer.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "20 regular-season games and every final, free.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.cricket.com.au/news/4529622/wbbl12-schedule-fixture-announced-womens-big-bash-2026-where-are-scorchers-strikers-sixers-heat-renegades-stars-hurricanes"
+   ],
+   "conf": "high",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "ipl",
+   "name": "Indian Premier League",
+   "short": "IPL",
+   "sport": "Cricket",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "start": "2027-03",
+   "end": "2027-05",
+   "est": true,
+   "seasonNote": "This season's dates aren't out yet. In 2026 it ran from 28 March to 31 May.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "Every game on Fox Cricket."
+    }
+   ],
+   "src": [
+    "https://foxtelgroup.com.au/newsroom/foxtel-group-secures-multi-year-exclusive-broadcast-rights-extension-of-tata-indian-premier-league-mens-t20-tournament",
+    "https://www.wisden.com/series/ipl-2026/cricket-news/ipl-2026-where-to-watch-live-tv-channels-live-score-and-streaming-indian-premier-league"
+   ],
+   "conf": "medium",
+   "caveats": "Foxtel's deal runs 'until at least 2027'. No free option.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "wallabies",
+   "name": "Wallabies Tests",
+   "short": "Wallabies",
+   "sport": "Rugby union",
+   "months": [
+    4,
+    7,
+    8,
+    9
+   ],
+   "start": "2027-04-25",
+   "end": "2027-09-18",
+   "seasonNote": "New Zealand on Anzac Day, 25 April 2027. Argentina 10 and 17 July, New Zealand 31 July, more Tests in August and September before the World Cup.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every Wallabies Test live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Home Tests free on Nine.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.rugby.com.au/news/rugby-australia-agrees-landmark-broadcast-deal-with-nine-202548",
+    "https://www.rugby.com.au/wallabies/news/wallabies-lock-in-2027-bledisloe-cup-rugby-championship-fixtures-ahead-of-home-rugby-world-cup-all-blacks-springboks-argentina-2026929"
+   ],
+   "conf": "medium",
+   "caveats": "Nine and Stan hold the Wallabies to 2030. Whether away Tests are free isn't confirmed.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "rwc2027",
+   "name": "Rugby World Cup 2027",
+   "short": "Rugby World Cup",
+   "sport": "Rugby union",
+   "months": [
+    10,
+    11
+   ],
+   "start": "2027-10-01",
+   "end": "2027-11-13",
+   "seasonNote": "In Australia, 1 October to 13 November 2027.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "All 52 games live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Half the games free, including every Wallabies game.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.world.rugby/news/999956/nine-entertainment-selected-to-broadcast-all-major-world-rugby-tournaments-including-rugby-world-cups-through-to-2029",
+    "https://tvblackbox.com.au/page/2026/10/02/nine-marks-one-year-to-go-to-rugby-world-cup-2027/"
+   ],
+   "conf": "high",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "super-rugby",
+   "name": "Super Rugby Pacific",
+   "short": "Super Rugby",
+   "sport": "Rugby union",
+   "months": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "start": "2027-02-12",
+   "end": "2027-06-26",
+   "seasonNote": "12 February to the final on 26 June 2027.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live. No free games."
+    }
+   ],
+   "src": [
+    "https://rugby.com.au/news/super-rugby-pacific-draw-2027-fixtures-matches-rugby-union-2026914",
+    "https://www.stan.news/super-rugby-pacific-returns-for-its-30th-year-kicking-off-with-the-biggest-rivalry-in-australian-rugby"
+   ],
+   "conf": "medium",
+   "caveats": "'Only on Stan Sport' is confirmed for 2026; the deal runs to 2030.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "epl",
+   "name": "English Premier League",
+   "short": "Premier League",
+   "sport": "Football (soccer)",
+   "months": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "start": "2026-08-22",
+   "end": "2027-05-30",
+   "seasonNote": "22 August 2026 to 30 May 2027. Most games are late at night or early morning here.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    }
+   ],
+   "src": [
+    "https://au.variety.com/2026/tv/news/stan-sport-extends-premier-league-broadcast-deal-40148/",
+    "https://www.premierleague.com/en/news/4468487/dates-for-202627-premier-league-season-confirmed"
+   ],
+   "conf": "high",
+   "caveats": "Stan Sport has it to 2033-34. No free games confirmed for 2026-27.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "aleague-men",
+   "name": "A-League Men",
+   "short": "A-League Men",
+   "sport": "Football (soccer)",
+   "months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "start": "2026-10-16",
+   "end": "2027-06-06",
+   "seasonNote": "16 October 2026 to the Grand Final in early June 2027.",
+   "watch": [
+    {
+     "svc": "paramount",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live, on any plan, including the one with ads."
+    },
+    {
+     "svc": "10",
+     "cover": "some",
+     "live": true,
+     "note": "One game a week free.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.paramountanz.com.au/news/paramount-remains-the-home-of-australian-football/",
+    "https://www.mediaweek.com.au/sports/paramount-plus-extends-a-leagues-deal-three-years",
+    "https://www.comparetv.com.au/guides/is-paramount-plus-worth-it-australia/"
+   ],
+   "conf": "high",
+   "caveats": "Paramount+ and 10 renewed in May 2026 for three seasons.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "aleague-women",
+   "name": "A-League Women",
+   "short": "A-League Women",
+   "sport": "Football (soccer)",
+   "months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "start": "2026-10",
+   "end": "2027-05-16",
+   "seasonNote": "Mid October 2026 to the Grand Final on 15 or 16 May 2027.",
+   "watch": [
+    {
+     "svc": "10",
+     "cover": "all",
+     "live": true,
+     "note": "Every game free on 10's app.",
+     "free": true
+    },
+    {
+     "svc": "paramount",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    }
+   ],
+   "src": [
+    "https://www.paramountanz.com.au/news/paramount-remains-the-home-of-australian-football/",
+    "https://footballaustralia.com.au/news/football-australia-releases-domestic-match-calendar-202627"
+   ],
+   "conf": "high",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "ucl",
+   "name": "UEFA Champions League",
+   "short": "Champions League",
+   "sport": "Football (soccer)",
+   "months": [
+    9,
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "start": "2026-09",
+   "end": "2027-06-05",
+   "seasonNote": "To the final on 5 June 2027. Games are early in the morning here.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live. This is Stan's last season with it."
+    }
+   ],
+   "src": [
+    "https://mumbrella.com.au/stan-retains-uefa-champions-league-exclusivity-until-2027-786386",
+    "https://tvblackbox.com.au/page/2026/11/24/stan-sport-set-to-lose-uefa-champions-league-rights-to-foxtel/"
+   ],
+   "conf": "high",
+   "caveats": "Kayo and Foxtel are the preferred bidders from 2027-28 (not signed yet).",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "f1",
+   "name": "Formula 1",
+   "short": "F1",
+   "sport": "Motor sport",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "start": "2027-03-14",
+   "end": "2027-12-12",
+   "seasonNote": "14 March to 12 December 2027. The Australian Grand Prix is 2 to 4 April.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every practice, qualifying and race live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "The same as Kayo."
+    },
+    {
+     "svc": "10",
+     "cover": "some",
+     "live": true,
+     "note": "The Australian Grand Prix only (free on 10 in 2026).",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://foxtelgroup.com.au/newsroom/kayo-sports-races-ahead-with-extended-formula-1-broadcast-deal-2",
+    "https://www.formula1.com/en/latest/article/formula1-reveals-calendar-for-2027-season-with-10-sprint-events.5J8ePLyjRuMyWEIDNUKgY4",
+    "https://10.com.au/formula-1/articles/how-to-watch-the-formula-1-qatar-airways-australian-grand-prix-on-10/tpa260303kbter"
+   ],
+   "conf": "high",
+   "caveats": "Some races may move or drop. Whether 10 has the 2027 Australian Grand Prix isn't confirmed.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "motogp",
+   "name": "MotoGP",
+   "short": "MotoGP",
+   "sport": "Motor sport",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "start": "2027-03",
+   "end": "2027-11-28",
+   "seasonNote": "Early March to 28 November 2027, with a new Adelaide round in mid November.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every practice, qualifying and race live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "The same as Kayo."
+    }
+   ],
+   "src": [
+    "https://tvblackbox.com.au/page/2026/09/04/motogp-stays-with-kayo-sports-and-foxtel-in-new-rights-deal/",
+    "https://www.motogp.com/en/news/2026/09/25/2027-motogp-calendar-revealed/1092589"
+   ],
+   "conf": "high",
+   "caveats": "No free option found, even for the Australian rounds.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "supercars",
+   "name": "Supercars",
+   "short": "Supercars",
+   "sport": "Motor sport",
+   "months": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "start": "2027-02-26",
+   "end": "2027-11-28",
+   "seasonNote": "26 February to 28 November 2027. Bathurst 1000 is 7 to 10 October.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "Every round live."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "The same as Kayo."
+    },
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "The big rounds free, including Bathurst (five free rounds in 2026).",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.mediaweek.com.au/sports/supercars-signs-record-breaking-broadcast-deals-with-foxtel-and-seven",
+    "https://www.supercars.com/news/supercars-news-2026-championship-broadcast-details-confirmed-seven-foxtel-kayo-free-to-air-rounds",
+    "https://racer.com/2026/11/05/return-of-phillip-island-darwin-night-race-headline-2027-supercars-calendar"
+   ],
+   "conf": "high",
+   "caveats": "Seven's free rounds for 2027 aren't announced.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "tennis-ao",
+   "name": "Australian Open",
+   "short": "Australian Open",
+   "sport": "Tennis",
+   "months": [
+    1
+   ],
+   "start": "2027-01-17",
+   "end": "2027-01-31",
+   "seasonNote": "17 to 31 January 2027.",
+   "watch": [
+    {
+     "svc": "9now",
+     "cover": "all",
+     "live": true,
+     "note": "Every match free.",
+     "free": true
+    },
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every match, in 4K."
+    }
+   ],
+   "src": [
+    "https://www.mediaweek.com.au/sports/nine-serves-up-australian-open-2026-across-9now-and-stan",
+    "https://www.nineforbrands.com.au/summer-of-tennis-2027/"
+   ],
+   "conf": "medium",
+   "caveats": "Coverage is from 2026; Nine hasn't published the 2027 details.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "tennis-rg",
+   "name": "French Open (Roland-Garros)",
+   "short": "French Open",
+   "sport": "Tennis",
+   "months": [
+    5,
+    6
+   ],
+   "start": "2027-05",
+   "end": "2027-06",
+   "est": true,
+   "seasonNote": "Late May to early June. In 2026 it ran 24 May to 7 June.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every match live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Evening sessions and the finals free.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://tvblackbox.com.au/page/2026/05/24/how-to-watch-roland-garros-2026-across-nine-and-stan-sport/",
+    "https://www.nineforbrands.com.au/media-release/wimbledon-remains-with-nine-in-major-multi-year-rights-win/"
+   ],
+   "conf": "medium",
+   "checked": "2026-12-19",
+   "caveats": ""
+  },
+  {
+   "id": "tennis-wim",
+   "name": "Wimbledon",
+   "short": "Wimbledon",
+   "sport": "Tennis",
+   "months": [
+    6,
+    7
+   ],
+   "start": "2027-06",
+   "end": "2027-07",
+   "est": true,
+   "seasonNote": "Late June to mid July. Play runs overnight here.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every match live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Key matches free each night.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.nineforbrands.com.au/media-release/wimbledon-remains-with-nine-in-major-multi-year-rights-win/",
+    "https://www.mediaweek.com.au/television/nine-and-stan-sport-serve-up-wimbledon-2026"
+   ],
+   "conf": "high",
+   "caveats": "Nine has Wimbledon to 2029.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "tennis-uso",
+   "name": "US Open (tennis)",
+   "short": "US Open",
+   "sport": "Tennis",
+   "months": [
+    8,
+    9
+   ],
+   "start": "2027-08",
+   "end": "2027-09",
+   "est": true,
+   "seasonNote": "Late August to mid September. In 2026 it ran 30 August to 13 September.",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every match live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "Some matches free.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://www.nineforbrands.com.au/media-release/wimbledon-remains-with-nine-in-major-multi-year-rights-win/",
+    "https://www.comparetv.com.au/uncategorized/us-open-tennis-live-stream-free-air-tv-guide/"
+   ],
+   "conf": "medium",
+   "caveats": "Nine says it holds all four Grand Slams; the US Open renewal itself wasn't announced.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "nba",
+   "name": "NBA",
+   "short": "NBA",
+   "sport": "More sport",
+   "months": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "start": "2026-10-21",
+   "end": "2027-06",
+   "seasonNote": "21 October 2026 to the Finals in June 2027. Most games are late morning here.",
+   "watch": [
+    {
+     "svc": "disney",
+     "cover": "some",
+     "live": true,
+     "note": "About 7 live games a week on ESPN, plus the playoffs and Finals. ESPN comes with every Disney+ plan."
+    },
+    {
+     "svc": "kayo",
+     "cover": "some",
+     "live": true,
+     "note": "The same ESPN games as Disney+."
+    },
+    {
+     "svc": "prime",
+     "cover": "some",
+     "live": true,
+     "note": "About 66 games a season that aren't on ESPN, mostly weekend mornings."
+    },
+    {
+     "svc": "nbaleaguepass",
+     "cover": "all",
+     "live": true,
+     "note": "The NBA's own app has every game. We haven't checked its price.",
+     "name": "NBA League Pass"
+    }
+   ],
+   "src": [
+    "https://www.basketball.com.au/news/how-to-watch-every-2026-27-nba-game-in-australia",
+    "https://www.disneyplus.com/en-au/explore/articles/where-to-watch-nba",
+    "https://www.disneyplus.com/en-au",
+    "https://mediaweek.com.au/streaming/prime-video-nba-and-wnba-enter-11-year-global-media-rights-agreement"
+   ],
+   "conf": "high",
+   "caveats": "Nothing on free TV.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "nfl",
+   "name": "NFL",
+   "short": "NFL",
+   "sport": "More sport",
+   "months": [
+    9,
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "start": "2026-09-11",
+   "end": "2027-02",
+   "seasonNote": "September 2026 to the Super Bowl in February 2027.",
+   "watch": [
+    {
+     "svc": "7plus",
+     "cover": "some",
+     "live": true,
+     "note": "Free games most weeks, the playoffs and the Super Bowl.",
+     "free": true
+    },
+    {
+     "svc": "disney",
+     "cover": "some",
+     "live": true,
+     "note": "ESPN: at least 6 live games a week, every playoff game and the Super Bowl, plus RedZone."
+    },
+    {
+     "svc": "kayo",
+     "cover": "some",
+     "live": true,
+     "note": "The same ESPN games, without RedZone."
+    }
+   ],
+   "src": [
+    "https://mediaweek.com.au/sports/espn-scores-historic-nfl-melbourne-game-in-expanded-rights-deal",
+    "https://au.variety.com/2026/tv/news/seven-broadcast-rights-for-nfl-season-2026-39044/",
+    "https://www.disneyplus.com/en-au"
+   ],
+   "conf": "high",
+   "caveats": "How many games Seven shows each week isn't stated.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "golf-majors",
+   "name": "Golf majors",
+   "short": "Golf majors",
+   "sport": "More sport",
+   "months": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "start": "2027-04",
+   "end": "2027-07",
+   "est": true,
+   "seasonNote": "The Masters in April, PGA Championship in May, US Open in June, The Open in July. Play runs overnight here.",
+   "watch": [
+    {
+     "svc": "kayo",
+     "cover": "all",
+     "live": true,
+     "note": "All four rounds of all four majors."
+    },
+    {
+     "svc": "foxtel",
+     "cover": "all",
+     "live": true,
+     "note": "The same, on Fox Sports."
+    }
+   ],
+   "src": [
+    "https://www.mediaweek.com.au/news/kayo-sports-secures-global-sports-partnerships-in-2026-lineup",
+    "https://www.golfaustralia.com.au/news/your-2026-open-championship-viewing-guide-627349"
+   ],
+   "conf": "medium",
+   "caveats": "Based on 2026; no 2027 deal terms published. None of the four is on free TV.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "super-netball",
+   "name": "Super Netball",
+   "short": "Super Netball",
+   "sport": "More sport",
+   "months": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "start": "2027-04-10",
+   "end": "2027-07",
+   "seasonNote": "10 April to 11 July 2027, then finals (dates not confirmed).",
+   "watch": [
+    {
+     "svc": "stansport",
+     "cover": "all",
+     "live": true,
+     "note": "Every game live."
+    },
+    {
+     "svc": "9now",
+     "cover": "some",
+     "live": true,
+     "note": "At least two games a week free, and the finals.",
+     "free": true
+    }
+   ],
+   "src": [
+    "https://netball.com.au/news/new-broadcast-deal-delivers-fans",
+    "https://www.mediaweek.com.au/nine-netball-australia-rights-five-year-deal/"
+   ],
+   "conf": "medium",
+   "caveats": "New deal with Nine from 2027; it's no longer on Kayo. Some reports say every game is free on 9Now.",
+   "checked": "2026-12-19"
+  },
+  {
+   "id": "ufc",
+   "name": "UFC",
+   "short": "UFC",
+   "sport": "More sport",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "start": "2026-01",
+   "end": "2027-12",
+   "seasonNote": "Events most weekends, all year. Main fights are usually Sunday late morning or midday here.",
+   "watch": [
+    {
+     "svc": "paramount",
+     "cover": "some",
+     "live": true,
+     "note": "Every Fight Night in full, and the early fights of the big numbered events."
+    },
+    {
+     "svc": "10",
+     "cover": "some",
+     "live": true,
+     "note": "Some events free.",
+     "free": true
+    },
+    {
+     "svc": "mainevent",
+     "cover": "some",
+     "live": true,
+     "note": "The main fights of numbered events (such as UFC 330) are pay-per-view, bought one at a time through Kayo or Foxtel.",
+     "name": "Main Event"
+    }
+   ],
+   "src": [
+    "https://www.ufc.com/news/how-to-watch-ufc-in-australia-2026",
+    "https://mumbrella.com.au/network-10-brings-ufc-to-free-to-air-in-2026-905382",
+    "https://www.mediaweek.com.au/streaming-2/ufc-and-paramount-extend-their-partnership"
+   ],
+   "conf": "high",
+   "caveats": "Paramount's deal started 1 January 2026 for seven years.",
+   "checked": "2026-12-19"
+  }
+ ]
+}

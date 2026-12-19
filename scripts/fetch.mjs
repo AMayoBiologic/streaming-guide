@@ -48,7 +48,7 @@ async function api(path, params = {}) {
   throw new Error(`TMDB kept failing for ${path}`);
 }
 
-const services = JSON.parse(await fs.readFile(new URL("../services.json", import.meta.url), "utf8"));
+const services = JSON.parse(await fs.readFile(new URL("../services.json", import.meta.url), "utf8")).filter(s => !s.sport);   // sport services (Kayo, Stan Sport) have no film or TV catalogue: the app reads them from services.json itself
 const titles = new Map();
 const wide = new Set();      // "key|service" first found by the wider passes: already there, not new arrivals
 

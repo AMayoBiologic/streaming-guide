@@ -25,7 +25,7 @@
 window.EARLY = {man: fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null)};
 EARLY.cat = EARLY.man.then(m => fetch(m?.catalogue ? "data/catalogue.json?h=" + m.catalogue : "data/catalogue.json", {cache: m?.catalogue ? "default" : "no-cache"})).then(r => r.json());
 </script>
-<link rel="stylesheet" href="style.css?v=20261219224240">
+<link rel="stylesheet" href="style.css?v=20261219224413">
 </head>
 <body>
 <main id="app"><div class="boot" aria-label="Loading" role="status">
