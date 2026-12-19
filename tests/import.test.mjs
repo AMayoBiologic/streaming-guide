@@ -32,6 +32,8 @@ const T = [
   {t: "s", i: 2316, n: "The Office", y: 2005, v: 4000, s: ["netflix"]},
   {t: "s", i: 2996, n: "The Office", y: 2001, v: 1200, s: ["binge"]},
   {t: "m", i: 98, n: "Gladiator II", y: 2024, v: 3000, s: []},
+  {t: "m", i: 324552, n: "John Wick: Chapter 2", y: 2017, v: 14000, s: ["netflix"]},
+  {t: "m", i: 603692, n: "John Wick: Chapter 4", y: 2023, v: 7000, s: ["netflix"]},
 ];
 const key = t => t.t + t.i;
 const idx = IMP.makeIndex(T);
@@ -116,6 +118,12 @@ test("match: Netflix items find the right titles", () => {
   assert.equal(m["Some Film Nobody Has Heard Of"], null);
 });
 
+test("matchAll: films sharing a name before the colon stay films; a real show stays a show", () => {
+  const r = IMP.readFile('Title,Date\n"John Wick: Chapter 2",1/12/2026\n"John Wick: Chapter 4",2/12/2026\n"Our Planet: One Planet",3/12/2026\n"Our Planet: Frozen Worlds",4/12/2026\n', "n.csv");
+  const got = IMP.matchAll(idx, r.items).map(x => [x.item.name, x.m?.t?.n]);
+  assert.deepEqual(got, [["John Wick: Chapter 2", "John Wick: Chapter 2"], ["John Wick: Chapter 4", "John Wick: Chapter 4"], ["Our Planet", "Our Planet"]]);
+});
+
 test("match: year, type, IMDb id and ambiguity", () => {
   assert.equal(IMP.match(idx, {name: "Dune", year: 1984, type: "m"}).t.y, 1984);
   assert.equal(IMP.match(idx, {name: "Dune", year: 2021, type: "m"}).t.y, 2021);
@@ -126,6 +134,8 @@ test("match: year, type, IMDb id and ambiguity", () => {
   assert.equal(office.options.length, 2);                                          // no year, close in fame: ask
   assert.equal(IMP.match(idx, {src: "netflix", kind: "show", name: "The Office (U.S.)"}).t.y, 2005);   // only one on Netflix
   assert.equal(IMP.match(idx, {name: "Squid Game", type: "m"}), null);             // a show isn't a film
+  const twoOffices = [{t: "s", i: 1, n: "Kingdom", y: 2019, v: 1300, eps: [6, 6]}, {t: "s", i: 2, n: "Kingdom", y: 2014, v: 900, eps: [10, 10, 10]}];
+  assert.equal(IMP.match(IMP.makeIndex(twoOffices), {src: "imdb", kind: "show", name: "Kingdom", seen: {se: 3, ep: 1}}).t.y, 2014);   // only one has a season 3
 });
 
 test("Letterboxd: watched, ratings and watchlist plan together without duplicates", () => {

@@ -131,7 +131,7 @@ const IMP = (() => {
   /* ---------- Netflix titles ---------- */
   // "Show: Season 2: Episode" (also Series, Part, Volume, Book, Collection, Limited Series, Miniseries, and
   // "Stranger Things: Stranger Things 4: Chapter One"). Returns {show, season, episode} or null for a film.
-  const MARK = /^(?:season|series|part|volume|vol\.?|book|collection|chapter|temporada|saison|staffel)\s+(\d+)\b/i;
+  const MARK = /^(?:season|series|part|volume|vol\.?|book|collection|temporada|saison|staffel)\s+(\d+)\b/i;
   const LIMITED = /^(?:the )?(?:limited series|miniseries|mini-series|mini series)$/i;
   function splitNetflix(title) {
     const seg = String(title || "").split(": ").map(s => s.trim());
@@ -152,7 +152,7 @@ const IMP = (() => {
     const h = Object.keys(rows[0] || {}), tc = h.includes("Title") ? "Title" : h[0], dc = h.includes("Date") ? "Date" : h[1];
     const order = dateOrder(rows.map(r => r[dc]));
     const shows = new Map(), loose = [];
-    const showOf = name => { const k = norm(name); if (!shows.has(k)) shows.set(k, {src: "netflix", kind: "show", type: "s", name, seasons: {}, loose: new Set(), d: null, rows: 0}); return shows.get(k); };
+    const showOf = name => { const k = norm(name); if (!shows.has(k)) shows.set(k, {src: "netflix", kind: "show", type: "s", name, seasons: {}, loose: new Set(), parts: [], d: null, rows: 0}); return shows.get(k); };
     for (const r of rows) {
       const title = String(r[tc] || "").trim(); if (!title) continue;
       const d = isoDate(r[dc], order), sp = splitNetflix(title);
@@ -166,13 +166,16 @@ const IMP = (() => {
     for (const x of loose) {
       const i = x.title.indexOf(": "), head = i > 0 ? x.title.slice(0, i) : null;
       if (head && (firstPart.get(norm(head)).size > 1 || shows.has(norm(head)))) {
-        const s = showOf(head); s.loose.add(norm(x.title.slice(i + 2))); s.rows++; if (x.d && (!s.d || x.d > s.d)) s.d = x.d; continue;
+        const s = showOf(head); s.loose.add(norm(x.title.slice(i + 2))); s.parts.push(x); s.rows++; if (x.d && (!s.d || x.d > s.d)) s.d = x.d; continue;
       }
       const k = norm(x.title), f = films.get(k);
       if (f) { if (x.d && (!f.d || x.d > f.d)) f.d = x.d; continue; }
       films.set(k, {src: "netflix", kind: "watched", type: null, name: x.title, alt: head, d: x.d});
     }
-    return [...films.values(), ...[...shows.values()].map(s => ({...s, seen: seenOf(s)}))];
+    // A group with no season numbers may be a film series instead ("John Wick: Chapter 2", "John Wick: Chapter 4"):
+    // it keeps its rows so matchAll can try them as films.
+    return [...films.values(), ...[...shows.values()].map(s => ({...s, seen: seenOf(s), films: Object.keys(s.seasons).length ? null : s.parts.map(x => ({src: "netflix", kind: "watched", type: null, name: x.title, d: x.d}))}))]
+      .map(x => { delete x.parts; return x; });
   }
   // A show's furthest point: the latest season seen and how many of its episodes; or, with no season
   // numbers, how many episodes in all.
@@ -284,6 +287,7 @@ const IMP = (() => {
         else return c.every(t => t.y) ? null : {options: rank(c).slice(0, 4)};
       }
       if (c.length === 1) return {t: c[0]};
+      if (item.seen?.se > 1) { const fit = c.filter(t => (t.eps?.length || t.ss || 99) >= item.seen.se); if (fit.length === 1) return {t: fit[0]}; if (fit.length) c = fit; }   // seen season 4: not the one with 2
       if (item.src === "netflix") { const nf = c.filter(t => (t.s || []).includes("netflix")); if (nf.length === 1) return {t: nf[0]}; if (nf.length > 1) c = nf; }
       const r = rank(c);
       if ((r[0].v || 0) >= 20 * Math.max(1, r[1].v || 0)) return {t: r[0]};
@@ -294,6 +298,19 @@ const IMP = (() => {
     return tryName(item.name, type) || (item.alt ? tryName(item.alt, type || (item.src === "netflix" ? "s" : null)) : null);
   }
   const rank = c => [...c].sort((a, b) => (b.v || 0) - (a.v || 0));
+  // Every item -> [{item, m}]. A Netflix group with no season numbers whose rows are mostly films by their
+  // full names becomes those films; otherwise it stays one show.
+  function matchAll(index, items) {
+    const out = [];
+    for (const item of items) {
+      if (item.films?.length) {
+        const fm = item.films.map(f => ({item: f, m: match(index, {...f, type: "m"})}));
+        if (fm.filter(x => x.m).length * 2 >= fm.length) { out.push(...fm.map(x => x.m ? x : {item: x.item, m: match(index, x.item)})); continue; }
+      }
+      out.push({item, m: match(index, item)});
+    }
+    return out;
+  }
 
   /* ---------- plan ---------- */
   // Where a show is up to. Netflix's "Part 3" may be TMDB's season 2, so anything past the last aired
@@ -370,6 +387,6 @@ const IMP = (() => {
     return n;
   }
 
-  return {HELP, norm, keys, dateOrder, isoDate, lbStars, imdbStars, fromLetterboxd, fromImdb, detect, splitNetflix, fromNetflix, readFile, unzip, zipPick, makeIndex, match, progress, plan, apply};
+  return {HELP, norm, keys, dateOrder, isoDate, lbStars, imdbStars, fromLetterboxd, fromImdb, detect, splitNetflix, fromNetflix, readFile, unzip, zipPick, makeIndex, match, matchAll, progress, plan, apply};
 })();
 if (typeof module !== "undefined") module.exports = IMP;

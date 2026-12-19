@@ -2837,6 +2837,7 @@ async function importRead(files) {
     }
   }
   busy.forEach(b => b.disabled = false);
+  if (!sheet.open || !$(".sheet.imps", sheet)) return;
   if (!items.length) {
     const why = bad.some(b => b[1] === "nozip") ? "This browser can't open zip files. In Files, tap the zip once to open it, then choose watched.csv, ratings.csv and watchlist.csv from the folder it makes."
       : bad.some(b => b[1] === "empty") && bad.length === 1 ? "That file is empty."
@@ -2846,8 +2847,9 @@ async function importRead(files) {
   impMsg(`<p class="imp-busy"><span class="spin" aria-hidden="true"></span>Matching ${plural(items.length, "title")} with what's streaming…</p>`);
   await new Promise(r => setTimeout(r, 30));
   try { await loadAll(); } catch (e) {}
+  if (!sheet.open || !$(".sheet.imps", sheet)) return;            // closed while reading: don't pop back up
   const index = IMP.makeIndex(DATA.byKey.values());
-  const res = items.map(item => ({item, m: IMP.match(index, item)}));
+  const res = IMP.matchAll(index, items);
   const srcs = [...new Set([...kinds].map(impSrcOf))];
   IMPS = {...IMPS, src: srcs.length === 1 ? srcs[0] : IMPS?.src, srcs, items, res, picks: new Map(), off: new Set(), skipped, bad: bad.filter(b => b[1] !== "empty").map(b => b[0])};
   importReview();
@@ -2867,7 +2869,7 @@ function impState() {
   return {ops, ask, asked, missing, matched: ops.length, found: ops.length + ask.size + missing.size};
 }
 const IMP_GROUPS = [["going", "Shows you're part-way through"], ["finished", "Shows you've finished"], ["watched", "Films watched"], ["rating", "Star ratings"], ["want", "Watchlist"]];
-const impStars = r => `<span class="imp-stars" aria-label="${r} star${r > 1 ? "s" : ""}">${"★".repeat(r)}<i aria-hidden="true">${"★".repeat(5 - r)}</i></span>`;
+const impStars = r => `<span class="imp-stars" role="img" aria-label="${r} star${r > 1 ? "s" : ""}">${"★".repeat(r)}<i aria-hidden="true">${"★".repeat(5 - r)}</i></span>`;
 function impLine(op) {
   const t = op.t, yr = t.y ? ` · ${t.y}` : "", kind = t.t === "s" ? "Show" : "Film";
   const sub = op.kind === "going" || (op.kind === "rating" && op.show) ? `Up to S${op.show.se} E${op.show.ep}${op.show.caught ? ", up to date" : ""}`
