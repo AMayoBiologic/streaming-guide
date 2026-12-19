@@ -218,6 +218,16 @@ dialog[open]{display:flex;align-items:center;justify-content:center;padding:24px
 .stats b{font-family:var(--display);font-size:1.7rem;font-weight:900;line-height:1}
 .stats span{font-size:.75rem;color:var(--muted)}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.reset{background:transparent;border:1px solid var(--line);gap:0;padding:6px 18px}
+.reset .eyebrow{padding:10px 0 4px}
+.resetrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.reset .eyebrow + .resetrow{border-top:0}
+.resetrow b{font-weight:600}
+.resetrow p{margin-top:2px}
+.resetrow .btn{flex:none;min-width:112px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.danger{color:#ff6b6b;border-color:color-mix(in srgb,#ff6b6b 40%,var(--line))}
+.btn[data-armed]{background:#ff4d4d;border-color:#ff4d4d;color:#fff}
 .copyline{display:flex;gap:8px}
 .copyline input{flex:1;min-width:0;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:.85rem}
 

@@ -457,12 +457,30 @@ function profileSheet() {
       <div class="btnrow">
         <button class="btn" type="button" id="edit">Genres and services</button>
         <button class="btn" type="button" id="switch">Switch person</button>
-        ${p.seen.length || p.hidden.length ? `<button class="btn quiet" type="button" id="reset">Bring back seen and hidden</button>` : ""}
+      </div>
+      <div class="panel reset"><span class="eyebrow">Reset</span>
+        <div class="resetrow"><div><b>Bring back seen and hidden</b><p class="muted small">Titles you marked Seen it or Not for me show up again.</p></div>
+          <button class="btn" type="button" data-reset="marks"${p.seen.length || p.hidden.length ? "" : " disabled"}>Bring back</button></div>
+        <div class="resetrow"><div><b>Reset my preferences</b><p class="muted small">Clears your genres, services, list and marks, then lets you pick again. Your name stays.</p></div>
+          <button class="btn" type="button" data-reset="prefs">Reset</button></div>
+        <div class="resetrow"><div><b>Start over on this device</b><p class="muted small">Removes every profile here, including any shared with you.</p></div>
+          <button class="btn danger" type="button" data-reset="all">Start over</button></div>
       </div>
     </div>`);
   sheet.querySelector("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
   sheet.querySelector("#switch").onclick = () => { sheet.close(); S.current = null; save(); route(); };
-  sheet.querySelector("#reset")?.addEventListener("click", () => { p.seen = []; p.hidden = []; save(); sheet.close(); draw(); });
+  // Every reset asks for a second tap, so one stray touch can't wipe anything.
+  sheet.querySelector(".reset").onclick = e => {
+    const b = e.target.closest("[data-reset]"); if (!b || b.disabled) return;
+    if (!b.dataset.armed) {
+      sheet.querySelectorAll("[data-armed]").forEach(x => { delete x.dataset.armed; x.textContent = x.dataset.label; });
+      b.dataset.label = b.textContent; b.dataset.armed = 1; b.textContent = "Tap again"; return;
+    }
+    const what = b.dataset.reset;
+    if (what === "marks") { p.seen = []; p.hidden = []; save(); sheet.close(); draw(); }
+    if (what === "prefs") { Object.assign(p, {genres: [], owned: [], list: [], seen: [], hidden: [], setup: false}); save(); sheet.close(); route(); }
+    if (what === "all") { S = {profiles: [], current: null, together: false}; save(); sheet.close(); route(); }
+  };
   sheet.querySelector("#share").onclick = async () => {
     const url = link(), note = sheet.querySelector("#shared");
     try {
