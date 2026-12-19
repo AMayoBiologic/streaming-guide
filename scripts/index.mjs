@@ -3,6 +3,8 @@
 // Also marks titles you can rent or buy. Loaded by the app only when someone searches.
 // Run: TMDB_API_KEY=... node scripts/index.mjs
 import fs from "node:fs/promises";
+import {createRequire} from "node:module";
+const COL = createRequire(import.meta.url)("../collections.js");
 
 const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY."); process.exit(1); }
@@ -12,8 +14,10 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
 const TODAY = ymd(new Date());
 const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// TMDB_BASE points the script at a stand-in for testing (scripts/mock-tmdb.mjs); the real run never sets it.
+const BASE = process.env.TMDB_BASE || "https://api.themoviedb.org/3";
 async function api(path, params = {}) {
-  const u = new URL("https://api.themoviedb.org/3" + path);
+  const u = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   if (!BEARER) u.searchParams.set("api_key", KEY);
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -181,3 +185,13 @@ for (const t of cat.titles) {
 }
 await fs.writeFile(CAT, JSON.stringify(cat));
 console.log(`Catalogue: ${more} more service listings filled in.`);
+
+// Film series (data/collections.json, written by fetch.mjs): where each part streams, from this week's catalogue and index.
+const COLS = new URL("../data/collections.json", import.meta.url);
+try {
+  const cols = JSON.parse(await fs.readFile(COLS, "utf8"));
+  const svcOf = COL.servicesFrom(cat.titles, out);
+  COL.refill(cols.c || [], k => { const w = svcOf(k); return w || (all.get(k) ? {s: order.filter((id, i) => all.get(k).m & (1 << i)), rb: all.get(k).rb} : null); });
+  await fs.writeFile(COLS, JSON.stringify(cols));
+  console.log(`Collections: services filled in for ${(cols.c || []).length} series.`);
+} catch (e) { if (e.code !== "ENOENT") console.warn(`! Collections not updated: ${e.message}`); }

@@ -3,6 +3,8 @@
 // Run: TMDB_API_KEY=... node scripts/fetch.mjs
 import fs from "node:fs/promises";
 import zlib from "node:zlib";
+import {createRequire} from "node:module";
+const COL = createRequire(import.meta.url)("../collections.js");
 
 const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token)."); process.exit(1); }
@@ -27,8 +29,10 @@ const TODAY = ymd(new Date());
 const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// TMDB_BASE points the script at a stand-in for testing (scripts/mock-tmdb.mjs); the real run never sets it.
+const BASE = process.env.TMDB_BASE || "https://api.themoviedb.org/3";
 async function api(path, params = {}) {
-  const u = new URL("https://api.themoviedb.org/3" + path);
+  const u = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   if (!BEARER) u.searchParams.set("api_key", KEY);
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -166,7 +170,8 @@ for (const t of titles.values()) for (const id of t.s) fetched.s[id] = (fetched.
 //     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key.
 //   Cache version: films 4, series 5 (series moved to 5 when episode lengths became the median runtime, so each
 //   series is read again once; films keep their v4 entries).
-const CACHE_V = {m: 5, s: 6};          // films bumped once to pick up their country
+//   Films also keep co = the TMDB collection (film series) they belong to, if any; it lands in the catalogue too.
+const CACHE_V = {m: 6, s: 6};          // films bumped to 5 for their country, to 6 for their collection (each film read once more)
 const DETAILS = new URL("../data/details.json", import.meta.url);
 const SHARDS = new URL("../data/t/", import.meta.url);
 await fs.mkdir(SHARDS, {recursive: true});
@@ -207,7 +212,8 @@ async function worker() {
       const nx = d.next_episode_to_air;
       const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
       const oc = d.origin_country?.[0] || d.production_countries?.[0]?.iso_3166_1 || "";   // films have no origin_country
-      cache[k] = movie ? {v: CACHE_V.m, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {}), ...(oc ? {oc} : {})}
+      const co = movie && Number.isInteger(d.belongs_to_collection?.id) ? d.belongs_to_collection.id : 0;
+      cache[k] = movie ? {v: CACHE_V.m, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {}), ...(oc ? {oc} : {}), ...(co ? {co} : {})}
         : {v: CACHE_V.s, at: TODAY, ...(im ? {im} : {}), ...(oc ? {oc} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
            er: Math.min(70, episodeLength(d)), ...(lengthGuessed(d) ? {erg: 1} : {}),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
@@ -224,7 +230,7 @@ await Promise.all(Array.from({length: 8}, worker));
 // IMDb ratings from IMDb's public dataset (title.ratings.tsv.gz, refreshed daily by IMDb), matched on the IMDb id TMDB gives.
 const imdb = new Map();
 try {
-  const r = await fetch("https://datasets.imdbws.com/title.ratings.tsv.gz");
+  const r = await fetch(process.env.IMDB_RATINGS || "https://datasets.imdbws.com/title.ratings.tsv.gz");
   if (!r.ok) throw new Error(`IMDb ratings: ${r.status}`);
   const want = new Set(Object.values(cache).map(d => d.im).filter(Boolean));
   const text = new TextDecoder().decode(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())));
@@ -246,6 +252,44 @@ for (const [k, t] of titles) {
   if (ir && ir[1] >= 50) { t.ir = ir[0]; t.iv = ir[1]; }
 }
 
+// Film series (TMDB collections): data/collections.json, for "Part 2 of 8" on a title page, the series sheet and Search.
+// Each collection's parts are read once a month (cached in details.json as "c<id>": name, art, every part id, and the
+// parts kept by COL.partsOf), or sooner when a catalogue film names a collection whose cached parts don't list it.
+// Services come from the catalogue, else last week's search index; scripts/index.mjs fills them in again from this week's.
+// If far fewer series come out than last time (TMDB having a bad day), the old file stays.
+const COLS_V = 1, COLS_FILE = new URL("../data/collections.json", import.meta.url);
+const colFilms = new Map();                                    // collection id → catalogue films in it
+for (const [k, t] of titles) if (t.t === "m" && Number.isInteger(t.co)) { if (!colFilms.has(t.co)) colFilms.set(t.co, []); colFilms.get(t.co).push(k); }
+const colStale = id => { const c = cache["c" + id];
+  if (!c || c.v !== COLS_V || daysAgo(c.at || "2000-01-01") >= 30) return true;
+  return daysAgo(c.at) >= 7 && colFilms.get(id).some(k => !c.all.includes(Number(k.slice(1))));
+};
+const colTodo = [...colFilms.keys()].filter(colStale);
+console.log(`Collections: ${colFilms.size} in the catalogue, ${colTodo.length} to fetch`);
+await Promise.all(Array.from({length: 8}, async () => {
+  while (colTodo.length) {
+    const id = colTodo.pop();
+    try {
+      const d = await api(`/collection/${id}`, {language: "en-AU"});
+      cache["c" + id] = {v: COLS_V, at: TODAY, n: d.name || "", p: d.poster_path || null, b: d.backdrop_path || null,
+        all: (d.parts || []).map(x => x.id).filter(Number.isInteger), parts: COL.partsOf(d)};
+    } catch (e) { /* keep last month's copy, if any */ }
+  }
+}));
+for (const k of Object.keys(cache)) if (k[0] === "c" && !colFilms.has(Number(k.slice(1)))) delete cache[k];   // series no longer in the catalogue
+let allIndex = null;
+try { allIndex = JSON.parse(await fs.readFile(new URL("../data/all.json", import.meta.url), "utf8")); } catch {}
+const collections = COL.build([...colFilms.keys()].map(id => cache["c" + id] && cache["c" + id].n ? {id, ...cache["c" + id]} : null).filter(Boolean),
+  COL.servicesFrom([...titles.values()], allIndex), TODAY);
+let colsKeep = false;
+{
+  let prev = null; try { prev = JSON.parse(await fs.readFile(COLS_FILE, "utf8")); } catch {}
+  const was = prev?.c?.length || 0;
+  if (was && collections.length < was * 0.8 && process.env.ALLOW_DROP !== "1") {
+    colsKeep = true; console.warn(`! Collections: ${collections.length} series, last time ${was}; keeping the old file.`);
+  } else console.log(`Collections: ${collections.length} series of two or more films (${collections.reduce((n, c) => n + c.parts.length, 0)} films)`);
+}
+
 // When each title first showed up on each service. The first run is the baseline, so only later arrivals count as new.
 const SEEN = new URL("../data/seen.json", import.meta.url);
 let seen = null;
@@ -262,6 +306,7 @@ for (const [k, t] of titles) {
 await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
 await fs.writeFile(DETAILS, JSON.stringify(cache));
 await fs.writeFile(SEEN, JSON.stringify(seen));
+if (!colsKeep) await fs.writeFile(COLS_FILE, JSON.stringify({v: 1, updated: TODAY, c: collections}));
 for (const [n, sh] of Object.entries(shards)) await fs.writeFile(new URL(`${n}.json`, SHARDS), JSON.stringify(sh));
 const out = {
   updated: TODAY, sample: false, region: REGION, genres: GENRES, newSince: seen.base, fetched,
