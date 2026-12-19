@@ -20,7 +20,11 @@
         "p": 28.99
       }
     ],
-    "trial": 0
+    "trial": 0,
+    "open": "https://www.netflix.com/search?q={q}",
+    "join": "https://www.netflix.com/signup",
+    "cancel": "https://www.netflix.com/cancelplan",
+    "keeps": true
   },
   {
     "id": "stan",
@@ -43,7 +47,11 @@
         "p": 23.99
       }
     ],
-    "trial": 0
+    "trial": 0,
+    "open": "https://play.stan.com.au/search?q={q}",
+    "join": "https://www.stan.com.au/signup",
+    "cancel": "https://help.stan.com.au/hc/en-us/articles/202759790-How-do-I-cancel-my-Stan-account",
+    "keeps": true
   },
   {
     "id": "disney",
@@ -68,14 +76,17 @@
         "y": 249.99
       }
     ],
-    "trial": 0
+    "trial": 0,
+    "join": "https://www.disneyplus.com/en-au/sign-up",
+    "cancel": "https://help.disneyplus.com/en-GB/article/disneyplus-en-au-cancel",
+    "keeps": true
   },
   {
     "id": "hbomax",
     "name": "HBO Max",
     "color": "#b48cff",
     "from": 11.99,
-    "tiers": "$11.99 with ads · $15.99 standard · $21.99 premium · yearly from $119.99",
+    "tiers": "$11.99 with ads · $16.99 standard · $23.99 premium · yearly from $119.99",
     "match": "^(HBO )?Max$",
     "plans": [
       {
@@ -85,27 +96,30 @@
       },
       {
         "n": "Standard",
-        "p": 15.99,
-        "y": 159.99
+        "p": 16.99,
+        "y": 169.99
       },
       {
         "n": "Premium",
-        "p": 21.99,
-        "y": 219.99
+        "p": 23.99,
+        "y": 239.99
       }
     ],
-    "trial": 0
+    "trial": 0,
+    "join": "https://www.hbomax.com/au/en",
+    "cancel": "https://help.hbomax.com/au-en/answer/detail/000002526",
+    "keeps": true
   },
   {
     "id": "binge",
     "name": "Binge",
     "color": "#ff9a3d",
     "from": 10,
-    "tiers": "$10 basic · $19 standard · $22 premium · yearly from $79 · 7-day free trial",
+    "tiers": "$10 basic with ads · $19 standard · $22 premium · yearly from $79 · 7-day free trial",
     "match": "^Binge$",
     "plans": [
       {
-        "n": "Basic",
+        "n": "Basic with ads",
         "p": 10,
         "y": 79
       },
@@ -120,14 +134,17 @@
         "y": 179
       }
     ],
-    "trial": 7
+    "trial": 7,
+    "join": "https://binge.com.au/signup",
+    "cancel": "https://binge.com.au/en-AU/help/articles/31655274083229-how-do-i-cancel-binge",
+    "keeps": true
   },
   {
     "id": "prime",
     "name": "Prime Video",
     "color": "#6fd3ff",
     "from": 12.99,
-    "tiers": "$12.99 a month or $99 a year, as part of Amazon Prime · 30-day free trial",
+    "tiers": "$12.99 a month or $99 a year, as part of Amazon Prime · with ads (ad-free +$2.99 a month) · 30-day free trial",
     "match": "^Amazon Prime Video( with Ads)?$",
     "plans": [
       {
@@ -136,7 +153,10 @@
         "y": 99
       }
     ],
-    "trial": 30
+    "trial": 30,
+    "open": "https://www.primevideo.com/search?phrase={q}",
+    "join": "https://www.amazon.com.au/prime",
+    "cancel": "https://www.amazon.com.au/prime"
   },
   {
     "id": "apple",
@@ -152,7 +172,11 @@
         "y": 159.99
       }
     ],
-    "trial": 7
+    "trial": 7,
+    "open": "https://tv.apple.com/au/search?term={q}",
+    "join": "https://tv.apple.com/au/channel/tvs.sbd.4000",
+    "cancel": "https://apps.apple.com/account/subscriptions",
+    "keeps": true
   },
   {
     "id": "paramount",
@@ -178,7 +202,10 @@
         "y": 159.99
       }
     ],
-    "trial": 7
+    "trial": 7,
+    "join": "https://www.paramountplus.com/au/account/signup/pickplan/",
+    "cancel": "https://www.paramountplus.com/au/account/",
+    "keeps": true
   },
   {
     "id": "foxtel",
@@ -201,7 +228,10 @@
         "p": 104
       }
     ],
-    "trial": 10
+    "trial": 10,
+    "join": "https://www.foxtel.com.au/now/index.html",
+    "cancel": "https://www.foxtel.com.au/now/my-account.html",
+    "keeps": true
   },
   {
     "id": "britbox",
@@ -217,7 +247,10 @@
         "y": 139.99
       }
     ],
-    "trial": 7
+    "trial": 7,
+    "join": "https://www.britbox.com/au/account/signup",
+    "cancel": "https://help.britbox.com/hc/en-us/articles/360042977193-How-do-I-cancel",
+    "keeps": true
   },
   {
     "id": "hayu",
@@ -233,7 +266,8 @@
         "y": 79.99
       }
     ],
-    "trial": 7
+    "trial": 7,
+    "join": "https://www.hayu.com/signup"
   },
   {
     "id": "docplay",
@@ -249,14 +283,16 @@
         "y": 99.99
       }
     ],
-    "trial": 14
+    "trial": 14,
+    "join": "https://www.docplay.com/signup",
+    "cancel": "https://www.docplay.com/help"
   },
   {
     "id": "crunchyroll",
     "name": "Crunchyroll",
     "color": "#ff7b1c",
     "from": 11.99,
-    "tiers": "$11.99 Fan · $14.99 Mega Fan",
+    "tiers": "$11.99 Fan · $14.99 Mega Fan · 7-day free trial",
     "match": "^Crunchyroll$",
     "plans": [
       {
@@ -268,7 +304,11 @@
         "p": 14.99
       }
     ],
-    "trial": 0
+    "trial": 7,
+    "open": "https://www.crunchyroll.com/search?q={q}",
+    "join": "https://www.crunchyroll.com/premium",
+    "cancel": "https://help.crunchyroll.com/hc/en-us/articles/46070271612820-How-can-I-cancel-my-Premium-Membership",
+    "keeps": true
   },
   {
     "id": "iview",
@@ -277,7 +317,9 @@
     "from": 0,
     "free": true,
     "tiers": "Free · sign-in needed",
-    "match": "^ABC ?iview$"
+    "match": "^ABC ?iview$",
+    "open": "https://iview.abc.net.au/search?q={q}",
+    "join": "https://iview.abc.net.au/"
   },
   {
     "id": "sbs",
@@ -286,7 +328,9 @@
     "from": 0,
     "free": true,
     "tiers": "Free with ads · sign-in needed",
-    "match": "^SBS ?On ?Demand$"
+    "match": "^SBS ?On ?Demand$",
+    "open": "https://www.sbs.com.au/ondemand/search?query={q}",
+    "join": "https://www.sbs.com.au/ondemand/"
   },
   {
     "id": "7plus",
@@ -294,8 +338,10 @@
     "color": "#ff5c8a",
     "from": 0,
     "free": true,
-    "tiers": "Free with ads",
-    "match": "^7 ?plus$"
+    "tiers": "Free with ads · free account needed",
+    "match": "^7 ?plus$",
+    "open": "https://7plus.com.au/search?q={q}",
+    "join": "https://7plus.com.au/"
   },
   {
     "id": "9now",
@@ -303,8 +349,9 @@
     "color": "#4dabf7",
     "from": 0,
     "free": true,
-    "tiers": "Free with ads",
-    "match": "^9 ?Now$"
+    "tiers": "Free with ads · free account needed",
+    "match": "^9 ?Now$",
+    "join": "https://www.9now.com.au/"
   },
   {
     "id": "10",
@@ -313,7 +360,9 @@
     "from": 0,
     "free": true,
     "tiers": "Free with ads",
-    "match": "^(10 ?play|10|Network 10)$"
+    "match": "^(10 ?play|10|Network 10)$",
+    "open": "https://10.com.au/search?query={q}",
+    "join": "https://10.com.au/"
   },
   {
     "id": "tubi",
@@ -323,7 +372,9 @@
     "free": true,
     "tiers": "Free with ads, no sign-up",
     "match": "^Tubi( TV)?$",
-    "pages": 5
+    "pages": 5,
+    "open": "https://tubitv.com/search/{q}",
+    "join": "https://tubitv.com/signup"
   },
   {
     "id": "plex",
@@ -333,6 +384,8 @@
     "free": true,
     "tiers": "Free with ads",
     "match": "^Plex( Channel)?$",
-    "pages": 5
+    "pages": 5,
+    "open": "https://watch.plex.tv/search?query={q}",
+    "join": "https://www.plex.tv/sign-up/"
   }
 ]

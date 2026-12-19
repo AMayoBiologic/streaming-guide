@@ -1,6 +1,6 @@
 {
   "about": "Titles TMDB's Australian watch data (from JustWatch) misses, added by hand. Each entry: k = TMDB key (s = series, m = film, then the TMDB id), s = service ids from services.json, src = where it was checked, checked = date. The weekly refresh adds these and never removes them; re-check them now and then.",
   "titles": [
-    {"k": "s2354", "n": "Home and Away", "s": ["7plus"], "src": "JustWatch Australia lists it free with ads on 7plus; TMDB's Australian page says 'no offers'", "checked": "2026-12-19"}
+    {"k": "s2354", "n": "Home and Away", "s": ["7plus"], "src": "Mediaweek: season 39 on Seven and 7plus from 19 Jan 2026 (https://www.mediaweek.com.au/heres-when-home-and-away-will-return-in-2026/); JustWatch AU and TMDB list no offers", "checked": "2026-12-19"}
   ]
 }

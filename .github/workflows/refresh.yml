@@ -1,31 +1,70 @@
 name: Refresh catalogue
 on:
   schedule:
-    - cron: "0 18 * * 0"   # Monday 2 am Perth
+    - cron: "0 18 * * 0"   # Monday 2 am Perth: the full refresh
+    - cron: "0 2 * * 3"    # Wednesday 10 am Perth: Netflix's Top 10 only (Netflix publishes on Tuesdays, US time)
   workflow_dispatch:
+    inputs:
+      only_top10:
+        description: "Only refresh Netflix's Top 10"
+        type: boolean
+        default: false
+      allow_drop:
+        description: "Write the catalogue even if a service shrank by 20% or more (a deliberate change)"
+        type: boolean
+        default: false
 permissions:
   contents: write
+concurrency:
+  group: refresh        # one refresh at a time, so two runs never push over each other
+  cancel-in-progress: false
+env:
+  TZ: Australia/Perth   # every date the scripts write is a Perth date
 jobs:
   refresh:
+    if: github.event.schedule == '0 18 * * 0' || (github.event_name == 'workflow_dispatch' && !inputs.only_top10)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # All or nothing: fetch, people and index must all succeed, or nothing is committed.
       - run: node scripts/fetch.mjs
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          ALLOW_DROP: ${{ inputs.allow_drop && '1' || '' }}
       - run: node scripts/people.mjs
       - run: node scripts/index.mjs
-        continue-on-error: true
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      # The Top 10 is extra: if Netflix's file is down, last week's stays and the rest still ships.
       - run: node scripts/top10.mjs
         continue-on-error: true
+      - run: node scripts/manifest.mjs
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --cached --quiet || git commit -m "Refresh catalogue"
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh catalogue"
+          git pull --rebase
+          git push
+  top10:
+    if: github.event.schedule == '0 2 * * 3' || (github.event_name == 'workflow_dispatch' && inputs.only_top10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/top10.mjs
+      - run: node scripts/manifest.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/top10.json data/manifest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh Netflix Top 10"
+          git pull --rebase
           git push

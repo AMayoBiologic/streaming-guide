@@ -2,40 +2,49 @@
   "checked": "2026-12-19",
   "deals": [
     {
-      "svc": null,
-      "name": "Foxtel Now",
-      "color": "#7c5cff",
+      "svc": "foxtel",
       "title": "Foxtel Now Ultimate bundle for $65 a month",
       "detail": "12 months at $65 instead of $104, after a 10-day trial. New and returning Foxtel Now customers.",
       "until": "2026-12-28",
       "src": "https://www.comparetv.com.au/streaming-deals/",
-      "srcName": "Compare TV"
+      "srcName": "Compare TV",
+      "checked": "2026-12-19"
     },
     {
       "svc": "disney",
       "title": "Qantas points on Disney+",
-      "detail": "9 Qantas points per $1 when you sign up through Qantas Shopping. On a yearly Standard plan that's about 1,600 points.",
+      "detail": "9 Qantas points per $1 when you sign up through Qantas Shopping. New subscribers only: points are earned on the first year of a yearly plan, or the first month of a monthly one. On a yearly Standard plan that's about 1,600 points.",
       "until": "2026-12-31",
       "src": "https://www.whistleout.com.au/PayTV/Guides/Disney-Plus-Deals-Australia",
-      "srcName": "WhistleOut"
+      "srcName": "WhistleOut",
+      "checked": "2026-12-19"
+    },
+    {
+      "svc": "binge",
+      "title": "6 months of Binge Basic for 10,000 MyMacca's points",
+      "detail": "New and returning Binge customers. Claim it in the MyMacca's app by 15 January, then redeem the code at binge.com.au by 31 January. Basic is the plan with ads, usually $10 a month.",
+      "until": "2027-01-15",
+      "src": "https://foxtelgroup.com.au/newsroom/mcdonalds-and-binge-announce-australian-first-partnership-to-deliver-premium-entertainment-this-july",
+      "srcName": "Foxtel Group",
+      "checked": "2026-12-19"
+    },
+    {
+      "svc": "apple",
+      "title": "3 months of Apple TV free with a new Apple device",
+      "detail": "With an eligible new iPhone, iPad or Mac. New and qualified returning subscribers only; claim within 90 days of buying the device. It renews at $15.99 a month unless you cancel.",
+      "src": "https://www.apple.com/au/apple-tv/",
+      "srcName": "Apple",
+      "checked": "2026-12-19"
     },
     {
       "svc": null,
       "name": "Optus",
       "color": "#00a3ad",
-      "title": "Netflix included with Optus internet",
-      "detail": "Optus's Family Entertainer internet plan includes Netflix Standard, and Optus SubHub puts several services on one bill. Worth checking if you're changing internet anyway.",
-      "src": "https://mozo.com.au/broadband/articles/how-to-save-money-on-streaming-subscriptions-and-tv-bundles-through-your-telco-service",
-      "srcName": "Mozo"
-    },
-    {
-      "svc": null,
-      "name": "Vodafone",
-      "color": "#e60000",
-      "title": "Bundle discounts through Vodafone and Hubbl",
-      "detail": "Vodafone customers get bigger discounts the more services they bundle through Hubbl, including Netflix, Disney+ and Binge.",
-      "src": "https://finder.com.au/news/vodafone-hubbl-team-up-2024",
-      "srcName": "Finder"
+      "title": "Netflix included with Optus 5G home internet",
+      "detail": "Optus's Plus Entertainer Superfast 5G home internet plan includes Netflix Standard through Optus SubHub. Some Optus NBN and mobile plans add $10 or $20 a month of SubHub credit, and SubHub takes 5% off two services or up to 10% off three or more. Worth checking if you're changing internet anyway.",
+      "src": "https://www.whistleout.com.au/PayTV/Guides/Netflix-Deals",
+      "srcName": "WhistleOut",
+      "checked": "2026-12-19"
     }
   ]
 }

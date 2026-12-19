@@ -1,4 +1,4 @@
-// Builds data/people.json from the per-title files in data/t/: everyone in the catalogue's cast (top 6),
+// Builds data/people.json from the per-title files in data/t/: everyone in the catalogue's cast (top 10),
 // directors and creators, with the titles they're in. Loaded by the app only when someone searches.
 // Kept small: people in at least two catalogue titles, plus every director and creator.
 import fs from "node:fs/promises";

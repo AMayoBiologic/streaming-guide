@@ -21,6 +21,11 @@ const GENRE_MAP = {
   10759:["Action","Adventure"],10762:["Kids"],10764:["Reality"],10765:["Sci-Fi","Fantasy"],10766:["Drama"],10768:["War"]
 };
 
+// Dates are the local date where the refresh runs (the workflow sets TZ=Australia/Perth), never UTC.
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const TODAY = ymd(new Date());
+const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function api(path, params = {}) {
   const u = new URL("https://api.themoviedb.org/3" + path);
@@ -68,7 +73,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
       for (const x of d.results || []) {
         const name = x.title || x.name || "", date = x.release_date || x.first_air_date || "";
         if ((x.genre_ids || []).some(id => id === 10767 || id === 10763) || /^WWE\b|\bwrestling\b/i.test(name)) continue;
-        if (date > new Date().toISOString().slice(0, 10) || !/[A-Za-z0-9]/.test(name)) continue;
+        if (date > TODAY || !/[A-Za-z0-9]/.test(name)) continue;
         const key = kind + x.id;
         let t = titles.get(key);
         if (!t) {
@@ -76,7 +81,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
             pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: (x.vote_count || 0) >= 150 ? x.backdrop_path || null : null,
-            l: x.original_language || null, s: []};      // overviews live in data/t/NN.json, loaded on demand
+            l: x.original_language || null, ...(x.origin_country?.[0] ? {oc: x.origin_country[0]} : {}), s: []};   // overviews live in data/t/NN.json
           titles.set(key, t);
         }
         if (!t.s.includes(svc.id)) { t.s.push(svc.id); got++; if (wideNow) wide.add(key + "|" + svc.id); }
@@ -96,6 +101,7 @@ if (titles.size < 200) { console.error(`Only ${titles.size} titles found; keepin
 let manual = [];
 try { manual = JSON.parse(await fs.readFile(new URL("../data/manual.json", import.meta.url), "utf8")).titles || []; } catch {}
 for (const e of manual) {
+  if (e.checked && daysAgo(e.checked) > 90) console.warn(`! Hand-checked title ${e.k} (${e.n || "?"}) was last checked ${e.checked}, over 90 days ago: check it again.`);
   const kind = e.k[0], id = Number(e.k.slice(1)), svcs = (e.s || []).filter(x => services.some(s => s.id === x));
   if (!svcs.length) continue;
   let t = titles.get(e.k);
@@ -106,7 +112,7 @@ for (const e of manual) {
       t = {i: id, t: kind, n: x.title || x.name || e.n, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
         g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
         pop: Math.round((x.popularity || 0) * 10) / 10, p: x.poster_path || null, b: (x.vote_count || 0) >= 150 ? x.backdrop_path || null : null,
-        l: x.original_language || null, s: []};
+        l: x.original_language || null, ...(x.origin_country?.[0] ? {oc: x.origin_country[0]} : {}), s: []};
       titles.set(e.k, t);
       for (const x of svcs) wide.add(e.k + "|" + x);
     } catch (err) { console.warn(`! Manual title ${e.k}: ${err.message}`); continue; }
@@ -114,16 +120,53 @@ for (const e of manual) {
   for (const x of svcs) if (!t.s.includes(x)) t.s.push(x);
   t.mn = e.checked || 1;                                       // hand-checked (the date); the refresh never removes these services
 }
+// One title per name: a near-unknown duplicate (1 vote or none) of a better-known title is dropped.
+{
+  const norm = n => n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const best = new Map();
+  for (const t of titles.values()) { const n = norm(t.n); if ((best.get(n)?.v ?? -1) < t.v) best.set(n, t); }
+  for (const [k, t] of titles) if (t.v <= 1 && best.get(norm(t.n)) !== t) titles.delete(k);
+}
 console.log(`Catalogue: ${titles.size} titles (${manual.length} hand-checked).`);
+
+// All or nothing: if the whole catalogue, or any one service, came back much smaller than last week's, something
+// went wrong upstream (a provider renamed, TMDB having a bad day). Stop before writing anything, so the old files stay.
+// Per-service counts are what this script found, before index.mjs fills in more services, so they're stored in
+// the catalogue as `fetched` and compared like with like. (Older catalogues without it: count only listings
+// seen.json shows this script found.) ALLOW_DROP=1 skips the check for a deliberate change.
+const fetched = {total: titles.size, s: {}};
+for (const t of titles.values()) for (const id of t.s) fetched.s[id] = (fetched.s[id] || 0) + 1;
+{
+  let old = null, oldSeen = null;
+  try { old = JSON.parse(await fs.readFile(new URL("../data/catalogue.json", import.meta.url), "utf8")); } catch {}
+  if (old && !old.sample && old.titles?.length) {
+    let prevS = old.fetched?.s;
+    if (!prevS) {
+      try { oldSeen = JSON.parse(await fs.readFile(new URL("../data/seen.json", import.meta.url), "utf8")).t; } catch {}
+      prevS = {};
+      for (const t of old.titles) for (const id of t.s) if (!oldSeen || oldSeen[t.t + t.i]?.[id]) prevS[id] = (prevS[id] || 0) + 1;
+    }
+    const prevTotal = old.titles.length, bad = [];
+    if (fetched.total < prevTotal * 0.8) bad.push(`all services: ${fetched.total} titles, last time ${prevTotal}`);
+    for (const svc of services) { const was = prevS[svc.id] || 0, now = fetched.s[svc.id] || 0;
+      if (was && now < was * 0.8) bad.push(`${svc.name} (${svc.id}): ${now} titles, last time ${was}`); }
+    if (bad.length) {
+      for (const b of bad) console.error(`! Dropped below 80% of last time: ${b}`);
+      if (process.env.ALLOW_DROP === "1") console.warn("ALLOW_DROP=1: writing anyway.");
+      else { console.error("Keeping the old catalogue. If the drop is real, run again with ALLOW_DROP=1."); process.exit(1); }
+    }
+  }
+}
 
 // Per-title details, cached so each title is fetched once (series still airing are re-read weekly for next-episode dates).
 //   data/details.json  small fields merged into the catalogue:
 //     m: rt = runtime (min), c = AU rating.  s: ss seasons, ep episodes, er min/episode, en ended (1/0), c = AU rating,
 //     nx = next episode air date, nxs/nxe = its season/episode number.
 //   data/t/NN.json     the rest, loaded by the app when a title is opened (NN = TMDB id % 100):
-//     ov full overview, tg tagline, cast (top 6), by (director or creators), tr YouTube trailer key.
-const TODAY = new Date().toISOString().slice(0, 10);
-const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
+//     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key.
+//   Cache version: films 4, series 5 (series moved to 5 when episode lengths became the median runtime, so each
+//   series is read again once; films keep their v4 entries).
+const CACHE_V = {m: 4, s: 5};
 const DETAILS = new URL("../data/details.json", import.meta.url);
 const SHARDS = new URL("../data/t/", import.meta.url);
 await fs.mkdir(SHARDS, {recursive: true});
@@ -132,7 +175,7 @@ try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
 const shards = {};
 for (let n = 0; n < 100; n++) { try { shards[n] = JSON.parse(await fs.readFile(new URL(`${n}.json`, SHARDS), "utf8")); } catch { shards[n] = {}; } }
 const stale = k => { const c = cache[k], t = titles.get(k);
-  if (!c || c.v !== 4 || !shards[t.i % 100][k]) return true;
+  if (!c || c.v !== CACHE_V[t.t] || !shards[t.i % 100][k]) return true;
   if (t.t === "s" && !c.en && daysAgo(c.at || "2000-01-01") >= 6) return true;   // still airing: next-episode date moves
   return daysAgo(c.at || "2000-01-01") >= 120;                                    // everything else: a light refresh every few months
 };
@@ -143,6 +186,11 @@ const pickTrailer = vs => {
   const best = yt.find(v => v.type === "Trailer" && v.official) || yt.find(v => v.type === "Trailer") || yt[0];
   return best ? best.key : null;
 };
+// Minutes an episode: the median of TMDB's episode_run_time list (the first entry is often a long pilot or special);
+// with no list, the last episode's runtime if it looks like a normal episode (70 minutes or less).
+const median = xs => { const a = xs.filter(x => x > 0).sort((p, q) => p - q), m = a.length >> 1;
+  return !a.length ? 0 : a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
+const episodeLength = d => median(d.episode_run_time || []) || (d.last_episode_to_air?.runtime <= 70 ? d.last_episode_to_air.runtime : 0) || 0;
 let done = 0;
 async function worker() {
   while (missing.length) {
@@ -157,14 +205,15 @@ async function worker() {
       else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
       const nx = d.next_episode_to_air;
       const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
-      cache[k] = movie ? {v: 4, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {})}
-        : {v: 4, at: TODAY, ...(im ? {im} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
-           er: Math.min(70, (d.episode_run_time || [])[0] || (d.last_episode_to_air?.runtime <= 70 ? d.last_episode_to_air.runtime : 0) || 0),
+      const oc = d.origin_country?.[0] || "";
+      cache[k] = movie ? {v: CACHE_V.m, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {}), ...(oc ? {oc} : {})}
+        : {v: CACHE_V.s, at: TODAY, ...(im ? {im} : {}), ...(oc ? {oc} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
+           er: Math.min(70, episodeLength(d)),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
       const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
       shards[t.i % 100][k] = {ov: (d.overview || "").trim(), tg: (d.tagline || "").trim(),
-        cast: (d.credits?.cast || []).slice(0, 6).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results),
+        cast: (d.credits?.cast || []).slice(0, 10).map(x => x.name), by: by.slice(0, 3), tr: pickTrailer(d.videos?.results),
         rec: (d.recommendations?.results || []).slice(0, 16).map(x => (x.media_type === "tv" ? "s" : x.media_type === "movie" ? "m" : t.t) + x.id)};
     } catch (e) { if (!cache[k]) cache[k] = {x: 1, at: TODAY}; }
     if (++done % 500 === 0) console.log(`  ${done} details`);
@@ -209,14 +258,8 @@ await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
 await fs.writeFile(DETAILS, JSON.stringify(cache));
 await fs.writeFile(SEEN, JSON.stringify(seen));
 for (const [n, sh] of Object.entries(shards)) await fs.writeFile(new URL(`${n}.json`, SHARDS), JSON.stringify(sh));
-{
-  const norm = n => n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const best = new Map();
-  for (const t of titles.values()) { const n = norm(t.n); if ((best.get(n)?.v ?? -1) < t.v) best.set(n, t); }
-  for (const [k, t] of titles) if (t.v <= 1 && best.get(norm(t.n)) !== t) titles.delete(k);
-}
 const out = {
-  updated: TODAY, sample: false, region: REGION, genres: GENRES, newSince: seen.base,
+  updated: TODAY, sample: false, region: REGION, genres: GENRES, newSince: seen.base, fetched,
   services: services.map(({match, ...s}) => s),
   titles: [...titles.values()].sort((a, b) => b.pop - a.pop)
 };

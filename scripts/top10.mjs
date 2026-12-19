@@ -1,5 +1,9 @@
 // Netflix's own weekly Top 10 for Australia (films and series), from the public file Netflix publishes at
-// netflix.com/tudum/top10. Matched to the catalogue or the full index by name. Writes data/top10.json.
+// netflix.com/tudum/top10. Matched to the catalogue or the full index by name. Writes data/top10.json:
+//   {week, top: [{cat, rank, title, season, weeks, k}], extra: [{k, n, y, p, s, rb}]}
+// `extra` carries the basics of matched titles that aren't in the catalogue (from data/all.json), so the app can
+// show the whole Top 10 without downloading the full index: n name, y year, p poster path ("/abc.jpg" or null),
+// s service ids, rb 1 if it can be rented or bought.
 import fs from "node:fs/promises";
 const r = await fetch("https://www.netflix.com/tudum/top10/data/all-weeks-countries.tsv");
 if (!r.ok) { console.error(`Top 10: ${r.status}`); process.exit(1); }
@@ -27,5 +31,14 @@ const top = rows.filter(c => c[2] === week).map(c => {
   }
   return {cat: kind, rank: Number(c[4]), title: c[5], season: c[6] === "N/A" ? null : c[6], weeks: Number(c[7]), k: hit ? hit.k : null};
 }).sort((a, b) => a.cat.localeCompare(b.cat) || a.rank - b.rank);
-await fs.writeFile(new URL("top10.json", dir), JSON.stringify({week, top}));
-console.log(`Top 10: week of ${week}, ${top.length} entries, ${top.filter(x => x.k).length} matched.`);
+const inCat = new Set(cat.titles.map(t => t.t + t.i)), extra = [];
+if (all) {
+  const row = new Map(all.id.map((id, j) => [(id < 0 ? "s" : "m") + Math.abs(id), j]));
+  for (const k of new Set(top.map(x => x.k).filter(k => k && !inCat.has(k)))) {
+    const j = row.get(k); if (j === undefined) continue;
+    extra.push({k, n: all.n[j], y: all.y[j] || null, p: all.p[j] ? `/${all.p[j]}.jpg` : null,
+      s: all.svcs.filter((id, i) => all.m[j] & (1 << i)), rb: all.m[j] & (1 << 30) ? 1 : 0});
+  }
+}
+await fs.writeFile(new URL("top10.json", dir), JSON.stringify({week, top, extra}));
+console.log(`Top 10: week of ${week}, ${top.length} entries, ${top.filter(x => x.k).length} matched, ${extra.length} from the full index.`);
