@@ -72,3 +72,16 @@ if (all.size < Number(process.env.MIN_INDEX || 5000)) { console.error(`Only ${al
 const rows = [...all].sort((a, b) => b[1].pop - a[1].pop).map(([k, t]) => [k, t.n, t.y, t.m, t.rb, t.p]);
 await fs.writeFile(new URL("../data/all.json", import.meta.url), JSON.stringify({updated: new Date().toISOString().slice(0, 10), svcs: order, t: rows}));
 console.log(`Index: ${rows.length} titles, ${rows.filter(r => r[3]).length} streaming.`);
+
+// The catalogue only lists a service where a title ranked among that service's most popular, so fill in
+// every service the full index found it on.
+const CAT = new URL("../data/catalogue.json", import.meta.url);
+const cat = JSON.parse(await fs.readFile(CAT, "utf8"));
+let more = 0;
+for (const t of cat.titles) {
+  const x = all.get(t.t + t.i); if (!x) continue;
+  for (const [i, id] of order.entries()) if (x.m & (1 << i) && !t.s.includes(id)) { t.s.push(id); more++; }
+  if (x.rb) t.rb = 1;
+}
+await fs.writeFile(CAT, JSON.stringify(cat));
+console.log(`Catalogue: ${more} more service listings filled in.`);
