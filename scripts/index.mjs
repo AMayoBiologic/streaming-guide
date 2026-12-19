@@ -104,9 +104,46 @@ console.log(`Index: ${rows.length} titles beyond the catalogue, ${rows.filter(([
 
 // The catalogue only lists a service where a title ranked among that service's most popular, so fill in
 // every service the full index found it on.
+// Arrivals and departures, week on week, from the full membership (data/members.json, every title's
+// services). The first run is the baseline. Events are kept 60 days in data/changes.json; a title that leaves
+// and comes back within 14 days (or the reverse) is treated as data noise and both events are dropped.
+const TODAY = new Date().toISOString().slice(0, 10);
+const daysAgo = d => (Date.parse(TODAY) - Date.parse(d)) / 864e5;
+const MEM = new URL("../data/members.json", import.meta.url), CHG = new URL("../data/changes.json", import.meta.url);
+let prev = null, changes = {base: TODAY, added: {}, left: {}};
+try { prev = JSON.parse(await fs.readFile(MEM, "utf8")); } catch {}
+try { changes = JSON.parse(await fs.readFile(CHG, "utf8")); } catch {}
+const now = {};
+for (const [k, t] of all) if (t.m) now[k] = order.filter((id, i) => t.m & (1 << i));
+if (prev) {
+  const count = m => { const c = {}; for (const ids of Object.values(m)) for (const id of ids) c[id] = (c[id] || 0) + 1; return c; };
+  const before = count(prev.m), after = count(now);
+  const shaky = new Set(order.filter(id => before[id] && (after[id] || 0) < before[id] * 0.8));   // a big drop is a fetch problem, not a purge
+  if (shaky.size) console.warn(`! Departures skipped for: ${[...shaky].join(", ")}`);
+  const ev = (kind, k, id) => {
+    const other = kind === "added" ? "left" : "added";
+    if (changes[other][k]?.[id] && daysAgo(changes[other][k][id]) <= 14) { delete changes[other][k][id]; if (!Object.keys(changes[other][k]).length) delete changes[other][k]; return; }
+    (changes[kind][k] ||= {})[id] = TODAY;
+  };
+  for (const [k, ids] of Object.entries(now)) for (const id of ids) if (!(prev.m[k] || []).includes(id)) ev("added", k, id);
+  for (const [k, ids] of Object.entries(prev.m)) for (const id of ids) if (!shaky.has(id) && !(now[k] || []).includes(id)) ev("left", k, id);
+}
+for (const kind of ["added", "left"]) for (const [k, e] of Object.entries(changes[kind])) {
+  for (const [id, d] of Object.entries(e)) if (daysAgo(d) > 60) delete e[id];
+  if (!Object.keys(e).length) delete changes[kind][k];
+}
+const sorted = Object.fromEntries(Object.keys(now).sort().map(k => [k, now[k]]));     // stable order keeps weekly git diffs small
+await fs.writeFile(MEM, JSON.stringify({updated: TODAY, m: sorted}));
+await fs.writeFile(CHG, JSON.stringify(changes));
+console.log(`Changes: ${Object.keys(changes.added).length} titles added, ${Object.keys(changes.left).length} left in the last 60 days.`);
+
 let more = 0;
 for (const t of cat.titles) {
-  const x = all.get(t.t + t.i); if (!x) continue;
+  delete t.a; delete t.lf;
+  const k = t.t + t.i;
+  if (changes.added[k]) t.a = changes.added[k];
+  if (changes.left[k]) t.lf = changes.left[k];
+  const x = all.get(k); if (!x) continue;
   for (const [i, id] of order.entries()) if (x.m & (1 << i) && !t.s.includes(id)) { t.s.push(id); more++; }
   if (x.rb) t.rb = 1;
 }
