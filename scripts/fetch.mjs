@@ -2,6 +2,7 @@
 // Australian streaming service, from TMDB (watch-provider data by JustWatch).
 // Run: TMDB_API_KEY=... node scripts/fetch.mjs
 import fs from "node:fs/promises";
+import zlib from "node:zlib";
 
 const KEY = process.env.TMDB_API_KEY;
 if (!KEY) { console.error("Set TMDB_API_KEY (a TMDB API key or read access token)."); process.exit(1); }
@@ -89,7 +90,7 @@ try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
 const shards = {};
 for (let n = 0; n < 100; n++) { try { shards[n] = JSON.parse(await fs.readFile(new URL(`${n}.json`, SHARDS), "utf8")); } catch { shards[n] = {}; } }
 const stale = k => { const c = cache[k], t = titles.get(k);
-  if (!c || c.v !== 2 || !shards[t.i % 100][k]) return true;
+  if (!c || c.v !== 3 || !shards[t.i % 100][k]) return true;
   if (t.t === "s" && !c.en && daysAgo(c.at || "2000-01-01") >= 6) return true;   // still airing: next-episode date moves
   return daysAgo(c.at || "2000-01-01") >= 120;                                    // everything else: a light refresh every few months
 };
@@ -106,14 +107,15 @@ async function worker() {
     const k = missing.pop(), t = titles.get(k), movie = t.t === "m";
     try {
       const d = await api(`/${movie ? "movie" : "tv"}/${t.i}`, {language: "en-AU",
-        append_to_response: movie ? "videos,credits,release_dates" : "videos,credits,content_ratings", include_video_language: "en,null"});
+        append_to_response: movie ? "videos,credits,release_dates" : "videos,credits,content_ratings,external_ids", include_video_language: "en,null"});
+      const im = (movie ? d.imdb_id : d.external_ids?.imdb_id) || "";
       let c = "";
       if (movie) { const au = (d.release_dates?.results || []).find(r => r.iso_3166_1 === "AU");
         c = (au?.release_dates || []).map(r => r.certification).find(Boolean) || ""; }
       else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
       const nx = d.next_episode_to_air;
-      cache[k] = movie ? {v: 2, at: TODAY, rt: d.runtime || 0, c}
-        : {v: 2, at: TODAY, ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
+      cache[k] = movie ? {v: 3, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {})}
+        : {v: 3, at: TODAY, ...(im ? {im} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
            er: (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || 0,
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
@@ -125,7 +127,24 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({length: 8}, worker));
-for (const [k, t] of titles) { const d = cache[k]; if (d && !d.x) { const {v, at, ...rest} = d; Object.assign(t, rest); } }
+// IMDb ratings from IMDb's public dataset (title.ratings.tsv.gz, refreshed daily by IMDb), matched on the IMDb id TMDB gives.
+const imdb = new Map();
+try {
+  const r = await fetch("https://datasets.imdbws.com/title.ratings.tsv.gz");
+  if (!r.ok) throw new Error(`IMDb ratings: ${r.status}`);
+  const want = new Set(Object.values(cache).map(d => d.im).filter(Boolean));
+  const text = new TextDecoder().decode(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())));
+  for (const line of text.split("\n")) { const tab = line.indexOf("\t"); const id = line.slice(0, tab);
+    if (want.has(id)) { const [, rt, n] = line.split("\t"); imdb.set(id, [Number(rt), Number(n)]); } }
+  console.log(`IMDb ratings: ${imdb.size} matched`);
+} catch (e) { console.warn(`! IMDb ratings skipped: ${e.message}`); }
+for (const [k, t] of titles) {
+  const d = cache[k]; if (!d || d.x) continue;
+  const {v, at, im, ...rest} = d; Object.assign(t, rest);
+  const ir = im && imdb.get(im);
+  if (im) t.im = im;
+  if (ir && ir[1] >= 50) { t.ir = ir[0]; t.iv = ir[1]; }
+}
 
 // When each title first showed up on each service. The first run is the baseline, so only later arrivals count as new.
 const SEEN = new URL("../data/seen.json", import.meta.url);
