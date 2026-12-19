@@ -371,8 +371,7 @@ function setup() {
   });
   $("#kids").onchange = e => { p.kids = e.target.checked; save(); };
   go.onclick = () => {
-    const first = !p.started; p.setup = true; p.started = 1; save(); route();
-    if (first && Object.keys(p.log).length < 5) setTimeout(() => quickRate(true), 400);
+    p.setup = true; p.started = 1; save(); route();   // Quick rate waits to be asked for (Start here, or the shortcut)
   };
   $("#switch")?.addEventListener("click", () => { S.current = null; save(); route(); });
 }
@@ -660,7 +659,7 @@ function globalClick(e) {
     case "noinstall": S.noInstall = 1; save(); renderView(true); break;
     case "install": installEvt?.prompt(); installEvt = null; break;
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
-    case "quick": quickRate(); break;
+    case "quick": quickRate(true); break;
     case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") { V.scrolls[V.tab] = scrollY; V.tab = "home"; history.pushState(null, "", "#home"); } renderView(); scrollTo(0, 0); break;
     case "back": { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); break; }
     case "more": V.shown += 60; renderView(true); break;
