@@ -2893,16 +2893,16 @@ function pkPaint() {
     body = `<div class="emptystate">${icon("tv", "big")}<b>Not enough to pick from</b><p>Try another mood or time in Tonight, or add the services you pay for in Spend.</p></div>`;
   } else if (PK.phase === "intro") {
     const started = PK.i > 0;
-    head = `${esc(x.an || "Your partner")}'s picks`;
+    head = "Swipe and match";
     body = `<div class="tg-pass">${icon("users", "big")}<b>${esc(x.an || "Your partner")} picked ${n}</b>
       <p>Swipe yes or no on each one. When you both say yes, it's a match. ${esc(x.an || "Their")}${x.an ? "'s" : ""} answers stay hidden until you've given yours.</p>
-      ${PK.missing ? `<p class="pk-note">${plural(PK.missing, "pick")} ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so you'll see ${n}.</p>` : ""}
+      ${PK.missing ? `<p class="pk-note">${PK.missing} of the picks ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so you'll see ${n}.</p>` : ""}
       ${n ? `<button class="btn primary big" type="button" id="pkgo">${started ? `Carry on (${PK.i} of ${n} done)` : "Start swiping"}</button>` : `<p>None of them are in this guide any more. Ask ${esc(x.an || "them")} to start a new pick.</p>`}
       ${me() ? "" : `<p class="muted small">No sign-up needed.</p>`}</div>`;
   } else if (PK.phase === "swipe") {
     head = PK.role === "a" ? "Swipe your picks" : "Your turn";
     const f = PK.role === "a" ? pkFilt() : "";
-    body = `${PK.role === "a" ? `<p class="tg-filt">${PK.resumed ? `Carrying on where you left off. <button class="textlink" type="button" id="pknew">Start again with new picks</button>` : `Then send them to ${esc(them)} to swipe on their phone${f ? ` · ${esc(f)}` : ""}.`}</p>` : ""}
+    body = `${PK.role === "a" ? `<p class="tg-filt">${PK.resumed ? `Carrying on where you left off. <button class="textlink" type="button" id="pknew">Start again with new picks</button>` : `${f ? `${esc(f)}. ` : ""}Then send them to ${esc(them)} to swipe on their phone.`}</p>` : ""}
       <div class="tg-top"><b id="pkn"></b>${PK.role === "b" ? `<span class="pk-count" id="pkm"></span>` : ""}</div>
       <div class="pk-wrap"><div id="pkstage"></div><div class="pk-hit" id="pkhit" role="status"></div></div>
       <p class="pk-ov" id="pkov"></p>
@@ -2912,7 +2912,7 @@ function pkPaint() {
   } else if (PK.phase === "done") {
     const yes = PK.deck.filter(j => x.a[j]).map(pkT);
     head = `Now send it to ${esc(them)}`;
-    body = `<p class="pk-lede">You said yes to <b>${yes.length} of ${x.a.length}</b>. ${esc(Them)} swipes the same ${x.a.length} on their own phone, no app or sign-up needed. Then you'll both see what you both said yes to.</p>
+    body = `<p class="pk-lede">You said yes to <b>${yes.length} of ${x.a.length}</b>. ${esc(Them)} swipes the same ${x.a.length} on their own phone, no app or sign-up needed. Then you'll both see your matches.</p>
       ${yes.length ? `<div class="pk-strip" aria-label="Your yeses">${yes.slice(0, 12).map(t => `<span class="poster" title="${esc(t.n)}">${t.p ? img(POSTER_SM + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>`).join("")}</div>` : ""}
       <button class="btn primary big" type="button" id="pksend">${icon("share")}${PK.sent ? `Send it to ${esc(them)} again` : `Send to ${esc(them)}`}</button>
       <div id="pkshared" aria-live="polite">${PK.sent ? `<p class="muted small">Sent. When ${esc(them)} sends the matches back, open their link and they'll show here.</p>` : ""}</div>
@@ -2924,11 +2924,11 @@ function pkPaint() {
   } else if (PK.phase === "waiting") {
     const yes = PK.deck.filter(j => x.a[j]).map(pkT);
     head = `Waiting for ${esc(them)}`;
-    body = `<p class="pk-lede">You sent ${esc(them)} ${x.a.length} picks${PK.at ? ` ${new Date(PK.at).toDateString() === new Date().toDateString() ? "today" : "yesterday"}` : ""}. When they send the matches back, open their link and they'll show here.</p>
+    body = `<p class="pk-lede">You sent ${esc(them)} ${x.a.length} picks${PK.at ? (new Date(PK.at).toDateString() === new Date().toDateString() ? " today" : ` on ${new Date(PK.at).toLocaleDateString("en-AU", {weekday: "long"})}`) : ""}. When they send the matches back, open their link and they'll show here.</p>
       ${yes.length ? `<p class="muted small">Your yeses: ${esc(listJoin(yes.map(t => t.n)))}.</p>` : ""}
       <button class="btn big" type="button" id="pksend">${icon("share")}Send the link again</button><div id="pkshared" aria-live="polite"></div>
       <button class="btn primary big" type="button" id="pknew">Start a new pick</button>`;
-  } else if (PK.phase === "result") body = pkResult();
+  } else if (PK.phase === "result") ({head, body} = pkResult());
   openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together pk"><div><span class="eyebrow gold">Pick together</span><h2 class="sh2">${head}</h2></div>${body}</div>`, "qr pk");
   refreshers = [];
   const on = (id, f) => $("#" + id, sheet)?.addEventListener("click", f);
@@ -3004,7 +3004,7 @@ function pkHit(t) {
   const el = $("#pkhit", sheet); if (!el) return;
   el.innerHTML = `${icon("heart")}<span>You both said yes to <b>${esc(t.n)}</b></span>`;
   el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
-  navigator.vibrate?.(30);
+  if (navigator.userActivation?.isActive) navigator.vibrate?.(30);
   clearTimeout(pkHit.t); pkHit.t = setTimeout(() => el.classList.remove("on"), 2600);
 }
 function pkUndo() {
@@ -3025,7 +3025,7 @@ function pkFinish(early) {
     pkKeep(x, "b"); PK.phase = "result";
   }
   pkPaint();
-  $("#pksend, #pkback2, [data-pkwatch], .pk-acts a", sheet)?.focus();
+  for (const q of ["#pksend", "#pkback2", "[data-pkwatch]", ".pk-acts a"]) { const el = $(q, sheet); if (el) { el.focus(); break; } }
 }
 
 function pkResult() {
@@ -3039,21 +3039,22 @@ function pkResult() {
     const pic = big && t.b ? backdrop(t.b) : t.p ? img((big ? POSTER : POSTER_SM) + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`;
     const info = `<b>${esc(t.n)}</b><span>${esc(pkMeta(t))}</span>${sv ? `<span class="on1" style="--c:${sv.color}">${esc(sv.name)}${sv.free ? " · free" : ""}</span>` : ""}`;
     const open = me() ? `<button class="pk-pic" type="button" data-pkopen="${key(t)}" aria-label="More about ${esc(t.n)}">${pic}</button>` : `<span class="pk-pic">${pic}</span>`;
-    const acts = `${me() ? `<button class="btn${big ? " primary" : ""}" type="button" data-pkwatch="${pos}">${icon("play")}Watch it tonight</button>` : ""}${url ? `<a class="btn${big && !me() ? " primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener">Open in ${esc(sv.name)}</a>` : ""}`;
+    const lead = big && PK.role === "a";
+    const acts = `${me() ? `<button class="btn${lead ? " primary" : ""}" type="button" data-pkwatch="${pos}">${icon("play")}Watch it tonight</button>` : ""}${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Open in ${esc(sv.name)}</a>` : ""}`;
     return `<li class="pk-item${big ? " big" : ""}">${open}<div class="pk-info">${info}${!hits.includes(pos) ? `<span class="pk-who">${whoSaid(pos)} said yes</span>` : ""}</div>${acts ? `<div class="pk-acts">${acts}</div>` : ""}</li>`;
   };
   const answered = Math.min(b.length, x.a.length);
   const lede = PK.role === "a"
-    ? `${esc(Them)} swiped ${answered} of your ${x.a.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`
-    : `You and ${esc(x.an || "your partner")} both swiped ${answered}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`;
-  const send = PK.role === "b" ? `<button class="btn${hits.length && me() ? "" : " primary"} big" type="button" id="pkback2">${icon("share")}Send our matches back</button><div id="pkshared" aria-live="polite"></div>` : "";
+    ? `${esc(Them)} swiped ${answered} of your ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`
+    : `You swiped ${answered} of ${esc(x.an || "your partner")}'s ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`;
+  const send = PK.role === "b" ? `<button class="btn primary big" type="button" id="pkback2">${icon("share")}Send our matches back</button><div id="pkshared" aria-live="polite"></div>` : "";
   const again = me() ? `<button class="btn" type="button" id="pkagain">${icon("undo")}Start a new pick</button>` : `<p class="muted small pk-own">Want picks for your own taste, and to know which one service to pay for each month? Close this to start. No sign-up.</p>`;
-  return `<p class="pk-lede">${lede}</p>
-    ${PK.missing ? `<p class="pk-note">${plural(PK.missing, "pick")} ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so ${PK.missing === 1 ? "it's" : "they're"} left out.</p>` : ""}
-    ${hits.length ? `<span class="eyebrow gold">${hits.length > 1 ? `${hits.length} matches, best first` : "It's a match"}</span><ul class="pk-list">${hits.map((pos, j) => item(pos, j === 0)).join("")}</ul>`
+  return {head: hits.length ? (hits.length > 1 ? "Your matches" : "It's a match") : "No matches", body: `<p class="pk-lede">${lede}</p>${send}
+    ${PK.missing ? `<p class="pk-note">${PK.missing} of the picks ${PK.missing === 1 ? "isn't" : "aren't"} in this guide any more, so ${PK.missing === 1 ? "it's" : "they're"} left out.</p>` : ""}
+    ${hits.length ? `<span class="eyebrow gold">${hits.length > 1 ? `${hits.length} matches, best first` : "You both said yes"}</span><ul class="pk-list">${hits.map((pos, j) => item(pos, j === 0)).join("")}</ul>`
       : half.length ? `<span class="eyebrow">One of you said yes</span><ul class="pk-list">${half.map(pos => item(pos)).join("")}</ul>`
       : `<p class="muted">Neither of you said yes to anything. Try a new pick with another mood.</p>`}
-    ${send}${again}`;
+    ${again}`};
 }
 
 async function pkSend(btn) {
@@ -3077,7 +3078,7 @@ async function pkShare(url, text, out, sentMsg) {
   try { if (navigator.share) { await navigator.share({title: "Which one this month?", text, url}); say(`<p class="muted small">${esc(sentMsg)}</p>`); return true; } }
   catch (e) { if (e.name === "AbortError") return false; }
   try { await navigator.clipboard.writeText(`${text} ${url}`); say(`<p class="muted small">Link copied. Paste it into a message.</p>`); return true; }
-  catch (e) { say(`<div class="copyline"><input readonly value="${esc(url)}" aria-label="Pick link"></div>`); $("input", out)?.select(); return true; }
+  catch (e) { say(`<p class="muted small">Copy this link and paste it into a message.</p><div class="copyline"><input readonly value="${esc(url)}" aria-label="Pick link"></div>`); $("input", out)?.select(); return true; }
 }
 // The way in, under "Pass the phone" in Decide together (Tonight → Pick together).
 const pickEntry = name => `<div class="pk-entry"><span>Not on the same couch?</span><button class="btn" type="button" data-pickstart>${icon("link")}Send ${esc(name === "Your partner" ? "your partner" : name)} a link instead</button></div>`;
