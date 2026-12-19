@@ -209,6 +209,12 @@ document.addEventListener("visibilitychange", () => {
 });     // ask the browser not to clear saved data under storage pressure
 if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search)))
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// A first visit loads everything before the worker starts. When it takes over, ask for those files again
+// (from the browser's cache) so the worker saves them and the app opens offline after one visit.
+if ("serviceWorker" in navigator && !navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+  for (const e of performance.getEntriesByType("resource"))
+    if (e.name.startsWith(location.origin + "/") || /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(e.name)) fetch(e.name).catch(() => {});
+}, {once: true});
 // Android Chrome offers its own install prompt; keep it for the banner's button.
 let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (app.dataset.mode === "shell" && V.tab === "home") renderView(true); });
