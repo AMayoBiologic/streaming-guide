@@ -219,3 +219,13 @@ test("every how-to step has a checked source", () => {
     for (const s of h.sources) { assert.match(s.url, /^https:\/\//); assert.match(s.checked, /^\d{4}-\d\d-\d\d$/); }
   }
 });
+
+test("names in other scripts stay themselves: no false matches, no rows merged into one", () => {
+  const cat = [...T, {t: "m", i: 433288, n: "1%", y: 2018, v: 200, s: []}];
+  const ix = IMP.makeIndex(cat);
+  assert.ok(IMP.keys("千と千尋の神隠し").length > 0);
+  const r = IMP.readFile('Title,Date\n"千と千尋の神隠し",8/5/2020\n"パラサイト 半地下の家族",9/5/2020\n"오징어 게임: 시즌 1: 무궁화 꽃이 피었습니다",10/5/2020\n', "NetflixViewingHistory.csv");
+  assert.equal(r.items.length, 3);                                                 // three titles, not one
+  for (const x of IMP.matchAll(ix, r.items)) assert.equal(x.m, null, x.item.name); // "시즌 1" is not the film "1%"
+  assert.ok(IMP.keys("Alien³").every(k => k !== "alien"));                         // Alien³ isn't Alien
+});

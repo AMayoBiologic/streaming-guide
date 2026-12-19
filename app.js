@@ -172,21 +172,41 @@ const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").
 const DAY = d => Math.round(new Date(d + "T12:00:00").getTime() / 864e5);
 const UNDAY = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function shareLink(p) {
-  const w = Object.entries(p.log).filter(([, e]) => !(e.q && !e.r)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
-  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, t: GAME.today(), k: p.kids ? 1 : 0,
-    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}, ...(p.sport ? {sp: sportClean(p.sport)} : {})})}`;
+  // Unrated "seen it" marks (Quick rate, imported history) travel as bare keys in sn, to keep the link short;
+  // shows part-way through travel in full, since the plan won't drop a service mid-show.
+  const quiet = e => e.q && !e.r && e.s !== "p";
+  const w = Object.entries(p.log).filter(([, e]) => !quiet(e)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
+  const sn = Object.entries(p.log).filter(([, e]) => quiet(e)).map(([k]) => k).join(",");
+  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, sn, hd: p.hidden, t: GAME.today(), k: p.kids ? 1 : 0,
+    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}, ...(p.sport ? {sp: sportClean(p.sport)} : {}),
+    // What steers the monthly plan, so both phones work out the same one: always keep, keep this renewal, weekly shows, own prices.
+    st: p.stay || {}, kp: p.keep || {}, wk: p.weekly || {}, pr: p.price || {}, yr: p.yearly || {}})}`;
 }
 function readLog(w) {
   const log = {};
   for (const part of String(w || "").split(",").filter(Boolean)) {
     const [k, r, s, se, d, q, ep] = part.split(".");
     if (!/^[ms]\d+$/.test(k)) continue;
-    log[k] = {s: s === "p" ? "p" : "w", r: Math.max(0, Math.min(5, Number(r) || 0)), d: UNDAY(parseInt(d, 36) || DAY(GAME.today()))};
-    if (Number(se)) log[k].se = Number(se);
+    const n = /^[0-9a-z]{1,4}$/.test(d || "") ? parseInt(d, 36) : 0;      // days since 1970; anything else (or a missing day) is today
+    log[k] = {s: s === "p" ? "p" : "w", r: Math.max(0, Math.min(5, Math.round(Number(r)) || 0)), d: UNDAY(n || DAY(GAME.today()))};
+    const cnt = v => { const x = Number(v); return Number.isInteger(x) && x > 0 && x < 10000 ? x : 0; };
+    if (cnt(se)) log[k].se = cnt(se);
     if (q === "1") log[k].q = 1;
-    if (Number(ep)) log[k].ep = Number(ep);
+    if (cnt(ep)) log[k].ep = cnt(ep);
   }
   return log;
+}
+
+// The plan settings and hidden titles from a share link, checked; older links without them leave what's here alone.
+function shareSteer(x) {
+  const obj = v => v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : null, out = {};
+  const svc = id => !!DATA.svc[id], day = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d), amt = (n, max) => typeof n === "number" && n >= 0 && n <= max;
+  const pick = (f, test, val = v => v) => { const e = obj(x[f]); return e && Object.fromEntries(e.filter(([k, v]) => test(k, v)).map(([k, v]) => [k, val(v)])); };
+  const st = pick("st", svc, () => 1), kp = pick("kp", (k, v) => svc(k) && day(v)), wk = pick("wk", k => /^s\d+$/.test(k), () => 1);
+  const pr = pick("pr", (k, v) => svc(k) && amt(v, 1000)), yr = pick("yr", (k, v) => svc(k) && amt(v, 5000));
+  if (st) out.stay = st; if (kp) out.keep = kp; if (wk) out.weekly = wk; if (pr) out.price = pr; if (yr) out.yearly = yr;
+  if (Array.isArray(x.hd)) out.hidden = x.hd.filter(k => typeof k === "string" && /^[ms]\d+$/.test(k)).slice(0, 20000);
+  return out;
 }
 
 /* Debug: add ?debug to the address to see script errors and taps on screen (for phones without a console). */
@@ -320,8 +340,10 @@ const brand = (sub = "") => `<span class="brand"><span class="logo"><i></i><i></
 /* ============================== gate screens ============================== */
 function importScreen() {
   const x = pendingShare;
-  const ok = x && (x.v === 1 || x.v === 2) && typeof x.n === "string" && Array.isArray(x.g);
-  if (!ok) { pendingShare = null; return route(); }
+  const ok = x && (x.v === 1 || x.v === 2) && typeof x.n === "string" && PICK.cleanName(x.n) && Array.isArray(x.g);
+  if (!ok) { pendingShare = null; setTimeout(() => note("That link looks cut off", "Ask them to send it again"), 600); return route(); }
+  x.n = PICK.cleanName(x.n); x.g = x.g.filter(g => Number.isInteger(g) && DATA.genres[g]);    // a name as typed (20 characters, no hidden characters), real genres
+  if (typeof x.t !== "string" || !/^\d{4}-\d\d-\d\d$/.test(x.t) || x.t > GAME.today()) x.t = null;
   const log = x.v === 2 ? readLog(x.w) : {};
   const valid = k => /^[ms]\d+$/.test(k);
   if (!Array.isArray(x.l)) x.l = [];
@@ -339,11 +361,12 @@ function importScreen() {
   const newL = existing ? (x.l || []).filter(k => valid(k) && !existing.list.includes(k)).length : 0;
   const nowPays = existing ? (x.o || []).filter(id => DATA.svc[id] && !DATA.svc[id].free && !existing.owned.includes(id)).map(id => DATA.svc[id].name) : [];
   const stopped = existing ? existing.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free && !(x.o || []).includes(id)).map(id => DATA.svc[id].name) : [];
+  const chose = existing && x.mp?.id && DATA.svc[x.mp.id] && String(x.mp.m || "").slice(0, 7) === GAME.month(GAME.today()) && (existing.monthPick?.id !== x.mp.id || existing.monthPick?.m !== x.mp.m) ? DATA.svc[x.mp.id].name : "";
   const when = x.t ? new Date(x.t + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"}) : null;
   app.innerHTML = `<section class="gate">${wall()}${brand()}
     <h1><em>${esc(x.n)}</em> ${existing ? "sent you an update" : "sent you their picks"}</h1>
     <p class="lede">${existing
-      ? `${newR || newL || nowPays.length || stopped.length ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their watchlist` : "", nowPays.length ? `now pays for ${esc(listJoin(nowPays))}` : "", stopped.length ? `stopped ${esc(listJoin(stopped))}` : ""].filter(Boolean).join(", ")} since last time` : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
+      ? `${chose ? `${esc(x.n)} chose ${esc(chose)} as this month's service. ` : ""}${newR || newL || nowPays.length || stopped.length ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their watchlist` : "", nowPays.length ? `now pays for ${esc(listJoin(nowPays))}` : "", stopped.length ? `stopped ${esc(listJoin(stopped))}` : ""].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase())} since last time` : chose ? "Nothing else is new" : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
       : `${plural(listed, "title")} on their list${rated ? `, ${plural(rated, "rating")}` : ""}${genres.length ? `, and they like ${esc(genres.slice(0, 5).join(", "))}` : ""}.
       Add them and this guide plans for you both: which one streaming service to pay for each month, and what you'd both enjoy tonight.`}</p>
     <div class="row-btns"><button class="btn primary big" type="button" id="yes">${existing ? `Update ${esc(x.n)}` : `Add ${esc(x.n)}`}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
@@ -360,9 +383,10 @@ function importScreen() {
       ...(Array.isArray(x.sb) ? {subs: x.sb.filter(y => y && DATA.svc[y.id] && /^\d{4}-\d\d-\d\d$/.test(y.a))} : {}),
       ...(x.rn && typeof x.rn === "object" ? {renew: Object.fromEntries(Object.entries(x.rn).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
       ...(x.tr && typeof x.tr === "object" ? {trials: Object.fromEntries(Object.entries(x.tr).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
-      ...(x.sp && typeof x.sp === "object" ? {sport: sportClean(x.sp)} : {})});
+      ...(x.sp && typeof x.sp === "object" ? {sport: sportClean(x.sp)} : {}), ...shareSteer(x)});
     p.updatedOn = GAME.today();
     if (x.v === 2) p.log = log;
+    if (typeof x.sn === "string") for (const k of x.sn.split(",").slice(0, 20000)) if (valid(k) && !p.log[k]) p.log[k] = {s: "w", r: 0, d: x.t || GAME.today(), q: 1};
     S.together = true; pendingShare = null; save(); route();
     if (existing) setTimeout(() => note(`${x.n} updated`, "The plan now includes their latest"), 400);
   };
@@ -760,7 +784,7 @@ function globalClick(e) {
           else if (n && !q.log[k]) { q.log[k] = {s: "w", r: 0, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } } },
         t?.n, n ? `Rated ${t?.n || "it"}` : "Skipped");
       break; }
-    case "startdone": me().startDone = 1; save(); renderView(true); break;
+    case "startdone": act(p => { p.startDone = 1; }, null, "Start here hidden"); break;      // Undo brings the tips back
     case "toprow": document.querySelector("#toppicks")?.scrollIntoView({behavior: "smooth", block: "start"}); break;
     case "sendpicks": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.classList.add("glow"); }, 60); break;
     case "cancelled": act(p => setOwned(p, arg, false), null, `${DATA.svc[arg].name} is off your bill`); break;
@@ -965,13 +989,14 @@ function startHere() {
     {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
     {done: p.list.length >= 3, act: "toprow", t: "Save three to your watchlist", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then Watchlist"},
     {done: !!(p.owned.length || p.seenSpend || others().some(o => o.owned.length)), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
-    {done: !!p.sentOn, act: "sendpicks", t: others().length ? `Send ${esc(others()[0].name)} your picks back` : "Share with your partner", s: others().length ? "So both phones give the same answer" : "Optional: send a link and plan together"},
+    {done: !!p.sentOn, act: "sendpicks", t: others().length ? `Send ${esc(others()[0].name)} your picks back` : "Share with your partner", s: others().length ? "So both phones give the same answer" : "Optional: send a link and plan together", opt: !others().length},
   ];
-  const n = steps.filter(x => x.done).length;
-  if (n === steps.length) return "";
+  // The optional step doesn't count: someone on their own is done once the other three are.
+  const need = steps.filter(x => !x.opt), n = need.filter(x => x.done).length;
+  if (n === need.length) return "";
   return `<section class="start" aria-label="Start here">
-    <div class="start-h"><span class="eyebrow gold">Start here · ${n} of ${steps.length} done</span><button class="x sm" type="button" data-act="startdone" aria-label="Hide these tips">${icon("x")}</button></div>
-    <div class="start-bar"><i style="width:${n / steps.length * 100}%"></i></div>
+    <div class="start-h"><span class="eyebrow gold">Start here · ${n} of ${need.length} done</span><button class="x sm" type="button" data-act="startdone" aria-label="Hide these tips">${icon("x")}</button></div>
+    <div class="start-bar"><i style="width:${n / need.length * 100}%"></i></div>
     <ol>${steps.map(x => `<li class="${x.done ? "done" : ""}">${x.href ? `<a href="${x.href}">` : `<button type="button" data-act="${x.act}">`}
       <span class="tick">${x.done ? icon("check") : ""}</span><span><b>${x.t}</b><small>${x.s}</small></span>${x.done ? "" : icon("chev")}${x.href ? "</a>" : "</button>"}</li>`).join("")}</ol>
     ${importNudge()}
@@ -983,7 +1008,7 @@ function startHere() {
 function keepOrCancel() {
   const p = me();
   const due = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({id, r: nextRenewal(p, id)}))
-    .filter(x => x.r && daysTo(x.r) <= 7 && p.keep[x.id] !== x.r).sort((a, b) => a.r.localeCompare(b.r))[0];
+    .filter(x => x.r && daysTo(x.r) <= 7 && !S.profiles.some(o => o.keep?.[x.id] === x.r)).sort((a, b) => a.r.localeCompare(b.r))[0];
   if (!due) return "";
   // Shows part-way through decide it (anyone in the household); unstarted watchlist titles can wait for the plan to bring it back.
   const s = DATA.svc[due.id], keepers = new Set([...C.c.owned].filter(id => id !== due.id).concat(DATA.services.filter(x => x.free).map(x => x.id)));
@@ -2311,13 +2336,13 @@ function tonightPool(n, o = TONIGHT) {
 // remembered and the app asks how it was next time it opens.
 function watchTonight(t, both) {
   const k = key(t), ps = both && S.profiles.length > 1 ? S.profiles : group();
-  for (const q of ps) {
-    if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); }
-    else q.tonight = {k, d: GAME.today(), at: Date.now()};
-  }
-  save(); refresh();
-  const where = whereLine(t);
-  note(`Enjoy ${t.n}`, where.have?.length ? `On ${where.have.map(s => s.name).join(" and ")}` : both ? "You both picked it" : t.t === "s" ? "It's in Continue watching" : "");
+  const where = whereLine(t), on = where.have?.length ? ` on ${where.have.map(s => s.name).join(" and ")}` : "";
+  act(() => {                                          // through act(), so Undo puts Watching back as it was
+    for (const q of ps) {
+      if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); }
+      else q.tonight = {k, d: GAME.today(), at: Date.now()};
+    }
+  }, null, t.t === "s" ? `${t.n} is in Continue watching${on ? `. Watch it${on}` : ""}` : `Enjoy ${t.n}${on}`);
 }
 let returnTo = null;          // a sheet to come back to with Back (Tonight → More about it → Back)
 function tonightSheet(resume) {
@@ -2395,7 +2420,7 @@ function togetherSheet() {
         : `<div class="tg-pass">${icon("x", "big")}<b>No matches</b><p>${one.length ? `${plural(one.length, "title")} got one yes. Try again with a different mood, or go with one of these.` : "Nobody said yes to anything. Shuffle and go again."}</p></div>
           ${one.length ? `<div class="rail">${one.map(t => card(t)).join("")}</div>` : ""}`;
       body += `<button class="btn" type="button" id="tgagain">${icon("undo")}New picks, go again</button>`; }
-    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Decide together</span><h2 class="sh2">Swipe and match</h2></div>${body}</div>`, "qr");
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Pick together</span><h2 class="sh2">Swipe and match</h2></div>${body}</div>`, "qr");
     $("#tggo")?.addEventListener("click", () => { phase = "swipe"; i = 0; paint(); });
     $("#tgagain")?.addEventListener("click", () => { TONIGHT.seed++; sheet.close(); setTimeout(togetherSheet, 50); });
     $("#tgwatch")?.addEventListener("click", () => { const t = deck.find((x, j) => votes[0][j] && votes[1][j]); watchTonight(t, true); sheet.close(); });
@@ -2610,6 +2635,8 @@ function profileSheet() {
   });
   $("#pasteform").onsubmit = e => {
     e.preventDefault();
+    const pk = $("#pastelink").value.match(/#pick=([A-Za-z0-9._~%-]+)/);      // a Pick together link works here too
+    if (pk && PICK.decode(pk[1])) { pendingPick = pk[1]; sheet.close(); setTimeout(openPickLink, 50); return; }
     const m = $("#pastelink").value.match(/#share=([A-Za-z0-9_-]+)/);
     let x = null; try { x = m && dec(m[1]); } catch (err) {}
     if (!x) { $("#pastenote").innerHTML = `<p class="small">That doesn't look like a link from this guide. Ask them to send it again.</p>`; return; }
@@ -2775,7 +2802,8 @@ function openPickLink() {
       const y = mineB && mineB.x.keys.join() === x.keys.join() ? {...x, b: mineB.x.b, bn: mineB.x.bn} : {...x, b: [], bn: me()?.name || ""};
       return pkOpen({x: y, role: "b", phase: y.b.length >= y.a.length ? "result" : "intro"});
     }
-    if (mineA || (!mineB && me() && me().name === x.an)) { pkKeep(x, "a", {sent: 1}); return pkOpen({x, role: "a", sent: 1, phase: "result", fresh: 1}); }
+    // Matches sent back are for the person who started the pick, even on a phone (or in Safari) that has no record of it.
+    if (mineA || (!mineB && (me() ? me().name !== x.bn || me().name === x.an : true))) { pkKeep(x, "a", {sent: 1}); return pkOpen({x, role: "a", sent: 1, phase: "result", fresh: 1}); }
     pkOpen({x, role: "b", phase: "result"});
   };
   if (x.keys.some(k => !DATA.byKey.has(k)) && !ALL) {                  // an older link: the full index may still know them
@@ -2950,7 +2978,7 @@ function pkResult() {
     const acts = `${me() ? `<button class="btn${lead ? " primary" : ""}" type="button" data-pkwatch="${pos}">${icon("play")}Watch it tonight</button>` : ""}${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Open in ${esc(sv.name)}</a>` : ""}`;
     return `<li class="pk-item${big ? " big" : ""}">${open}<div class="pk-info">${info}${!hits.includes(pos) ? `<span class="pk-who">${whoSaid(pos)} said yes</span>` : ""}</div>${acts ? `<div class="pk-acts">${acts}</div>` : ""}</li>`;
   };
-  const answered = Math.min(b.length, x.a.length);
+  const answered = PK.deck.filter(j => j < b.length).length;          // of the cards this guide still has, so never "20 of your 19"
   const lede = PK.role === "a"
     ? `${esc(Them)} swiped ${answered} of your ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`
     : `You swiped ${answered} of ${esc(x.an || "your partner")}'s ${PK.deck.length}. ${hits.length ? `You both said yes to ${hits.length === 1 ? "one" : hits.length}.` : "No matches this time."}`;
@@ -3851,7 +3879,7 @@ function rotationHero(doneS) {
       ${rotationDropsNote()}
       <div class="rec-row"><span class="price">${money(price)}<small>/month · ${o && o !== me() ? `${esc(o.name)} has it` : "you have it"}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
       ${doneS ? "" : `<button class="rec-sub" type="button" data-rotkeep="${s.id}">${icon("check")}Keep ${esc(s.name)} as this month's service</button>`}
-      ${next.length ? `<ol class="next">${next.map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${(i ? next[i - 1] : m0).s === m.s ? "Keep it: " : ""}${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
+      ${next.length ? `<ol class="next">${next.map((m, i) => `<li style="--c:${m.s.color}"><span>${m.mo === 0 ? "Also this month" : `Then in ${monthName(m.mo)}`}</span><b>${esc(m.s.name)}</b><span>${(i ? next[i - 1] : m0).s === m.s ? "Keep it: " : ""}${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs}` : esc(reasons(m))}</span></li>`).join("")}</ol>` : ""}
     </div></article>`;
 }
 // Discover: the services you pay for now that this month's plan drops, and the date to cancel each.
@@ -4033,7 +4061,7 @@ document.addEventListener("click", e => {
     // Staying on a service you have: it becomes this month's pick (Discover says "Sorted") and Keep or cancel stops asking.
     const id = e.target.closest("[data-rotkeep]").dataset.rotkeep, s = DATA.svc[id], o = rotOwner(id), r = o && nextRenewal(o, id);
     if (!s || !r) return;
-    act(p => { o.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);
+    act(p => { p.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);   // on your own profile, so it travels in your link
     scrollTo(0, 0);
   } else if (st) {
     const id = st.dataset.rotstay, s = DATA.svc[id]; if (!s) return;
