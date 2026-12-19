@@ -130,6 +130,17 @@ function readLog(w) {
   return log;
 }
 
+/* Debug: add ?debug to the address to see script errors and taps on screen (for phones without a console). */
+if (location.search.includes("debug")) {
+  const box = document.createElement("pre");
+  box.style.cssText = "position:fixed;z-index:99;left:0;right:0;top:0;max-height:40vh;overflow:auto;margin:0;padding:8px;font:11px/1.3 monospace;background:rgba(0,0,0,.85);color:#7f7;pointer-events:none;white-space:pre-wrap";
+  document.addEventListener("DOMContentLoaded", () => document.body.appendChild(box));
+  const log = m => { box.textContent = (m + "\n" + box.textContent).slice(0, 3000); };
+  addEventListener("error", e => log("ERR " + e.message + " @" + (e.lineno || "")));
+  addEventListener("unhandledrejection", e => log("REJ " + (e.reason?.message || e.reason)));
+  document.addEventListener("click", e => log("click " + (e.target.closest("button,a")?.className || e.target.tagName) + " " + (e.target.closest("[data-act]")?.dataset.act || "")), true);
+}
+
 /* ============================== start ============================== */
 init();
 async function init() {
