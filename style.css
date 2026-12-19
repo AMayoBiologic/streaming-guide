@@ -1324,3 +1324,41 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 .yrange{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .yrange label{font-weight:600;font-size:.88rem;color:var(--ink2)}
 .yrange select{min-height:44px;padding:0 34px 0 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a9b0c2' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--ink);font:inherit;font-weight:700;font-size:1rem;-webkit-appearance:none;appearance:none}
+
+/* ===== Lists: new on your services, award winners, computed lists ===== */
+.ltiles{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 calc(-1 * var(--g));padding:2px var(--g) 6px;scroll-padding:0 var(--g)}
+.ltiles::-webkit-scrollbar{display:none}
+.ltile{flex:0 0 clamp(168px,22vw,220px);scroll-snap-align:start;display:flex;flex-direction:column;gap:10px;padding:12px;border:0;border-radius:var(--r);background:var(--s1);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);text-align:left;cursor:pointer;transition:transform .2s var(--ease),background .15s}
+.ltile:hover{background:var(--s2);transform:translateY(-3px)}
+.ltile:active{transform:scale(.98)}
+.lt-fan{position:relative;display:block;height:96px}
+.lt-fan img,.lt-ph{position:absolute;top:0;width:64px;aspect-ratio:2/3;border-radius:8px;object-fit:cover;background:var(--s3);box-shadow:0 8px 18px -8px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.06)}
+.lt-fan img:nth-child(1){left:0;z-index:3}
+.lt-fan img:nth-child(2){left:40px;z-index:2;transform:scale(.92);transform-origin:left bottom}
+.lt-fan img:nth-child(3){left:76px;z-index:1;transform:scale(.84);transform-origin:left bottom}
+.lt-ph{left:0;height:96px;width:64px}
+.lt-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.lt-txt b{font-size:1rem;line-height:1.2}
+.lt-txt small{color:var(--muted);font-size:.8rem}
+.lt-txt .eyebrow{font-size:.62rem}
+.lpage{gap:12px}
+.lpage .backrow{justify-content:flex-start}
+#lhead:focus{outline:none}
+.lfilters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lfilters .chip .ic{width:16px;height:16px}
+.lcount{color:var(--ink2);font-size:.92rem;margin:0}
+.lgone{display:flex;align-items:center;gap:6px;color:var(--ink2)}
+.lgone .ic{width:14px;height:14px;flex:none;color:var(--bad)}
+.card.off{cursor:default}
+.card.off .poster{--c:#3a4256;opacity:.75}
+.lsrc{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.lsrc ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lsrc li{display:flex;flex-direction:column;gap:2px;font-size:.88rem}
+.lsrc a{color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.lsrc small{color:var(--muted);font-size:.78rem}
+@media (max-width:560px){
+  .lfilters .seg{width:100%}
+  .lfilters .seg button{flex:1;justify-content:center;padding:0 8px;font-size:.84rem}
+  .lfilters .chip.sm{height:44px}
+}
+@media (hover:none){.ltile:hover{transform:none;background:var(--s1)}}
