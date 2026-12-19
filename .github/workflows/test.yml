@@ -15,9 +15,9 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: |
-          for f in app.js game.js lib.js sw.js scripts/*.mjs; do node --check "$f"; done
+          for f in *.js scripts/*.mjs; do node --check "$f"; done
       - name: Data files parse
         run: |
-          for f in services.json deals.json data/catalogue.json data/top10.json data/changes.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
+          for f in services.json deals.json data/catalogue.json data/top10.json data/changes.json data/lists.json data/sport.json data/manifest.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
       - name: Tests
         run: node --test tests/*.test.mjs
