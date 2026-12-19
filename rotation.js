@@ -200,6 +200,9 @@ const ROT = (() => {
           const w = 40 * listed + 80 * goingK.length + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + b.fan * (b.wk ? 10 : 1), 0);
           // Staying on what you have saves a switch: a small nudge, never enough to beat a real reason.
           // "Keep it" on this renewal (chosen) holds the slot whatever the scores say.
+          // Switching away from something you already pay for needs a reason of your own: titles you want, a show
+          // in progress or a returning season. A bigger catalogue alone isn't worth the switch (or the extra month).
+          if (!keep && !chosen && !listed && !goingK.length && !ret.length && [...st.values()].some(o => o.live && o.d === m)) continue;
           if (w || chosen) cands.push({id, w, listed, more, going: goingK.length, goingK, back: ret, m, kept: keep, chosen, val: chosen ? 1e9 : w / Math.sqrt(weight(id) / 10) * (keep ? 1.15 : 1)});
         }
         cands.sort((a, b) => b.val - a.val);

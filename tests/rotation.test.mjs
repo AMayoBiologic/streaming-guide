@@ -287,3 +287,10 @@ test("a show part-way through beats a big library you've had lately: it isn't le
   const r = ROT.plan(base({n: 4, price: {a: 10, b: 10, c: 12}, pool: [...lib("a", 470), ...lib("b", 470), ...lib("c", 280), {k: "got", s: ["c"], kind: "going", q: 9, h: 50}]}));
   assert.equal(r[0].id, "c", "the service with the show in progress comes first");
 });
+
+test("switching away from a paid service needs titles you want, not just a bigger catalogue", () => {
+  const r = ROT.plan(base({owned: [{id: "a", renew: "2026-12-28"}], pool: [...titles(300, "a", "more"), ...titles(400, "b", "more")]}));
+  assert.ok(!r.some(e => e.m === 0 && e.id === "b"), "no switch to b for its library while a renews");
+  const r2 = ROT.plan(base({owned: [{id: "a", renew: "2026-12-28"}], pool: [...titles(300, "a", "more"), ...titles(3, "b")]}));
+  assert.equal(r2.find(e => e.m === 0)?.id, "b", "titles on the watchlist still earn the switch");
+});
