@@ -166,7 +166,7 @@ for (const t of titles.values()) for (const id of t.s) fetched.s[id] = (fetched.
 //     ov full overview, tg tagline, cast (top 10), by (director or creators), tr YouTube trailer key.
 //   Cache version: films 4, series 5 (series moved to 5 when episode lengths became the median runtime, so each
 //   series is read again once; films keep their v4 entries).
-const CACHE_V = {m: 4, s: 5};
+const CACHE_V = {m: 5, s: 6};          // films bumped once to pick up their country
 const DETAILS = new URL("../data/details.json", import.meta.url);
 const SHARDS = new URL("../data/t/", import.meta.url);
 await fs.mkdir(SHARDS, {recursive: true});
@@ -191,6 +191,7 @@ const pickTrailer = vs => {
 const median = xs => { const a = xs.filter(x => x > 0).sort((p, q) => p - q), m = a.length >> 1;
   return !a.length ? 0 : a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 const episodeLength = d => median(d.episode_run_time || []) || (d.last_episode_to_air?.runtime <= 70 ? d.last_episode_to_air.runtime : 0) || 0;
+const lengthGuessed = d => !median(d.episode_run_time || []);
 let done = 0;
 async function worker() {
   while (missing.length) {
@@ -205,10 +206,10 @@ async function worker() {
       else c = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === "AU")?.rating || "";
       const nx = d.next_episode_to_air;
       const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
-      const oc = d.origin_country?.[0] || "";
+      const oc = d.origin_country?.[0] || d.production_countries?.[0]?.iso_3166_1 || "";   // films have no origin_country
       cache[k] = movie ? {v: CACHE_V.m, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {}), ...(oc ? {oc} : {})}
         : {v: CACHE_V.s, at: TODAY, ...(im ? {im} : {}), ...(oc ? {oc} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
-           er: Math.min(70, episodeLength(d)),
+           er: Math.min(70, episodeLength(d)), ...(lengthGuessed(d) ? {erg: 1} : {}),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
       const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
@@ -236,7 +237,8 @@ for (const [k, t] of titles) {
   const {v, at, im, ...rest} = d; Object.assign(t, rest);
   if (t.er > 70) t.er = 70;
   // Sitcoms with no listed episode length often fall back to a long finale or special (Friends, 48 min): cap at 30.
-  if (t.t === "s" && t.er > 30 && t.g.includes(GENRES.indexOf("Comedy")) && !t.g.includes(GENRES.indexOf("Drama"))) t.er = 25;                                                           // older cache entries
+  if (t.t === "s" && t.erg && t.er > 30 && t.g.includes(GENRES.indexOf("Comedy")) && !t.g.includes(GENRES.indexOf("Drama"))) t.er = 25;
+  delete t.erg;
   if (t.c) t.c = t.c.replace(/^(MA|R)\s*(\d+)\+?$/i, (m, a, n) => `${a.toUpperCase()} ${n}+`);   // "MA15+" and "MA 15+" are one label
   const ir = im && imdb.get(im);
   if (im) t.im = im;

@@ -93,5 +93,7 @@ test("epsOf counts only aired episodes", () => {
   assert.deepEqual(L.epsOf({eps: [10, 10, 18], nx: "2027-01-06", nxs: 3, nxe: 8}), [10, 10, 7]);
   // caught up on what's aired
   assert.equal(L.upNext({eps: [10, 10, 18], nx: "2027-01-06", nxs: 3, nxe: 8}, {s: "p", se: 3, ep: 7}), null);
+  // the next episode aired 9 days ago (weekly): episodes 8 and 9 are out
+  assert.deepEqual(L.epsOf({eps: [10, 10, 18], nx: "2026-12-23", nxs: 3, nxe: 8}), [10, 10, 9]);
   GAME.today = real;
 });

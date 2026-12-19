@@ -148,7 +148,7 @@
     "match": "^Amazon Prime Video( with Ads)?$",
     "plans": [
       {
-        "n": "Amazon Prime",
+        "n": "Amazon Prime (with ads)",
         "p": 12.99,
         "y": 99
       }

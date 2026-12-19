@@ -30,10 +30,14 @@ function epsOf(t) {
   if (!eps) return null;
   while (eps.length > 1 && !eps[eps.length - 1]) eps.pop();
   const today = typeof GAME !== "undefined" ? GAME.today() : new Date().toISOString().slice(0, 10);
-  if (t.nx && t.nxs && t.nx > today && t.nxs <= eps.length) {
-    eps = eps.slice(0, t.nxs);
-    eps[t.nxs - 1] = Math.max(0, (t.nxe || 1) - 1);
-    if (!eps[eps.length - 1] && eps.length > 1) eps.pop();
+  if (t.nx && t.nxs && t.nxs <= eps.length) {
+    let aired = null;
+    if (t.nx > today) aired = Math.max(0, (t.nxe || 1) - 1);
+    else if ((t.nxe || 1) > 1) {                                        // mid-season and weekly: one more a week since
+      const days = Math.floor((new Date(today + "T12:00") - new Date(t.nx + "T12:00")) / 864e5);
+      aired = Math.min(eps[t.nxs - 1], t.nxe + Math.floor(days / 7));
+    }
+    if (aired !== null) { eps = eps.slice(0, t.nxs); eps[t.nxs - 1] = aired; if (!eps[eps.length - 1] && eps.length > 1) eps.pop(); }
   }
   return eps.length && eps.some(Boolean) ? eps : null;
 }
