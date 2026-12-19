@@ -34,7 +34,11 @@ const GAME = (() => {
   function minutes(t, e) {
     if (t.t === "m") return t.rt || 110;
     const per = t.er || 45, eps = t.ep || (t.ss || 1) * 8;
-    if (e.s === "w") return eps * per;
+    if (e.s === "w") return Math.min(eps * per, 100 * 60);                  // a long-running show marked watched: cap at 100 hours
+    if (t.eps?.length && e.ep !== undefined) {                              // exact, when episodes are tracked
+      const se = Math.min(e.se || 1, t.eps.length);
+      return (t.eps.slice(0, se - 1).reduce((a, x) => a + x, 0) + Math.min(e.ep || 0, t.eps[se - 1])) * per;
+    }
     const ss = t.ss || 1, se = Math.min(e.se || 1, ss);
     return Math.round(eps * per * (se - 1) / ss + eps * per / ss / 2);     // halfway through the current season
   }
