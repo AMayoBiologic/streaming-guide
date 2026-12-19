@@ -1182,3 +1182,22 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .start li > * > .ic{width:16px;height:16px;color:var(--muted)}
 .btn.glow{box-shadow:0 0 0 3px var(--gold),0 0 30px rgba(255,216,74,.5);animation:bump .5s var(--ease) 2}
 @media (min-width:700px){.koc-btns{display:flex;justify-content:flex-start}.koc-btns .btn{padding-inline:18px}}
+
+/* Press-and-hold quick actions */
+.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.sheet.mini{width:min(420px,100%);padding:20px 18px 14px}
+.qa-head{display:flex;gap:14px;align-items:center;padding-right:44px;margin-bottom:14px}
+.qa-head img{width:54px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;opacity:1}
+.qa-head b{display:block;font-size:1.05rem;line-height:1.25}
+.qa-head .muted{font-size:.84rem}
+.qa-list{display:flex;flex-direction:column}
+.qa-list button{display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:600 1rem var(--body);text-align:left;cursor:pointer}
+.qa-list button > span{flex:1}
+.qa-list button .ic{width:20px;height:20px}
+.qa-list button[aria-pressed="true"]{color:var(--gold)}
+.qa-list .tick{color:var(--gold)}
+.qa-list button:active{background:var(--s2)}
+.qa-stars{display:flex;gap:6px;justify-content:center;padding:4px 0 14px}
+.qa-stars button{border:0;background:var(--s2);border-radius:12px;width:52px;height:46px;display:grid;place-items:center;cursor:pointer}
+.qa-stars .ic{width:24px;height:24px;fill:none;stroke:var(--muted);stroke-width:1.8}
+.qa-stars button[aria-pressed="true"] .ic{fill:var(--gold);stroke:var(--gold)}

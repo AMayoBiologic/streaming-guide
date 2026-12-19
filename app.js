@@ -240,6 +240,7 @@ async function init() {
     }
   }, true);
   document.addEventListener("click", globalClick);
+  bindHold();
   // Start fetching a title's extras as a finger lands on it, so the sheet opens complete.
   document.addEventListener("pointerdown", e => { const o = e.target.closest("[data-open]"); const t = o && DATA.byKey.get(o.dataset.open); if (t) extra(t); }, {passive: true});
   route();
@@ -579,7 +580,52 @@ function renderView(keepScroll) {
   } else view.classList.remove("enter"), void view.offsetWidth, view.classList.add("enter");
 }
 
+// Press and hold a poster (or right-click it) for quick actions without opening the title.
+let holdTimer = null, held = false;
+function bindHold() {
+  let x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(holdTimer); holdTimer = null; };
+  document.addEventListener("pointerdown", e => {
+    const c = e.target.closest(".card[data-open]"); held = false;
+    if (!c || e.button > 0) return;
+    x0 = e.clientX; y0 = e.clientY;
+    holdTimer = setTimeout(() => { held = true; holdTimer = null; quickActions(c.dataset.open); }, 480);
+  }, {passive: true});
+  document.addEventListener("pointermove", e => { if (holdTimer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); }, {passive: true});
+  ["pointerup", "pointercancel", "scroll"].forEach(ev => document.addEventListener(ev, cancel, {passive: true, capture: true}));
+  document.addEventListener("contextmenu", e => { const c = e.target.closest(".card[data-open]"); if (c) { e.preventDefault(); cancel(); if (!held) quickActions(c.dataset.open); } });
+}
+function quickActions(k) {
+  const t = DATA.byKey.get(k); if (!t) return;
+  const paint = () => {
+    const p = me(), e = p.log[k], on = p.list.includes(k), hid = p.hidden.includes(k);
+    const sts = [["want", "bookmark", on ? "On my list" : "Add to my list", on], ...(t.t === "s" ? [["watching", "play", e?.s === "p" ? "Watching" : "I'm watching it", e?.s === "p"]] : []),
+      ["watched", "check", e?.s === "w" ? "Watched" : "I've seen it", e?.s === "w"], ["hidden", "x", hid ? "Hidden" : "Not for me", hid]];
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="qa-head">${t.p ? img(POSTER_SM + t.p, "", true) : ""}<div><b>${esc(t.n)}</b><span class="muted">${[t.y, t.t === "s" ? "Series" : "Film", t.s[0] ? DATA.svc[t.s[0]]?.name : "Not streaming"].filter(Boolean).join(" · ")}</span></div></div>
+      ${e?.s === "w" || e?.s === "p" ? `<div class="qa-stars" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}" aria-pressed="${(e.r || 0) >= n}">${icon("star")}</button>`).join("")}</div>` : ""}
+      <div class="qa-list">${sts.map(([st, ic, label, onNow]) => `<button type="button" data-st="${st}" aria-pressed="${!!onNow}">${icon(ic)}<span>${label}</span>${onNow ? icon("check", "tick") : ""}</button>`).join("")}
+        <button type="button" data-more>${icon(t.t === "s" ? "tv" : "film")}<span>Open details</span>${icon("chev")}</button></div>`, "mini");
+    $(".qa-stars", sheet)?.addEventListener("click", ev => {
+      const b = ev.target.closest("[data-r]"); if (!b) return;
+      const r = Number(b.dataset.r);
+      act(p2 => rate(p2, k, r), t.n, me().log[k]?.r === r ? "Rating cleared" : null);
+      setTimeout(() => sheet.open && $(".qa-list", sheet) && sheet.close(), 380);
+    });
+    $(".qa-list", sheet).onclick = ev => {
+      const b = ev.target.closest("button"); if (!b) return;
+      if (b.hasAttribute("data-more")) return openDetail(k);
+      const st = b.dataset.st;
+      act(p2 => setStatus(p2, k, st), t.n, undoText(k, st));
+      setTimeout(() => sheet.open && $(".qa-list", sheet) && sheet.close(), 280);   // the Undo toast travels with the toast stack
+    };
+  };
+  refreshers = [paint];
+  paint();
+}
+
 function globalClick(e) {
+  if (held) { held = false; e.preventDefault(); return; }
   const open = e.target.closest("[data-open]");
   if (open) { e.preventDefault(); return openDetail(open.dataset.open); }
   const a = e.target.closest("[data-act]");
@@ -760,7 +806,7 @@ function startHere() {
   const rated = Object.values(p.log).filter(e => e.r).length;
   const steps = [
     {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
-    {done: p.list.length >= 3, act: "toprow", t: "Save three to your list", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then My list"},
+    {done: p.list.length >= 3, act: "toprow", t: "Save three to your list", s: p.list.length ? `${p.list.length} of 3 so far` : "Press and hold any poster"},
     {done: !!(p.owned.length || p.seenSpend), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
     {done: !!(others().length || p.sentOn), act: "sendpicks", t: S.profiles.length > 1 ? "Decide together" : "Send your picks to your partner", s: S.profiles.length > 1 ? "Done: you're both on this device" : "They tap the link and you plan together"},
   ];
