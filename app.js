@@ -1941,7 +1941,7 @@ function episodePicker(k, se0) {
   $(".sheet", sheet).onclick = ev => {
     const a = ev.target.closest("[data-ps]"), b = ev.target.closest("[data-pe]");
     if (a) { se = Number(a.dataset.ps); paint(); }
-    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); $("[data-pick]", sheet)?.focus(); }
+    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); $(se0 ? `[data-tse="${se}"]` : "[data-pick]", sheet)?.focus(); }
   };
 }
 function openDetail(k, back) {
@@ -2844,9 +2844,9 @@ function tpFit(t, ex) {
   const kids = kidsMode() && !kidSafe(t);
   return `<section class="tfit${two ? "" : " solo"}" aria-labelledby="tfit-h">
     <div class="tfit-h"><span class="eyebrow" id="tfit-h">${two ? "Is it for us?" : "Is it for you?"}</span>${head ? `<b>${esc(head)}</b>` : ""}</div>
-    <ul>${rows.map(({q, f}) => `<li class="lv${f.lv < 0 ? "q" : f.lv}">${two ? avatar(q, "sm") : ""}<span class="tf-t">
+    ${two && rows.every(x => x.f.lv < 0 && x.f.why === rows[0].f.why) ? `<p class="tf-one">${esc(rows[0].f.why)}</p>` : `<ul>${rows.map(({q, f}) => `<li class="lv${f.lv < 0 ? "q" : f.lv}">${two ? avatar(q, "sm") : ""}<span class="tf-t">
       <span class="tf-l">${two ? `<b>${esc(q === me() ? "You" : q.name)}</b>` : ""}<em>${esc(f.label)}</em>${f.r ? stars(f.r, "sm") : ""}</span>
-      <small>${esc(f.why)}</small></span></li>`).join("")}</ul>
+      <small>${esc(f.why)}</small></span></li>`).join("")}</ul>`}
     ${kids ? `<p class="tf-kids">${icon("x")}<span>Not for kids' profiles${t.c ? `: it's rated ${esc(t.c)}` : ""}</span></p>` : ""}
   </section>`;
 }
@@ -2909,7 +2909,7 @@ function tpCast(t, ex) {
   if (!all.length) return "";
   return `<section class="tcast" aria-labelledby="tc-h"><span class="eyebrow" id="tc-h">Cast and crew</span>
     <div class="rail tc-row">${all.map(x => `<button type="button" class="tc" data-person="${esc(x.n)}" aria-label="${esc(x.n)}${x.role ? `, ${x.role.toLowerCase()}` : ""}. Show their titles">
-      <span class="tc-ph" style="--h:${nameHue(x.n)}">${okPath(x.ph) ? img(PROFILE_IMG + x.ph) : `<span aria-hidden="true">${esc(initials(x.n))}</span>`}</span>
+      <span class="tc-ph" style="--h:${nameHue(x.n)}"><span aria-hidden="true">${esc(initials(x.n))}</span>${okPath(x.ph) ? `<img loading="lazy" decoding="async" src="${PROFILE_IMG + x.ph}" alt="" onerror="this.remove()">` : ""}</span>
       <b>${esc(x.n)}</b>${x.role ? `<small>${x.role}</small>` : ""}</button>`).join("")}</div>
   </section>`;
 }

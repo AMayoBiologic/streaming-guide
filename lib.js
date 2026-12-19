@@ -159,6 +159,7 @@ function tasteFit({name = "", you = true, likes = [], dislikes = [], recs = [], 
 function householdFit(lvs, names, seenAll) {
   const n = lvs.length, two = n === 2;
   if (seenAll) return two ? "You've both seen it" : "You've all seen it";
+  if (lvs.every(x => x < 0)) return "Hard to say";
   const good = lvs.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0);
   if (good.length === n) return two ? "Good for both of you" : "Good for all of you";
   if (lvs.every(x => x === 0)) return two ? "Probably not for either of you" : "Probably not for any of you";

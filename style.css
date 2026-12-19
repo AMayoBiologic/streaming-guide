@@ -1348,6 +1348,7 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 .tf-l .stars{margin:0}
 .tf-t small{color:var(--ink2);font-size:.86rem;line-height:1.35}
 .tfit.solo .tf-l em{font-size:.95rem;padding:3px 12px}
+.tf-one{margin:0;color:var(--ink2);font-size:.88rem}
 .tf-kids{display:flex;align-items:center;gap:8px;margin:0;font-size:.85rem;color:var(--ink2)}
 .tf-kids .ic{width:16px;height:16px;color:var(--bad);flex:none}
 /* What it costs us */

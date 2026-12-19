@@ -117,6 +117,7 @@ test("householdFit sums up two people", () => {
   assert.equal(L.householdFit([0, 0], ["you", "Sam"]), "Probably not for either of you");
   assert.equal(L.householdFit([1, -1], ["you", "Sam"]), "Worth a look");
   assert.equal(L.householdFit([3, 3], ["you", "Sam"], true), "You've both seen it");
+  assert.equal(L.householdFit([-1, -1], ["you", "Sam"]), "Hard to say");
 });
 
 test("costLine answers what it costs this household", () => {
