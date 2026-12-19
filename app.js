@@ -227,13 +227,18 @@ async function init() {
   // Each tab remembers how far down you were, like a phone app.
   addEventListener("hashchange", () => {
     if (app.dataset.mode !== "shell") return;
-    V.scrolls[V.tab] = V.expanded ? 0 : scrollY;
+    if (!V.saved) V.scrolls[V.tab] = V.expanded ? 0 : scrollY;
+    V.saved = false;
     V.tab = tabFromHash(); V.expanded = null; renderView();
-    scrollTo(0, V.jumpTop ? 0 : V.scrolls[V.tab] || 0); V.jumpTop = false;
+    const y = V.jumpTop ? 0 : V.scrolls[V.tab] || 0; V.jumpTop = false;
+    scrollTo(0, y); requestAnimationFrame(() => scrollY !== y && scrollTo(0, y));   // Safari can scroll after a hash change
   });
   document.addEventListener("click", e => {
-    const a = e.target.closest("#tabs a");
-    if (a && a.getAttribute("href") === location.hash || a && !location.hash && a.getAttribute("href") === "#home") {
+    const a = e.target.closest("#tabs a, .bar a[href^='#']");
+    // Save the place before the browser acts on the link (Safari jumps to the top first).
+    const same = a && (a.getAttribute("href") === location.hash || !location.hash && a.getAttribute("href") === "#home");
+    if (a && !same) { V.scrolls[V.tab] = V.expanded ? 0 : scrollY; V.saved = true; }
+    if (same && a.closest("#tabs")) {
       e.preventDefault();
       if (V.expanded) { V.expanded = null; renderView(); }
       scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
