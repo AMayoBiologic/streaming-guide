@@ -69,7 +69,7 @@ body.has-tabs #app{padding-bottom:calc(var(--tabh) + 40px + var(--sb))}
 .btn.quiet{background:transparent}
 .btn:disabled{opacity:.4;cursor:default}
 .btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
-.btn[data-armed]{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn[data-armed]{background:var(--bad);border-color:var(--bad);color:var(--on-c)}
 .textlink{display:inline-flex;align-items:center;gap:2px;background:none;border:0;padding:6px 0;color:var(--gold);font-weight:700;font-size:var(--fs-md);white-space:nowrap;text-decoration:none}
 .textlink .ic{width:16px;height:16px}
 .textlink:hover{text-decoration:underline}
@@ -416,7 +416,8 @@ label.step,.step{display:block;font-weight:700;margin-bottom:12px}
 /* ---------- sheets ---------- */
 dialog{border:0;padding:0;background:transparent;color:var(--ink);max-width:none;max-height:none;width:100%;height:100%;margin:0;overflow:hidden}
 dialog::backdrop{background:rgba(3,4,8,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-dialog[open]{display:flex;align-items:center;justify-content:center;padding:24px}
+dialog{align-items:center;justify-content:center;padding:24px}
+dialog[open]{display:flex}
 .sheet{position:relative;width:min(640px,100%);max-height:calc(100dvh - 48px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--s1);border-radius:var(--r-2xl);box-shadow:0 40px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06);animation:rise .32s var(--ease)}
 @keyframes rise{from{transform:translateY(24px) scale(.98);opacity:0}}
 .art{position:relative;aspect-ratio:16/8;background:var(--s2);overflow:hidden}
@@ -614,7 +615,7 @@ footer a{color:var(--ink2)}
   .badge > span:not(.medal){display:none}
   .badge small{font-size:var(--fs-3xs);padding:2px 7px}
   .taste li{grid-template-columns:7em 1fr 4.6em;gap:8px}
-  dialog[open]{align-items:flex-end;padding:0}
+  dialog{align-items:flex-end;padding:0}
   .sheet{width:100%;max-height:calc(100dvh - 16px - var(--st));border-radius:var(--r-2xl) var(--r-2xl) 0 0;padding-bottom:var(--sb);animation-name:slide}
   @keyframes slide{from{transform:translateY(40%)}}
   .sheet::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);z-index:4}
@@ -626,7 +627,7 @@ footer a{color:var(--ink2)}
   .states button{min-height:60px;font-size:var(--fs-2xs)}
   .rate-s button{height:48px}
   .resetrow .btn{min-width:92px}
-  #reward[open]{align-items:center;padding:16px}
+  #reward{align-items:center;padding:16px}
   .rw{padding:28px 18px 22px}
   .rw-ring{width:132px;height:132px}
   .rw-ring .ring{width:132px;height:132px}
@@ -914,7 +915,7 @@ footer a{color:var(--ink2)}
 .bell .ic{width:19px;height:19px}
 .bell.on{color:var(--gold)}
 .bell.on .ic{animation:ring 1.8s ease-in-out 1}
-.bell i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--bad);color:#fff;font-style:normal;font-size:var(--fs-3xs);font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
+.bell i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--bad);color:var(--on-c);font-style:normal;font-size:var(--fs-3xs);font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
 @keyframes ring{0%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-14deg)}50%{transform:rotate(0)}}
 .sh2{font-size:var(--h-sheet);font-weight:900}
 .upd{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -1305,7 +1306,7 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .rec.compact .rec-art{max-height:170px}
 
 .partner-row{display:flex;align-items:center;gap:12px;padding:8px 0}
-.partner-row > span{flex:1}
+.partner-row > span:not(.av){flex:1;min-width:0}
 .partner-row b{display:block}
 .partner-row small{color:var(--muted);font-size:var(--fs-sm)}
 .chip.had{opacity:.75;cursor:default}.chip.had small{margin-left:6px;color:var(--muted);font-weight:600}
@@ -1556,3 +1557,63 @@ button.ts-row:active{transform:scale(.99)}
   .lfilters .chip.sm{height:44px}
 }
 @media (hover:none){.ltile:hover{transform:none;background:var(--s1)}}
+
+/* ===== Design pass: feel, loading, safe areas, empty states ===== */
+
+/* Sheets slide up on open and back down on close. The dialog stays drawn while it leaves
+   (display/overlay transition), so closing is as smooth as opening. Reduced motion: instant. */
+dialog{position:fixed;inset:0;z-index:90;transition:display var(--t-med) allow-discrete,overlay var(--t-med) allow-discrete}
+dialog:not([open]){pointer-events:none}
+dialog::backdrop{opacity:1;transition:opacity var(--t-med),display var(--t-med) allow-discrete,overlay var(--t-med) allow-discrete}
+dialog:not([open])::backdrop{opacity:0}
+@starting-style{dialog[open]::backdrop{opacity:0}}
+dialog > .sheet,dialog > .rw{transition:transform var(--t-med) var(--ease),opacity var(--t-med)}
+dialog:not([open]) > .sheet{transform:translateY(18px) scale(.98);opacity:0}
+dialog:not([open]) > .rw{transform:scale(.94);opacity:0}
+@media (max-width:560px){dialog:not([open]) > .sheet{transform:translateY(100%);opacity:1}}
+
+/* Pressed states. `scale` composes with any transform an element already has, so nothing jumps.
+   (iOS only shows :active with a touch listener on the page: see ontouchstart on <body>.) */
+:is(.fopts button,.bell,.avbtn,.chip-stat,.x,.clear,.koc-thumbs button,.pk-pic,.qa-stars button,.epgrid button,.plans button,
+  .answer,.quest,.person,.wrap-posters button,.tc,.sback,.textlink,.rec-sub,.why,.pn,.toast.undo button,.tg-match,.cmp-choose summary,
+  .imp-src button,.upd button,.soon button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it){transition:scale var(--t-fast) var(--ease)}
+:is(.fopts button,.bell,.avbtn,.chip-stat,.x,.clear,.koc-thumbs button,.pk-pic,.qa-stars button,.epgrid button,.plans button,
+  .answer,.person,.wrap-posters button,.tc,.sback,.textlink,.rec-sub,.why,.pn,.toast.undo button,.tg-match,.cmp-choose summary):active{scale:var(--press)}
+/* Wide rows shrink less, or they look like they're falling away. */
+:is(.quest,.imp-src button,.upd button,.soon button,.tn-carry,.start li > *,.bars a,.imp-gh,.imp-it):active{scale:.985}
+.bars a:active,.upd button:active,.imp-src button:active,.start li > *:active{background-color:var(--s2)}
+.seg button{transition:background .15s,color .15s,scale var(--t-fast) var(--ease)}
+.seg button:active{scale:.95}
+.tabs a{transition:color .15s,background .2s,scale var(--t-fast) var(--ease)}
+.tabs a:active{scale:.92}
+.gtile{transition:transform .2s var(--ease),scale var(--t-fast) var(--ease)}
+.gtile:active{scale:var(--press)}
+.qr-card{transition:transform .15s var(--ease),scale var(--t-fast) var(--ease)}
+.qr-card:active{scale:.98}
+.textlink:active,.pn:active,.why:active{opacity:.7}
+
+/* Loading: a soft sweep where an image is still on its way, instead of a flat grey box. It stops by
+   itself after a few seconds, so a broken image doesn't shimmer for ever. */
+@keyframes sweep{from{background-position:150% 0}to{background-position:-50% 0}}
+:is(.poster,.art,.tn-art,.gtile,.rec-art):has(> img:not(.in)){
+  background-image:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.06) 50%,transparent 65%);background-size:200% 100%;background-repeat:no-repeat;
+  animation:sweep 1.5s var(--ease) 6}
+/* The welcome wall fades in as its posters arrive. */
+.wall img{opacity:0;transition:opacity .8s}
+.wall img.in{opacity:1}
+
+/* Safe areas: on an iPhone home-screen app the status bar is see-through, so content scrolling
+   under the clock gets a soft scrim. Zero height everywhere else. */
+body::after{content:"";position:fixed;z-index:19;inset:0 0 auto;height:var(--st);background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);pointer-events:none}
+@media (max-width:560px){.tabs{left:calc(10px + var(--sl));right:calc(10px + var(--sr))}}
+
+/* Spacing that was off */
+.answer + *{margin-top:var(--sp-7)}
+.answer:hover{background-color:var(--s2)}
+
+/* Empty and "nothing here" messages: designed, not blank. */
+.none{position:relative;padding:var(--sp-5) var(--sp-5) var(--sp-5) 46px;border:1px dashed var(--line);background:color-mix(in srgb,var(--s1) 70%,transparent);border-radius:var(--r-xl);line-height:1.5}
+.none::before{content:"";position:absolute;left:var(--sp-5);top:calc(var(--sp-5) + .75em - 4px);width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 18%,transparent)}
+.none.dym{border-style:solid}
+.emptystate{background:radial-gradient(90% 70% at 50% 0%,color-mix(in srgb,var(--gold) 7%,transparent),transparent 70%);border-color:var(--line);padding:var(--sp-8) var(--sp-5)}
+.emptystate .ic.big{width:56px;height:56px;padding:13px;border-radius:var(--r-lg);background:color-mix(in srgb,var(--gold) 12%,var(--s1));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 25%,transparent);margin-bottom:var(--sp-1)}

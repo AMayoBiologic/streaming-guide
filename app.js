@@ -303,7 +303,7 @@ function route() {
 }
 function wall() {
   const posters = DATA.byVotes.filter(t => t.p).slice(0, matchMedia("(max-width:600px)").matches ? 20 : 56);
-  return `<div class="wall" aria-hidden="true">${posters.map(t => `<img src="${POSTER_SM}${t.p}" alt="">`).join("")}</div>`;
+  return `<div class="wall" aria-hidden="true">${posters.map(t => `<img src="${POSTER_SM}${t.p}" alt="" class="${inC(POSTER_SM + t.p, "")}"${onl(POSTER_SM + t.p)}>`).join("")}</div>`;
 }
 const brand = (sub = "") => `<span class="brand"><span class="logo"><i></i><i></i><i></i></span><span>Which one${sub ? `<small>${sub}</small>` : ""}</span></span>`;
 
