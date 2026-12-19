@@ -2879,7 +2879,7 @@ function sportHave(extra) {
  *   needs  [{id, name, label, color, cost, comps: [{id, name, partial}], why}] the cheapest set of paid services that shows
  *          every game that month. partial: no service shows every game, so this one shows the most for the least.
  *          label reads "Stan with Stan Sport" when the add-on's cost includes Stan itself.
- *   have   [{id, name, comps: [{id, name}]}] followed sport covered by something the household already has
+ *   have   [{id, name, comps: [{id, name, partial}]}] followed sport covered by something the household already has
  *   free   [{id, name, svc, svcName}] followed sport that's free in full that month
  *   none   [{id, name}] followed sport with no priced way to watch
  *   total  the month's cost of `needs`, in dollars
@@ -2895,7 +2895,7 @@ function sportNeeds(monthDate, opts = {}) {
   return {month, ready: true, total: r.total, on: r.on.map(cc),
     needs: r.needs.map(n => ({id: n.id, name: sportSvc(n.id)?.name || n.id, label: sportLabel(n.id, have), color: sportSvc(n.id)?.color, cost: n.cost,
       comps: n.comps.map(x => ({...cc(x.c), partial: x.partial})), why: listJoin(n.comps.map(x => x.c.short))})),
-    have: r.have.map(h => ({id: h.id, name: sportSvc(h.id)?.name || h.id, comps: h.comps.map(x => cc(x.c))})),
+    have: r.have.map(h => ({id: h.id, name: sportSvc(h.id)?.name || h.id, comps: h.comps.map(x => ({...cc(x.c), partial: x.partial}))})),
     free: r.free.map(x => ({...cc(x.c), svc: x.w.svc, svcName: sportSvc(x.w.svc)?.name || x.w.svc})),
     none: r.none.map(cc)};
 }
@@ -2945,7 +2945,7 @@ function sportPicker() {
       <div><span class="eyebrow gold">Optional · pick as many as you like</span><h2>What sport do you follow?</h2>
         <p class="muted">You'll see where each one streams, what's free, and the months you'd need to pay.${others_.length ? ` ${esc(listJoin(others_.map(o => `${o.name} follows ${listJoin(sportFollowed([o]).map(c => c.short))}`)))}.` : ""}</p></div>
       ${D.groups.map(g => { const cs = D.comps.filter(c => c.sport === g); return cs.length ? `<div class="sp-group"><p class="step">${esc(g)}</p>
-        <div class="chips">${cs.map(c => `<button class="chip sm" type="button" data-spf="${esc(c.id)}" aria-pressed="${mine.has(c.id)}" aria-label="${esc(c.name)}">${esc(c.short)}</button>`).join("")}</div></div>` : ""; }).join("")}
+        <div class="chips">${cs.map(c => `<button class="chip sm" type="button" data-spf="${esc(c.id)}" aria-pressed="${mine.has(c.id)}" title="${esc(c.name)}">${esc(c.short)}</button>`).join("")}</div></div>` : ""; }).join("")}
       <div class="sp-group"><p class="step">Already paying for any of these?</p>
         <div class="chips">${SPORT_HAS.map(id => `<button class="chip sm" type="button" data-sph="${id}" aria-pressed="${has.has(id)}">${esc(id === "foxtel" ? "Foxtel with sport" : sportSvc(id)?.name || id)}</button>`).join("")}</div>
         <p class="muted small">Then we won't suggest paying for it again.</p></div>
@@ -2979,7 +2979,7 @@ function sportSheet() {
     .sort((a, b) => order[a.st.state] - order[b.st.state] || String(a.st.ym).localeCompare(String(b.st.ym)) || a.c.short.localeCompare(b.c.short));
   const lines = [
     ...n.needs.map(x => `<li style="--c:${esc(x.color || "var(--gold)")}"><span class="sw"></span><span><b>${esc(x.label)}</b> for ${esc(x.why)}${x.comps.some(c => c.partial) ? " (the most games, but not all)" : ""}</span><b class="sp-pr">${money(x.cost)}<small>a month</small></b></li>`),
-    ...n.have.map(x => `<li class="ok"><span class="sw" style="--c:var(--good)"></span><span><b>${esc(x.name)}</b>, which you have, covers ${esc(listJoin(x.comps.map(c => c.name)))}</span></li>`),
+    ...n.have.map(x => `<li class="ok"><span class="sw" style="--c:var(--good)"></span><span><b>${esc(x.name)}</b>, which you have, covers ${esc(listJoin(x.comps.map(c => c.name)))}${x.comps.some(c => c.partial) ? " (the most games, but not all)" : ""}</span></li>`),
     ...n.free.map(x => `<li class="ok"><span class="sw" style="--c:var(--good)"></span><span>${esc(x.name)}: free on <b>${esc(x.svcName)}</b></span></li>`)];
   const nextUp = cards.find(x => x.st.state === "next");
   const summary = `<div class="panel sp-now"><span class="eyebrow gold">${esc(sportMonth(now))}</span>
