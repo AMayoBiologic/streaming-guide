@@ -90,18 +90,20 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
 if (all.size < Number(process.env.MIN_INDEX || 5000)) { console.error(`Only ${all.size} titles; keeping the old index.`); process.exit(1); }
 // Column by column, to keep the download small: id (negative for series), name, year, services bitmask
 // (the rent-or-buy flag is bit 30), votes, and a poster for titles people are likely to look for.
-const rows = [...all].sort((a, b) => b[1].v - a[1].v || b[1].pop - a[1].pop);
+// Titles already in the catalogue are left out: the catalogue has them in full, and gets their services below.
+const CAT = new URL("../data/catalogue.json", import.meta.url);
+const cat = JSON.parse(await fs.readFile(CAT, "utf8"));
+const inCat = new Set(cat.titles.map(t => t.t + t.i));
+const rows = [...all].filter(([k]) => !inCat.has(k)).sort((a, b) => b[1].v - a[1].v || b[1].pop - a[1].pop);
 const out = {updated: new Date().toISOString().slice(0, 10), svcs: order,
   id: rows.map(([k]) => (k[0] === "s" ? -1 : 1) * Number(k.slice(1))),
   n: rows.map(([, t]) => t.n), y: rows.map(([, t]) => t.y), m: rows.map(([, t]) => t.m | (t.rb ? 1 << 30 : 0)), v: rows.map(([, t]) => t.v),
-  p: rows.map(([, t]) => t.v >= 25 && t.p ? t.p.replace(/^\//, "").replace(/\.jpg$/, "") : "")};
+  p: rows.map(([, t]) => t.v >= 50 && t.p ? t.p.replace(/^\//, "").replace(/\.jpg$/, "") : "")};
 await fs.writeFile(new URL("../data/all.json", import.meta.url), JSON.stringify(out));
-console.log(`Index: ${rows.length} titles, ${rows.filter(([, t]) => t.m).length} streaming.`);
+console.log(`Index: ${rows.length} titles beyond the catalogue, ${rows.filter(([, t]) => t.m).length} of them streaming.`);
 
 // The catalogue only lists a service where a title ranked among that service's most popular, so fill in
 // every service the full index found it on.
-const CAT = new URL("../data/catalogue.json", import.meta.url);
-const cat = JSON.parse(await fs.readFile(CAT, "utf8"));
 let more = 0;
 for (const t of cat.titles) {
   const x = all.get(t.t + t.i); if (!x) continue;
