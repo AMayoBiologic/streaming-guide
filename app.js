@@ -204,6 +204,8 @@ async function init() {
   addEventListener("hashchange", () => { if (app.dataset.mode === "shell") { V.tab = tabFromHash(); V.expanded = null; renderView(); scrollTo(0, 0); } });
   document.addEventListener("click", globalClick);
   route();
+  const known = k => DATA.byKey.has(k);
+  if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k)))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
 }
 const tabFromHash = () => TABS.some(t => "#" + t[0] === location.hash) ? location.hash.slice(1) : "home";
 function route() {
@@ -460,7 +462,7 @@ function shell() {
   app.innerHTML = `<header class="bar" id="bar"></header><nav class="tabs" id="tabs" aria-label="Sections"></nav><div id="view"></div>
     <footer>
       <p>Catalogue ${DATA.sample ? "is sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}))} and refreshed weekly. Prices are per month in AUD, checked December 2026, and change often: check the service before you subscribe.</p>
-      <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: information courtesy of <a href="https://www.imdb.com" rel="noopener">IMDb</a>, used with permission, for personal and non-commercial use.</p>
+      <p>Discover covers the most popular and biggest titles on each service; Search covers everything streaming on all ${DATA.services.length} services, plus well-known titles that aren't. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb ratings: information courtesy of <a href="https://www.imdb.com" rel="noopener">IMDb</a>, used with permission, for personal and non-commercial use.</p>
     </footer>`;
   renderView();
 }
@@ -524,7 +526,8 @@ function card(t, o = {}) {
   const air = o.air !== false ? airing(t) : null;
   const sub = o.note ? `<span class="cm note">${esc(o.note)}</span>` : e?.r ? stars(e.r, "sm") : e?.s === "p" ? (air && air.n <= 7 ? `<span class="cm note">${esc(air.short)}</span>` : null) ||  `<span class="cm">Season ${e.se || 1}${t.ss ? ` of ${t.ss}` : ""}</span>`
     : `<span class="cm">${t.y || ""}${t.ir ? `<span class="dotsep"></span><span class="imdb">IMDb</span>${t.ir.toFixed(1)}` : t.r ? `<span class="dotsep"></span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>`;
-  const where = o.services !== false && first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>` : "";
+  const where = o.services === false ? "" : first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>`
+    : `<span class="on1 off">${t.rb ? "Rent or buy only" : "Not streaming"}</span>`;
   return `<button class="card" type="button" data-open="${k}">
     <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${o.rank ? `<span class="rank">${o.rank}</span>` : ""}${flag}${prog}</span>
     <span class="cn">${esc(t.n)}</span>${sub}${where}
@@ -688,7 +691,7 @@ function vService() {
 function vSearch() {
   const svcChips = DATA.services.map(s => `<button class="chip sm" type="button" data-svc="${s.id}" style="--c:${s.color}" aria-pressed="${V.svcs.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("");
   return `<div class="searchbar" id="sbar">
-      <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search ${fmt(DATA.titles.length)} shows and films" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
+      <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search any film or show" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
     </div>
     <div class="filters">${typeSeg()}<button class="chip sm toggle" type="button" id="hideSeen" aria-pressed="${V.hideSeen}">${icon("check")}Hide what I've seen</button><button class="chip sm fbtn${activeFilters().length ? " on" : ""}" type="button" id="fopen">${icon("sliders")}Filters${activeFilters().length ? `<i>${activeFilters().length}</i>` : ""}</button><span id="gchip"></span></div>
     <div class="filters sorts"><span class="muted small">Sort</span><div class="seg sm" role="group" aria-label="Sort" id="order">${[["you", "Best for you"], ["rated", "Top rated"], ["new", "Newest"], ["pop", "Popular"]].map(([v, l]) =>
@@ -707,7 +710,7 @@ function bindSearch() {
   $("#hideSeen").onclick = e => { V.hideSeen = !V.hideSeen; e.currentTarget.setAttribute("aria-pressed", V.hideSeen); drawResults(); };
   $("#fopen").onclick = filtersSheet;
   $("#order").onclick = e => { const b = e.target.closest("[data-o]"); if (!b) return; V.order = b.dataset.o; $$("#order button").forEach(x => x.setAttribute("aria-pressed", x === b)); V.shown = 60; drawResults(); };
-  loadPeople();
+  loadPeople(); loadAll();
   updateSearchMeta();
   drawResults();
 }
@@ -751,8 +754,17 @@ function drawResults() {
   };
   if (ql) {
     hits = hits.filter(t => norm(t.n).includes(ql));
-    const rq = t => norm(t.n) === ql ? 0 : norm(t.n).startsWith(ql) ? 1 : 2;
-    hits.sort(V.order === "you" ? (a, b) => rq(a) - rq(b) || b.pop - a.pop : orders[V.order]);
+    // Titles beyond the catalogue: only when no catalogue-only filter is on (they have no genres or ratings).
+    if (ALL && V.genre === null && !V.person && !activeFilters().some(([k]) => !["avail", "era"].includes(k))) {
+      const inCat = new Set(hits);
+      const f = filterFn();
+      for (const x of ALL) if (x.t.lite && x.n.includes(ql) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
+        && (!V.svcs.length || x.t.s.some(id => V.svcs.includes(id))) && !hide(key(x.t)) && f(x.t)) hits.push(x.t);
+    }
+    const bare = n => norm(n).replace(/^(the|a|an) /, "");
+    const rq = t => norm(t.n) === ql || bare(t.n) === ql ? 0 : norm(t.n).startsWith(ql) || bare(t.n).startsWith(ql) ? 1 : 2;
+    const fame = t => Math.log10(t.v + 10) + (t.lite ? 0 : 0.5 + t.pop / 100);  // catalogue titles are the better-known ones
+    hits.sort(V.order === "you" ? (a, b) => rq(a) - rq(b) || fame(b) - fame(a) : orders[V.order]);
   } else if (V.order !== "you") hits.sort(orders[V.order]);
   else {
     const s = new Map(hits.map(t => [t, C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9]));
@@ -761,10 +773,18 @@ function drawResults() {
   const orderLabel = {you: "Best for you first", rated: `Top rated on ${V.f.src === "imdb" ? "IMDb" : "TMDB"} first`, new: "Newest first", pop: "Most popular first"}[V.order];
   const pplHtml = ppl.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Cast and crew</span><h2>People</h2></div></div>
       <div class="chips people">${ppl.map(x => `<button class="chip" type="button" data-person="${esc(x.name)}">${icon("users")}${esc(x.name)}<small>${x.keys.length}</small></button>`).join("")}</div></section>` : "";
-  box.innerHTML = pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${plural(hits.length, "result")}</h2></div></div>
-      <div class="grid">${hits.slice(0, V.shown).map(t => card(t)).join("")}</div>
+  const lead = n => norm(n).replace(/^(the|a|an) /, "");
+  const top = ql.length >= 3 && hits[0] && (norm(hits[0].n).startsWith(ql) || lead(hits[0].n).startsWith(ql.replace(/^(the|a|an) /, ""))) ? hits[0] : null;
+  const ans = top ? (() => { const w = whereLine(top); return `<button class="answer${w.yes ? " yes" : " no"}" type="button" data-open="${key(top)}">
+      <span class="poster">${top.p ? img(POSTER_SM + top.p, "", true) : `<span class="ph">${esc(top.n)}</span>`}</span>
+      <span class="an-txt"><span class="eyebrow">${top.t === "m" ? "Film" : "Series"}${top.y ? ` · ${top.y}` : ""}</span><b>${esc(top.n)}</b>
+        <span class="an-where">${icon(w.yes ? "check" : "x")}${esc(w.text)}</span>
+        ${w.yes ? `<span class="an-svcs">${w.on.map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : me().owned.includes(s.id) ? "You have it" : money(s.from) + "/mo"}</small></span>`).join("")}</span>` : ""}</span>
+      ${icon("chev")}</button>`; })() : "";
+  box.innerHTML = ans + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
+      <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
-    : ppl.length ? "" : `<p class="none">Nothing here matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. It may not be streaming in Australia, or it's outside the titles we track.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`);
+    : ppl.length ? "" : !ALL && ql ? `<p class="none">Searching everything…</p>` : `<p class="none">Nothing matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. If the spelling's right, it isn't streaming on any of the ${DATA.services.length} services in Australia.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`);
   $(".people", box)?.addEventListener("click", e => { const b = e.target.closest("[data-person]"); if (b) { V.person = b.dataset.person; V.q = ""; $("#q").value = ""; $("#qx").hidden = true; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); } });
   $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
 }
@@ -1209,9 +1229,11 @@ function openDetail(k) {
         ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
         ${ov ? `<p class="ov">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
         ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
-        <div class="where"><span class="eyebrow">Where to watch</span>${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
+        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
           `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
+        ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
+        <a class="textlink" href="https://www.justwatch.com/au/search?q=${encodeURIComponent(t.n)}" target="_blank" rel="noopener">Check JustWatch for rentals and prices${icon("chev")}</a>
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;
     $(".sbody", sheet).onclick = ev => {
@@ -1276,6 +1298,37 @@ function filtersSheet() {
     $("#fgo").onclick = () => { V.f = {...draft}; V.shown = 60; sheet.close(); renderView(); };
   };
   paint();
+}
+
+/* ============================== Everything index ============================== */
+// Every title on every service plus well-known ones that aren't streaming (data/all.json), loaded the
+// first time someone searches. Titles outside the catalogue become light entries: name, year, poster, services.
+let ALL = null, allLoading = null;
+function loadAll() {
+  allLoading ||= fetch("data/all.json", {cache: "no-cache"}).then(r => r.json()).then(x => {
+    ALL = [];
+    for (let j = 0; j < x.id.length; j++) {
+      const id = x.id[j], k = (id < 0 ? "s" : "m") + Math.abs(id), m = x.m[j];
+      let t = DATA.byKey.get(k);
+      if (!t) {
+        t = {i: Math.abs(id), t: k[0], n: x.n[j], y: x.y[j] || null, g: [], r: null, v: x.v[j], pop: 0, p: x.p[j] ? `/${x.p[j]}.jpg` : null, b: null, l: null, lite: 1,
+          s: x.svcs.filter((sid, i) => m & (1 << i) && DATA.svc[sid])};
+        DATA.byKey.set(k, t);
+      }
+      if (m & (1 << 30)) t.rb = 1;
+      ALL.push({t, n: norm(t.n)});
+    }
+    if (V.tab === "search") drawResults();
+  }).catch(() => { ALL = []; });
+  return allLoading;
+}
+// The one-line answer: where it's streaming, or that it isn't.
+function whereLine(t, p = me()) {
+  const on = t.s.map(id => DATA.svc[id]).filter(Boolean);
+  if (!on.length) return {yes: false, text: `Not streaming on any service in Australia${t.rb ? ". You can rent or buy it." : "."}`};
+  const have = on.filter(s => s.free || p.owned.includes(s.id));
+  return {yes: true, on, have, text: have.length ? `You can watch it now on ${have.map(s => s.name).join(" and ")}${have.some(s => s.free) && have.every(s => s.free) ? ", free" : ""}`
+    : `On ${on.map(s => s.name).join(", ").replace(/, ([^,]*)$/, " and $1")}`};
 }
 
 /* ============================== People ============================== */

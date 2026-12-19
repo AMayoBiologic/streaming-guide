@@ -11,6 +11,8 @@ A small static site: what's on each Australian streaming service, matched to the
   - `data/catalogue.json`: every title, its services, ratings, runtimes, AU classification, next-episode date and when it first appeared on each service.
   - `data/details.json`: per-title cache (series still airing are re-read weekly).
   - `data/t/NN.json`: full overview, tagline, cast, director or creators and trailer, loaded when a title is opened (NN = TMDB id % 100).
+  - `data/all.json` (built by `scripts/index.mjs`): every title on every service plus well-known titles that aren't streaming, with a rent-or-buy flag; loaded when someone searches. It also fills in every service for catalogue titles.
+  - `data/people.json` (built by `scripts/people.mjs`): cast, directors and creators for person search.
   - `data/seen.json`: first date each title was seen on each service; the first run is the baseline, so "Just added" fills in from the following week.
 - `.github/workflows/refresh.yml`: runs the fetch weekly (Monday 2 am Perth) and on demand.
 
