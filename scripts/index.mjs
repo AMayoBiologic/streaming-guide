@@ -22,7 +22,26 @@ async function api(path, params = {}) {
   }
   throw new Error(`TMDB kept failing for ${path}`);
 }
-// All pages of one discover query (TMDB stops at page 500), six at a time.
+// All results of one discover query. TMDB stops at page 500 (10,000 results), so a bigger set is split
+// by release date until each piece fits.
+async function allResults(type, params) {
+  const first = await api(`/discover/${type}`, {...params, page: 1});
+  if ((first.total_pages || 1) <= 500) return allPages(type, params);
+  const f = type === "movie" ? "primary_release_date" : "first_air_date";
+  const from = Number((params[`${f}.gte`] || "1900").slice(0, 4)), to = Number((params[`${f}.lte`] || `${new Date().getFullYear() + 2}`).slice(0, 4));
+  if (to <= from) return allPages(type, params);
+  const mid = Math.floor((from + to) / 2), out = [];
+  for (const [a, b] of [[from, mid], [mid + 1, to]]) {
+    const part = await allResults(type, {...params, [`${f}.gte`]: `${a}-01-01`, [`${f}.lte`]: `${b}-12-31`});
+    out.push(...part.results);
+  }
+  // Titles with no date fall outside every range; the popular pages pick most of them up.
+  const undated = await allPages(type, params, 50);
+  const seen = new Set(out.map(x => x.id));
+  out.push(...undated.results.filter(x => !seen.has(x.id)));
+  return {results: out, total: first.total_results || out.length};
+}
+// All pages of one discover query (up to page 500), six at a time.
 async function allPages(type, params, maxPages = 500) {
   const first = await api(`/discover/${type}`, {...params, page: 1});
   const total = Math.min(first.total_pages || 1, maxPages), out = [...(first.results || [])];
@@ -50,7 +69,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
     const re = new RegExp(svc.match, "i");
     const ids = providers.filter(p => re.test(p.provider_name) && !/channel/i.test(p.provider_name)).map(p => p.provider_id);
     if (!ids.length) continue;
-    const {results, total} = await allPages(type, {...base, with_watch_providers: ids.join("|"), with_watch_monetization_types: "flatrate|ads|free"});
+    const {results, total} = await allResults(type, {...base, with_watch_providers: ids.join("|"), with_watch_monetization_types: "flatrate|ads|free"});
     for (const x of results) add(x, kind).m |= 1 << i;
     console.log(`${svc.name} (${type}): ${results.length} of ${total}`);
   }
@@ -69,9 +88,15 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
 }
 
 if (all.size < Number(process.env.MIN_INDEX || 5000)) { console.error(`Only ${all.size} titles; keeping the old index.`); process.exit(1); }
-const rows = [...all].sort((a, b) => b[1].pop - a[1].pop).map(([k, t]) => [k, t.n, t.y, t.m, t.rb, t.p]);
-await fs.writeFile(new URL("../data/all.json", import.meta.url), JSON.stringify({updated: new Date().toISOString().slice(0, 10), svcs: order, t: rows}));
-console.log(`Index: ${rows.length} titles, ${rows.filter(r => r[3]).length} streaming.`);
+// Column by column, to keep the download small: id (negative for series), name, year, services bitmask
+// (the rent-or-buy flag is bit 30), votes, and a poster for titles people are likely to look for.
+const rows = [...all].sort((a, b) => b[1].v - a[1].v || b[1].pop - a[1].pop);
+const out = {updated: new Date().toISOString().slice(0, 10), svcs: order,
+  id: rows.map(([k]) => (k[0] === "s" ? -1 : 1) * Number(k.slice(1))),
+  n: rows.map(([, t]) => t.n), y: rows.map(([, t]) => t.y), m: rows.map(([, t]) => t.m | (t.rb ? 1 << 30 : 0)), v: rows.map(([, t]) => t.v),
+  p: rows.map(([, t]) => t.v >= 25 && t.p ? t.p.replace(/^\//, "").replace(/\.jpg$/, "") : "")};
+await fs.writeFile(new URL("../data/all.json", import.meta.url), JSON.stringify(out));
+console.log(`Index: ${rows.length} titles, ${rows.filter(([, t]) => t.m).length} streaming.`);
 
 // The catalogue only lists a service where a title ranked among that service's most popular, so fill in
 // every service the full index found it on.
