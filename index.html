@@ -16,8 +16,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://image.tmdb.org">
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612191501">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap"></noscript>
+<script>
+// Start the data downloads now, in parallel with the scripts, rather than after they run.
+window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r => r.json())};
+</script>
+<link rel="stylesheet" href="style.css?v=202612191512">
 </head>
 <body>
 <main id="app"><div class="boot"><span class="logo"><i></i><i></i><i></i></span></div></main>
@@ -25,7 +30,7 @@
 <dialog id="reward" aria-label="Reward"></dialog>
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="game.js?v=202612191501"></script>
-<script src="app.js?v=202612191501"></script>
+<script src="game.js?v=202612191512"></script>
+<script src="app.js?v=202612191512"></script>
 </body>
 </html>

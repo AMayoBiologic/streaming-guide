@@ -188,8 +188,10 @@ async function init() {
   }
   try {
     const deals = fetch("deals.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({deals: []}));
-    DATA = await (await fetch("data/catalogue.json", {cache: "no-cache"})).json();
+    const changes = fetch("data/changes.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({added: {}, left: {}}));
+    DATA = await (window.EARLY?.cat?.catch(() => null) || Promise.resolve(null)) || await (await fetch("data/catalogue.json", {cache: "no-cache"})).json();
     DATA.deals = await deals;
+    DATA.changes = await changes;
   } catch (e) {
     app.innerHTML = `<div class="gate"><h1>Can't load <em>the guide</em></h1><p class="lede">Check your connection, then try again.</p><div><button class="btn primary" type="button" onclick="location.reload()">Try again</button></div></div>`;
     return;
@@ -502,6 +504,7 @@ function globalClick(e) {
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
+    case "compare": compareSheet(arg || null); break;
     case "updates": updatesSheet(); break;
     case "noinstall": S.noInstall = 1; save(); renderView(true); break;
     case "install": installEvt?.prompt(); installEvt = null; break;
@@ -583,7 +586,7 @@ function vHome() {
 
   const mineOrFree = t => !c.owned.size || t.s.some(id => c.owned.has(id) || DATA.svc[id]?.free);
   const justAdded = DATA.titles.filter(t => isNew(t) && typed(t) && !c.gone.has(key(t)) && mineOrFree(t) && (!c.liked.size || C.score(t) !== null))
-    .sort((a, b) => Object.values(b.a).sort().pop().localeCompare(Object.values(a.a).sort().pop()) || b.pop - a.pop).slice(0, 24);
+    .sort((a, b) => Object.values(addedTo(b)).sort().pop().localeCompare(Object.values(addedTo(a)).sort().pop()) || b.pop - a.pop).slice(0, 24);
   const mine = k => group().some(x => x.list.includes(k) || (x.log[k] && x.log[k].r !== 1 && x.log[k].r !== 2));
   const comingBack = DATA.titles.filter(t => { const a = airing(t); return a && a.premiere && a.n >= -6 && a.n <= 60 && typed(t) && (mine(key(t)) || (t.v >= 150 && C.score(t) !== null)); })
     .sort((a, b) => (mine(key(b)) - mine(key(a))) || a.nx.localeCompare(b.nx)).slice(0, 24);
@@ -618,7 +621,7 @@ function vHome() {
     ${qr}
     ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
-      note: t => { const d = Object.entries(t.a).filter(([id]) => !c.owned.size || c.owned.has(id) || DATA.svc[id]?.free).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
+      note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !c.owned.size || c.owned.has(id) || DATA.svc[id]?.free).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
     ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
     ${valueBlock(true)}
     ${quests}
@@ -644,7 +647,7 @@ function stackUp() {
   const max = Math.max(1, ...[...toAdd, ...have, ...free].map(r => r.good));
   const bar = (r, cls) => `<li><a class="${cls}" href="#${r.s.id}" style="--c:${r.s.color}"><span class="sw"></span><span class="nm">${esc(r.s.name)}</span>
       <span class="track"><i style="width:${r.good / max * 100}%"></i></span><span class="n">${fmt(r.good)}</span><span class="pr">${r.s.free ? "Free" : r.owned ? "Have it" : r.s.from ? money(r.s.from) : "?"}</span></a></li>`;
-  return `<section class="stack"><header><div><span class="eyebrow">Great titles ${c.liked.size ? "for your taste" : "overall"}</span><h2 class="h2">How they stack up</h2></div></header>
+  return `<section class="stack"><header><div><span class="eyebrow">Great titles ${c.liked.size ? "for your taste" : "overall"}</span><h2 class="h2">How they stack up</h2></div><button class="btn sm" type="button" data-act="compare">${icon("sliders")}Compare two</button></header>
     <ol class="bars"><li class="cap">Paid</li>${[...toAdd, ...have].map(r => bar(r, (r === pickR ? "top" : "") + (r.owned ? " have" : ""))).join("")}</ol>
     <ol class="bars"><li class="cap">Free</li>${free.map(r => bar(r, "")).join("")}</ol>
     <p class="note">Rated 7 or more, and not already free or on a service you have.</p></section>`;
@@ -670,13 +673,13 @@ function vService() {
   if (!r) { V.expanded = null; return vHome(); }
   const list = r.match;
   return `<section class="row">
-    <div class="backrow"><button class="btn" type="button" data-act="back">${icon("back")}Back</button>${typeSeg()}</div>
+    <div class="backrow"><button class="btn" type="button" data-act="back">${icon("back")}Back</button>${typeSeg()}<button class="btn sm" type="button" data-act="compare" data-arg="${r.s.id}">Compare</button></div>
     <div class="rh"><div><span class="eyebrow${r.owned || r.s.free ? "" : " gold"}">${r.s.free ? "Free to watch" : r.owned ? "You have this" : "From " + (r.s.from ? money(r.s.from) : "?") + " a month"}</span><h2 class="xl"><span class="sw" style="--c:${r.s.color}"></span>${esc(r.s.name)}</h2></div></div>
     <p class="rsub">${plural(list.length, "title")} ${c.liked.size ? "for your taste" : ""}, best first · ${esc(r.s.tiers)}</p>
   </section>
   ${row({eyebrow: `New on ${esc(r.s.name)}`, gold: true, title: "Just added", services: false,
-    items: DATA.titles.filter(t => isNew(t, [r.s.id]) && C.typed(t)).sort((a, b) => b.a[r.s.id].localeCompare(a.a[r.s.id]) || b.pop - a.pop).slice(0, 24),
-    note: t => `Added ${shortDate(t.a[r.s.id])}`})}
+    items: DATA.titles.filter(t => isNew(t, [r.s.id]) && C.typed(t)).sort((a, b) => addedTo(b)[r.s.id].localeCompare(addedTo(a)[r.s.id]) || b.pop - a.pop).slice(0, 24),
+    note: t => `Added ${shortDate(addedTo(t)[r.s.id])}`})}
   ${V.type !== "m" ? row({eyebrow: `Returning to ${esc(r.s.name)}`, title: "Coming back", services: false,
     items: DATA.titles.filter(t => t.s.includes(r.s.id) && airing(t)?.premiere && airing(t).n <= 90 && airing(t).n >= -6).sort((a, b) => a.nx.localeCompare(b.nx)).slice(0, 24),
     note: t => airing(t).short}) : ""}
@@ -1218,7 +1221,8 @@ function openDetail(k) {
             ${runtime(t) ? `<div class="meta">${esc(runtime(t))}</div>` : ""}
             <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
         ${air ? `<p class="airing${air.n <= 7 ? " soon" : ""}">${icon(air.premiere ? "spark" : "tv")}<span>${esc(air.long)}</span></p>` : ""}
-        ${isNew(t) ? `<p class="airing new">${icon("bolt")}<span>Just added to ${esc(Object.entries(t.a).filter(([, d]) => GAME.daysSince(d) <= 21).map(([id]) => DATA.svc[id]?.name).filter(Boolean).join(" and "))}</span></p>` : ""}
+        ${recentlyLeft(t).length ? `<p class="airing gone">${icon("x")}<span>Left ${esc(recentlyLeft(t).map(([id, d]) => `${DATA.svc[id].name} on ${shortDate(d)}`).join(" and "))}</span></p>` : ""}
+        ${isNew(t) ? `<p class="airing new">${icon("bolt")}<span>Just added to ${esc(Object.entries(addedTo(t)).filter(([, d]) => GAME.daysSince(d) <= 21).map(([id]) => DATA.svc[id]?.name).filter(Boolean).join(" and "))}</span></p>` : ""}
         ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
         ${e ? `<div class="rate">
@@ -1300,6 +1304,67 @@ function filtersSheet() {
   paint();
 }
 
+/* ============================== Compare ============================== */
+// Two services side by side, on the numbers that decide a month: what's there for you, what's exclusive,
+// what's coming, and what it costs.
+const CMP = {a: null, b: null};
+function compareSheet(a, b) {
+  const paid = DATA.services;
+  CMP.a = a || CMP.a || C.pickR?.s.id || DATA.paid[0].id;
+  CMP.b = b || (CMP.b && CMP.b !== CMP.a ? CMP.b : (C.toAdd.find(r => r.s.id !== CMP.a) || C.per.find(r => r.s.id !== CMP.a)).s.id);
+  const paint = () => {
+    const p = me(), c = C.c, ra = C.per.find(r => r.s.id === CMP.a), rb = C.per.find(r => r.s.id === CMP.b);
+    const sides = [ra, rb].map(r => {
+      const s = r.s, set = new Set(r.match);
+      const list = group().flatMap(x => x.list).filter((k, i, arr) => arr.indexOf(k) === i).map(k => DATA.byKey.get(k)).filter(t => t && t.s.includes(s.id)).length;
+      const back = DATA.titles.filter(t => t.s.includes(s.id) && airing(t)?.premiere && airing(t).n >= 0 && airing(t).n <= 60).length;
+      const fresh = DATA.titles.filter(t => isNew(t, [s.id])).length;
+      const top = r.match.slice(0, 50).map(t => t.ir || t.r).filter(Boolean);
+      const yo = yearlyFor(s, s.from || 0);
+      return {r, s, set, list, back, fresh, avg: top.length ? top.reduce((x, y) => x + y, 0) / top.length : null, yo,
+        price: s.free ? 0 : GAME.priceOf(p, DATA, s.id), have: s.free || c.owned.has(s.id)};
+    });
+    const [A, B] = sides;
+    const onlyA = A.r.match.filter(t => !t.s.includes(B.s.id)), onlyB = B.r.match.filter(t => !t.s.includes(A.s.id));
+    const both = A.r.match.filter(t => t.s.includes(B.s.id)).length;
+    const rows = [
+      ["Titles for your taste", A.r.match.length, B.r.match.length, 1],
+      ["Only on this one", onlyA.length, onlyB.length, 1],
+      ["Great ones you can't get elsewhere", A.r.good, B.r.good, 1],
+      [c.together ? "From your lists" : "From your list", A.list, B.list, 1],
+      ["Average rating of your top 50", A.avg, B.avg, 1, v => v ? v.toFixed(1) : "–"],
+      ["New seasons, next 2 months", A.back, B.back, 1],
+      ["Just added", A.fresh, B.fresh, 1],
+      ["Price a month", A.price, B.price, -1, (v, x) => x.s.free ? "Free" : money(v)],
+    ];
+    let winsA = 0, winsB = 0;
+    const cell = (v, o, dir, fmtV, x) => { const better = v !== null && o !== null && (dir > 0 ? v > o : v < o); return `<td class="${better ? "win" : ""}">${fmtV ? fmtV(v, x) : fmt(v)}</td>`; };
+    const trs = rows.map(([l, va, vb, dir, fv]) => {
+      if (va !== null && vb !== null && va !== vb) (dir > 0 ? va > vb : va < vb) ? winsA++ : winsB++;
+      return `<tr><th>${l}</th>${cell(va, vb, dir, fv, A)}${cell(vb, va, dir, fv, B)}</tr>`;
+    }).join("");
+    // Genre strengths: the genres that matter to you (or the biggest overall), counted on each side.
+    const gs = (c.liked.size ? [...c.liked] : DATA.genres.map((g, i) => i)).map(g => [g, A.r.match.filter(t => t.g.includes(g)).length, B.r.match.filter(t => t.g.includes(g)).length])
+      .filter(x => x[1] + x[2]).sort((x, y) => (y[1] + y[2]) - (x[1] + x[2])).slice(0, 6);
+    const gmax = Math.max(1, ...gs.flatMap(x => [x[1], x[2]]));
+    const winner = winsA === winsB ? null : winsA > winsB ? A : B;
+    const pick = (cur, other) => `<div class="cmp-pick">${paid.filter(s => s.id !== other).map(s => `<button type="button" class="chip sm" data-pick="${cur}" data-id="${s.id}" style="--c:${s.color}" aria-pressed="${CMP[cur] === s.id}"><span class="sw"></span>${esc(s.name)}</button>`).join("")}</div>`;
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="sbody plain cmp">
+        <div><span class="eyebrow gold">Side by side${c.together ? `, for ${esc(groupName())}` : ""}</span><h2 class="sh2">Compare</h2></div>
+        <details class="cmp-choose"><summary>Change services</summary>${pick("a", CMP.b)}<span class="muted small">versus</span>${pick("b", CMP.a)}</details>
+        <div class="cmp-head">${[A, B].map(x => `<div style="--c:${x.s.color}" class="${winner === x ? "top" : ""}"><span class="sw"></span><b>${esc(x.s.name)}</b><small>${x.have ? (x.s.free ? "Free" : "You have it") : money(x.price) + " a month"}</small>${winner === x ? `<span class="cmp-crown">${icon("trophy")}Better for you</span>` : ""}</div>`).join("")}</div>
+        <table class="cmp-t"><tbody>${trs}</tbody></table>
+        <p class="cmp-verdict">${winner ? `<b>${esc(winner.s.name)}</b> wins ${Math.max(winsA, winsB)} of ${winsA + winsB} head to heads${winner.price > (winner === A ? B : A).price ? `, though it costs ${money(winner.price - (winner === A ? B : A).price)} more a month` : ""}.` : "Too close to call. Go with the one your list needs."} ${both ? `${fmt(both)} of your titles are on both.` : ""}</p>
+        ${gs.length ? `<div class="cmp-genres"><span class="eyebrow">Genre by genre</span>${gs.map(([g, a1, b1]) => `<div class="cg"><span class="cg-a"><i style="width:${a1 / gmax * 100}%;--c:${A.s.color}"></i><b>${a1}</b></span><span class="cg-n">${esc(DATA.genres[g])}</span><span class="cg-b"><b>${b1}</b><i style="width:${b1 / gmax * 100}%;--c:${B.s.color}"></i></span></div>`).join("")}</div>` : ""}
+        ${[[A, onlyA], [B, onlyB]].map(([x, only]) => only.length ? `<div class="cmp-only"><span class="eyebrow">Only on ${esc(x.s.name)}, best for you</span><div class="rail">${only.slice(0, 12).map(t => card(t, {services: false})).join("")}</div></div>` : "").join("")}
+      </div>`);
+    $(".cmp-choose", sheet).onclick = e => { const b2 = e.target.closest("[data-pick]"); if (!b2) return; CMP[b2.dataset.pick] = b2.dataset.id; paint(); $(".cmp-choose", sheet).open = true; };
+  };
+  refreshers = [];
+  paint();
+}
+
 /* ============================== Everything index ============================== */
 // Every title on every service plus well-known ones that aren't streaming (data/all.json), loaded the
 // first time someone searches. Titles outside the catalogue become light entries: name, year, poster, services.
@@ -1373,9 +1438,18 @@ function updates() {
       } else if (a && !a.premiere && p.log[k]?.s === "p" && a.n >= -3 && a.n <= 7)
         out.push({id: `ep:${k}:${t.nx}`, k, icon: "tv", d: t.nx, sort: a.n, html: `New <b>${esc(t.n)}</b> episode ${a.n < 0 ? "is out" : a.n <= 1 ? (a.n ? "tomorrow" : "today") : shortDate(t.nx)} (S${t.nxs} E${t.nxe})`});
     }
-    if (p.list.includes(k) && t.a) for (const [id, d] of Object.entries(t.a)) if (GAME.daysSince(d) <= 21)
+    if (p.list.includes(k) && addedTo(t)) for (const [id, d] of Object.entries(addedTo(t))) if (GAME.daysSince(d) <= 21)
       out.push({id: `add:${k}:${id}`, k, icon: "bolt", d, sort: -GAME.daysSince(d) - 30,
         html: `<b>${esc(t.n)}</b> from your list just landed on ${esc(DATA.svc[id]?.name || id)}${canWatch(id) ? `<em>${DATA.svc[id]?.free ? "Free to watch" : "You have it"}</em>` : ""}`});
+  }
+  // Something you want to watch, or are partway through, has left a service.
+  for (const k of new Set([...p.list, ...Object.keys(p.log).filter(x => p.log[x].s === "p")])) {
+    const t = DATA.byKey.get(k); if (!t) continue;
+    for (const [id, d] of recentlyLeft(t, 21)) {
+      const still = t.s.map(x => DATA.svc[x]?.name).filter(Boolean);
+      out.push({id: `left:${k}:${id}:${d}`, k, icon: "x", d, sort: -GAME.daysSince(d) - 20,
+        html: `<b>${esc(t.n)}</b> left ${esc(DATA.svc[id].name)} on ${shortDate(d)}<em>${still.length ? `Still on ${esc(still.join(" and "))}` : "Not streaming anywhere now"}</em>`});
+    }
   }
   for (const id of p.owned) { const r = nextRenewal(p, id); if (r && daysTo(r) <= 3)
     out.push({id: `rn:${id}:${r}`, sub: id, icon: "calendar", d: r, sort: daysTo(r) - 50,
@@ -1486,7 +1560,11 @@ function airing(t) {
   return {n, premiere, short: premiere ? `S${t.nxs} ${n < 0 ? "out now" : when}` : `New ep ${when}`,
     long: premiere ? `Season ${t.nxs} ${n < 0 ? "is out now" : "starts " + (n <= 1 ? when : shortDate(t.nx))}` : `New episode ${n < 0 ? "out now" : (n <= 1 ? when : shortDate(t.nx))} (S${t.nxs} E${t.nxe})`};
 }
-const isNew = (t, ids) => t.a && Object.entries(t.a).some(([id, d]) => (!ids || ids.includes(id)) && GAME.daysSince(d) <= 21);
+// Arrivals and departures come from the weekly full-index comparison (data/changes.json).
+const addedTo = t => DATA.changes?.added?.[key(t)] || t.a || null;
+const leftFrom = t => DATA.changes?.left?.[key(t)] || null;
+const isNew = (t, ids) => { const a = addedTo(t); return !!a && Object.entries(a).some(([id, d]) => (!ids || ids.includes(id)) && GAME.daysSince(d) <= 21); };
+const recentlyLeft = (t, days = 30) => Object.entries(leftFrom(t) || {}).filter(([id, d]) => DATA.svc[id] && GAME.daysSince(d) <= days);
 
 /* ============================== Quick rate ============================== */
 function quickRate(intro) {
