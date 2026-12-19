@@ -1968,7 +1968,7 @@ function openDetail(k, back) {
       <div class="sbody tpage" data-k="${k}">
         <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
           <div><h2>${esc(t.n)}</h2>
-            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y, t.t === "m" ? esc(runtime(t)) : ""].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y, t.t === "m" ? esc(runtime(t)) : t.ss ? plural(t.ss, "season") : ""].filter(Boolean).join('<span class="dotsep"></span>')}</div>
             <div class="scores">${t.ir ? `<a class="score imdb-s" href="https://www.imdb.com/title/${esc(t.im)}/" target="_blank" rel="noopener"><span class="imdb">IMDb</span><b>${t.ir.toFixed(1)}</b><small>${t.iv >= 1000 ? fmt(t.iv / 1000) + "k" : fmt(t.iv)}</small></a>` : ""}${t.r ? `<span class="score"><span class="star">★</span><b>${t.r.toFixed(1)}</b><small>TMDB</small></span>` : ""}</div>
             ${t.g.length ? `<div class="tgenres">${t.g.map(g => `<span>${esc(DATA.genres[g])}</span>`).join("")}</div>` : ""}</div></div>
         ${air ? `<p class="airing${air.n <= 7 ? " soon" : ""}">${icon(air.premiere ? "spark" : "tv")}<span>${esc(air.long)}</span></p>` : ""}
