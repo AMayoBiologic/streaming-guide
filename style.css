@@ -1163,3 +1163,22 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .koc-thumbs .more{font-size:.8rem;color:var(--muted);font-weight:700;padding-left:4px}
 .koc-btns{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px}
 .koc-btns .btn{justify-content:center;padding-inline:8px;white-space:nowrap}
+
+/* Start here: a new profile's first steps. */
+.start{margin:0 0 20px;padding:14px 16px 8px;border-radius:20px;background:var(--s1);border:1px solid var(--line)}
+.start-h{display:flex;align-items:center;justify-content:space-between}
+.start-bar{height:5px;border-radius:99px;background:var(--s3);margin:8px 0 6px;overflow:hidden}
+.start-bar i{display:block;height:100%;background:var(--gold);border-radius:inherit;transition:width .5s var(--ease)}
+.start ol{list-style:none;margin:0;padding:0}
+.start li > *{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;border:0;background:none;color:var(--ink);text-align:left;font:inherit;text-decoration:none;cursor:pointer}
+.start li + li > *{border-top:1px solid var(--line)}
+.start li b{display:block;font-size:.95rem}
+.start li small{display:block;color:var(--muted);font-size:.8rem;margin-top:1px}
+.start li > * > span:nth-child(2){flex:1}
+.start .tick{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line2, rgba(255,255,255,.22));display:grid;place-items:center}
+.start li.done .tick{background:var(--good);border-color:var(--good)}
+.start li.done .tick .ic{stroke:#06120a;stroke-width:3;width:14px;height:14px}
+.start li.done b{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.start li > * > .ic{width:16px;height:16px;color:var(--muted)}
+.btn.glow{box-shadow:0 0 0 3px var(--gold),0 0 30px rgba(255,216,74,.5);animation:bump .5s var(--ease) 2}
+@media (min-width:700px){.koc-btns{display:flex;justify-content:flex-start}.koc-btns .btn{padding-inline:18px}}

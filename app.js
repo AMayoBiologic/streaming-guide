@@ -74,6 +74,7 @@ function load() {
 function migrate(p) {
   for (const k of ["genres", "list", "hidden", "owned", "skip"]) p[k] ||= [];
   p.log ||= {};
+  if (!Number.isInteger(p.colour)) p.colour = [...String(p.name || "")].reduce((a, ch) => a + ch.charCodeAt(0), 0);   // older or restored profiles
   p.price ||= {};
   p.yearly ||= {};
   p.renew ||= {};
@@ -565,6 +566,7 @@ function renderView(keepScroll) {
     view.innerHTML = ({home: vHome, search: vSearch, shelf: vShelf, spend: vSpend, trophies: vTrophies}[V.tab] || vHome)();
     if (V.tab === "search") bindSearch();
     if (V.tab === "spend") {
+      if (!me().seenSpend) { me().seenSpend = 1; save(); }
       $("#plancal")?.addEventListener("click", planCalendar);
       $$("[data-pn]").forEach(b => b.addEventListener("click", () => { V.planN = Number(b.dataset.pn); renderView(true); }));
       $$("[data-pk]").forEach(b => b.addEventListener("click", () => { V.planK = Number(b.dataset.pk); renderView(true); }));
@@ -593,6 +595,9 @@ function globalClick(e) {
     case "compare": compareSheet(arg || null); break;
     case "keep": { const [id, r] = arg.split("|"); act(p => { p.keep[id] = r; }, null, `Keeping ${DATA.svc[id].name}`); break; }
     case "remind": remindCancel(me(), arg); break;
+    case "startdone": me().startDone = 1; save(); renderView(true); break;
+    case "toprow": document.querySelector("#toppicks")?.scrollIntoView({behavior: "smooth", block: "start"}); break;
+    case "sendpicks": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.classList.add("glow"); }, 60); break;
     case "cancelled": act(p => setOwned(p, arg, false), null, `${DATA.svc[arg].name} is off your bill`); break;
     case "updates": updatesSheet(); break;
     case "shareyear": shareYear(); break;
@@ -721,12 +726,13 @@ function vHome() {
     ${install}
     ${keepOrCancel()}
     <section class="hero-wrap">${hero}${freeNote}</section>
+    ${startHere()}
     ${quick}
     <div class="filterbar">${typeSeg()}</div>
     ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
     ${(() => { const o = others(); if (!o.length) return ""; const both = p.list.filter(k => o.some(x => x.list.includes(k))).map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
       return row({eyebrow: `You and ${esc(o.filter(x => both.some(t => x.list.includes(key(t)))).map(x => x.name).join(" and ") || o[0].name)}`, gold: true, title: "You both want to watch", items: both}); })()}
-    ${row({eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
+    ${row({id: "toppicks", eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
     ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
       note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !c.owned.size || c.owned.has(id) || DATA.svc[id]?.free).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
@@ -744,6 +750,28 @@ function vHome() {
     ${V.type !== "m" ? row({eyebrow: "All-time", title: "The big series", items: top(DATA.bigSeries)}) : ""}
     ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
     ${servicesGrid()}`;
+}
+
+// Start here: the first few things that make the picks good, ticked off as they happen.
+// Shown to a new profile until done or dismissed.
+function startHere() {
+  const p = me();
+  if (p.startDone || p.shared) return "";
+  const rated = Object.values(p.log).filter(e => e.r).length;
+  const steps = [
+    {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
+    {done: p.list.length >= 3, act: "toprow", t: "Save three to your list", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then My list"},
+    {done: !!(p.owned.length || p.seenSpend), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
+    {done: !!(others().length || p.sentOn), act: "sendpicks", t: S.profiles.length > 1 ? "Decide together" : "Send your picks to your partner", s: S.profiles.length > 1 ? "Done: you're both on this device" : "They tap the link and you plan together"},
+  ];
+  const n = steps.filter(x => x.done).length;
+  if (n === steps.length) return "";
+  return `<section class="start" aria-label="Start here">
+    <div class="start-h"><span class="eyebrow gold">Start here · ${n} of ${steps.length} done</span><button class="x sm" type="button" data-act="startdone" aria-label="Hide these tips">${icon("x")}</button></div>
+    <div class="start-bar"><i style="width:${n / steps.length * 100}%"></i></div>
+    <ol>${steps.map(x => `<li class="${x.done ? "done" : ""}">${x.href ? `<a href="${x.href}">` : `<button type="button" data-act="${x.act}">`}
+      <span class="tick">${x.done ? icon("check") : ""}</span><span><b>${x.t}</b><small>${x.s}</small></span>${x.done ? "" : icon("chev")}${x.href ? "</a>" : "</button>"}</li>`).join("")}</ol>
+  </section>`;
 }
 
 // Keep or cancel: the paid service you have that renews soonest (within 10 days), what's left to watch
@@ -2176,9 +2204,9 @@ function profileSheet() {
   $("#share").onclick = async () => {
     const url = shareLink(p), note = $("#shared");
     try {
-      if (navigator.share) { await navigator.share({title: "Which one this month?", text: `${p.name}'s streaming picks`, url}); note.innerHTML = `<p class="muted small">Sent.</p>`; return; }
+      if (navigator.share) { await navigator.share({title: "Which one this month?", text: `${p.name}'s streaming picks`, url}); p.sentOn = GAME.today(); save(); note.innerHTML = `<p class="muted small">Sent.</p>`; return; }
     } catch (e) { if (e.name === "AbortError") return; }
-    try { await navigator.clipboard.writeText(url); note.innerHTML = `<p class="muted small">Link copied. Paste it into a message to your partner.</p>`; }
+    try { await navigator.clipboard.writeText(url); p.sentOn = GAME.today(); save(); note.innerHTML = `<p class="muted small">Link copied. Paste it into a message to your partner.</p>`; }
     catch (e) { note.innerHTML = `<div class="copyline"><input readonly value="${esc(url)}" aria-label="Share link"></div>`; $("input", note).select(); }
   };
 }
@@ -2186,7 +2214,6 @@ function profileSheet() {
 /* ============================== rewards ============================== */
 // One XP toast at a time: quick successive gains add up in the same pill.
 let toastEl = null, toastXp = 0, toastTimer = null;
-// Plain message pill, for things that aren't XP.
 // "Removed from your list · Undo": puts the profile back exactly as it was.
 let undoEl = null;
 function undoToast(text, saved) {
@@ -2201,6 +2228,7 @@ function undoToast(text, saved) {
   document.getElementById("toasts").appendChild(el);
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); }, 5000);
 }
+// Plain message pill, for things that aren't XP.
 function note(big, small) {
   const el = document.createElement("div");
   el.className = "toast plain";
