@@ -1174,7 +1174,7 @@ function updateSearchMeta() {
   g.innerHTML = (V.mood ? `<button class="chip sm" type="button" id="mx" aria-label="Remove mood ${esc(VIBES.find(m => m[0] === V.mood)[1])}">${esc(VIBES.find(m => m[0] === V.mood)[1])}${icon("x")}</button>` : "")
     + (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-label="Remove genre ${esc(DATA.genres[V.genre])}">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
     + (V.person ? `<button class="chip sm" type="button" id="px" aria-label="Remove person ${esc(V.person)}">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
-    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-label="Remove filter">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("")
+    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-label="Remove filter">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(filterLabel(k, opts))}${icon("x")}</button>`).join("")
     + V.svcs.map(id => `<button class="chip sm" type="button" data-sx="${id}" aria-label="Remove ${esc(DATA.svc[id].name)}" style="--c:${DATA.svc[id].color}">${esc(DATA.svc[id].name)}${icon("x")}</button>`).join("")
     + (V.order !== "you" ? `<button class="chip sm" type="button" data-ox aria-label="Back to best for you first">${esc(ORDERS.find(o => o[0] === V.order)[1])}${icon("x")}</button>` : "")
     + (!V.hideSeen ? `<button class="chip sm" type="button" data-hx aria-label="Hide what you have seen again">Including seen${icon("x")}</button>` : "");
@@ -1226,31 +1226,27 @@ function drawResults() {
     new: (a, b) => (b.y || 0) - (a.y || 0) || b.pop - a.pop,
     pop: (a, b) => b.pop - a.pop,
   };
+  const Q = ql ? searchQuery(ql) : null, Y = Q?.Y;
   if (ql) {
-    const qa = (Object.hasOwn(ALIAS, ql) ? ALIAS[ql] : ql), qs = squash(qa), words = qa.split(" ").filter(w => w.length > 1);
-    const short = qa.length <= 3;     // "up", "it": match the start of a word, not the middle of "Supernatural"
-    const match1 = n => short ? (" " + n).includes(" " + qa) : n.includes(qa) || (qs.length >= 3 && squash(n).includes(qs)) || (words.length > 1 && words.every(w => n.includes(w)));
-    const match = n => match1(n) || (qa !== ql && (n.includes(ql) || squash(n).includes(squash(ql))));
-    hits = hits.filter(t => match(nm(t)));
+    const {qa, qs} = Q.M, match = (n, t) => Q.test(t, n);
+    hits = hits.filter(t => match(nm(t), t));
     // Titles beyond the catalogue: only when no catalogue-only filter is on (they have no genres or ratings).
     if (ALL && V.genre === null && !V.person && !activeFilters().some(([k]) => !["avail", "era"].includes(k))) {
       const inCat = new Set(hits);
       const f = filterFn();
-      for (const x of ALL) if (x.t.lite && match(x.n) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
+      for (const x of ALL) if (x.t.lite && (Y && !Y.text ? x.n.includes(ql) : match(x.n, x.t)) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
         && (!V.svcs.length || x.t.s.some(id => V.svcs.includes(id))) && !hide(key(x.t)) && f(x.t)) hits.push(x.t);
     }
-    const rq = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa || n === qa + " australia" ? 0 : b === qa || squash(n) === qs ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
+    const rq = t => Q.rank(t);
     // Fame decides among close matches, so "lord of the rings" finds Fellowship, not the 1978 cartoon; an exact name
     // only wins when it's about as well known. Australian versions and what the household can watch get a nudge.
     const fame = t => Math.log10(t.v + 10) + (t.lite ? 0 : 0.5 + Math.min(1, t.pop / 100)) + (t.oc === "AU" ? 1.1 : 0) + (t.s.some(id => C.c.owned.has(id) || DATA.svc[id]?.free) ? 0.3 : 0);
-    if (V.order === "you") { const R = new Map(hits.map(t => [t, -(fame(t) + [3.2, 1.5, 0.8, 0][rq(t)])])); hits.sort((a, b) => R.get(a) - R.get(b)); }
+    // A year on its own ("2019", "90s") browses that year, best for you first; a title named for it still leads.
+    if (V.order === "you" && Y && !Y.text) { tasteSort(hits); const named = hits.filter(t => rq(t) <= 1); if (named.length) hits = [...named, ...hits.filter(t => rq(t) > 1)]; }
+    else if (V.order === "you") { const R = new Map(hits.map(t => [t, -(fame(t) + [3.2, 1.5, 0.8, 0][rq(t)])])); hits.sort((a, b) => R.get(a) - R.get(b)); }
     else hits.sort(orders[V.order]);
   } else if (V.order !== "you") hits.sort(orders[V.order]);
-  else {
-    const can = t => t.s.some(id => DATA.svc[id]?.free || C.c.owned.has(id)) ? 1.2 : 0;
-    const s = new Map(hits.map(t => [t, (C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9) + can(t)]));
-    hits.sort((a, b) => s.get(b) - s.get(a));
-  }
+  else tasteSort(hits);
   const orderLabel = {you: "Best for you first", rated: `Top rated on ${V.f.src === "imdb" ? "IMDb" : "TMDB"} first`, new: "Newest first", pop: "Most popular first"}[V.order];
   const pplHtml = ppl.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Cast and crew</span><h2>People</h2></div></div>
       <div class="chips people">${ppl.map(x => `<button class="chip" type="button" data-person="${esc(x.name)}">${icon("users")}${esc(x.name)}<small>${x.keys.length}</small></button>`).join("")}</div></section>` : "";
@@ -1259,7 +1255,9 @@ function drawResults() {
   const exactP = ql && ppl[0] && ppl[0].n === ql ? ppl[0] : null;
   const personRow = exactP ? row({eyebrow: "With", title: esc(exactP.name), items: exactP.keys.map(k => DATA.byKey.get(k)).filter(t => t && okForGroup(t)).sort((a, b) => b.v - a.v).slice(0, 24)}) : "";
   const qa_ = (Object.hasOwn(ALIAS, ql) ? ALIAS[ql] : ql), h0 = ql && ppl[0] && ppl[0].n === ql ? null : hits[0];
-  const top = h0 && ((ql.length >= 3 && (norm(h0.n).startsWith(qa_) || lead(h0.n).startsWith(qa_.replace(/^(the|a|an) /, "")) || squash(norm(h0.n)).startsWith(squash(qa_)))) || norm(h0.n) === qa_) ? h0 : null;
+  const isTop = (q, t) => (q.length >= 3 && (norm(t.n).startsWith(q) || lead(t.n).startsWith(q.replace(/^(the|a|an) /, "")) || squash(norm(t.n)).startsWith(squash(q)))) || norm(t.n) === q;
+  const yt = Y?.text && (Object.hasOwn(ALIAS, Y.text) ? ALIAS[Y.text] : Y.text);
+  const top = h0 && (isTop(qa_, h0) || (yt && Q.inYear(h0) && isTop(yt, h0))) ? h0 : null;
   const ans = top ? (() => { const w = whereLine(top); return `<button class="answer${w.yes ? " yes" : " no"}" type="button" data-open="${key(top)}">
       <span class="poster">${top.p ? img(POSTER_SM + top.p, "", true) : `<span class="ph">${esc(top.n)}</span>`}</span>
       <span class="an-txt"><span class="eyebrow">${top.t === "m" ? "Film" : "Series"}${top.y ? ` · ${top.y}` : ""}</span><b>${esc(top.n)}</b>
@@ -1268,16 +1266,58 @@ function drawResults() {
       ${icon("chev")}</button>`; })() : "";
   const live = $("#srlive"); if (live) { clearTimeout(drawResults.t); const msg = !ql ? "" : hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : !ALL && !allFailed ? "Searching" : allFailed ? "Couldn't search everything just now" : "No results";
     drawResults.t = setTimeout(() => { live.textContent = msg; }, 600); }
-  const dmLine = ql && !top && hits.length && !exactP ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
-  box.innerHTML = dmLine + ans + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
+  const dmLine = ql && !top && hits.length && !exactP && !Y ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
+  box.innerHTML = dmLine + ans + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${Y && hits.some(t => !Q.M.match(nm(t))) ? `${esc(Y.label)} · ` : ""}${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
-    : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql ? didYouMean(ql) : null;
+    : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql && !Y ? didYouMean(ql) : null;
       return dm ? `<p class="none">Nothing matches “${esc(V.q.trim())}”. Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>`
         : `<p class="none">Nothing matches${V.q ? ` “${esc(V.q.trim())}”` : ""}.${ql ? ` Check the spelling. If it's right, it isn't on any of the ${DATA.services.length} services in Australia.` : " Try fewer filters."}</p>`; })());
   $(".people", box)?.addEventListener("click", e => { const b = e.target.closest("[data-person]"); if (b) { V.person = b.dataset.person; V.q = ""; $("#q").value = ""; $("#qx").hidden = true; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); } });
   $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
   $("#dym")?.addEventListener("click", () => { const dm = didYouMean(ql); if (!dm) return; V.q = dm.n; $("#q").value = dm.n; $("#qx").hidden = false; drawResults(); updateSearchMeta(); });
+}
+// Best for you: taste score, plus a nudge for what the household can watch now.
+function tasteSort(hits) {
+  const can = t => t.s.some(id => DATA.svc[id]?.free || C.c.owned.has(id)) ? 1.2 : 0;
+  const s = new Map(hits.map(t => [t, (C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9) + can(t)]));
+  hits.sort((a, b) => s.get(b) - s.get(a));
+}
+// A year typed into search: "dune 2021", "2019", "90s", "1990s", "2015-2020". Returns the range and what's left.
+function yearsIn(ql) {
+  let lo = null, hi = null, label = "", n = 0;
+  const rest = ql.split(" ").filter(w => {
+    let a = null, b = null, m;
+    if (/^(19|20)\d\d$/.test(w) && +w <= THIS_YEAR + 3) a = b = +w;
+    else if ((m = w.match(/^((?:19|20)?)(\d)0s$/))) { a = m[1] ? +(m[1] + m[2] + "0") : (+m[2] <= 3 ? 2000 : 1900) + +m[2] * 10; b = a + 9; }
+    if (a === null) return true;
+    if (n === 0) { lo = a; hi = b; label = a === b ? `Released ${a}` : `Released in the ${a}s`; }
+    else if (n === 1 && lo === hi && a === b && a !== lo) { lo = Math.min(lo, a); hi = Math.max(hi, b); label = `Released ${lo}–${hi}`; }   // "2015 2020" is a range
+    else return true;
+    n++; return false;
+  });
+  return lo === null ? null : {lo, hi, label, text: rest.join(" ")};
+}
+// How a search matches titles: by name, or by a typed year plus whatever's left of the name.
+const sqMemo = new Map();
+function searchQuery(ql) {
+  if (sqMemo.has(ql)) return sqMemo.get(ql);
+  const mk = q => {
+    const qa = Object.hasOwn(ALIAS, q) ? ALIAS[q] : q, qs = squash(qa), words = qa.split(" ").filter(w => w.length > 1);
+    const short = qa.length <= 3;     // "up", "it": match the start of a word, not the middle of "Supernatural"
+    const match1 = n => short ? (" " + n).includes(" " + qa) : n.includes(qa) || (qs.length >= 3 && squash(n).includes(qs)) || (words.length > 1 && words.every(w => n.includes(w)));
+    const match = n => match1(n) || (qa !== q && (n.includes(q) || squash(n).includes(squash(q))));
+    const rank = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa || n === qa + " australia" ? 0 : b === qa || squash(n) === qs ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
+    return {qa, qs, match, rank};
+  };
+  const M = mk(ql), Y = yearsIn(ql), MY = Y?.text ? mk(Y.text) : null;
+  const inYear = t => !!Y && t.y >= Y.lo && t.y <= Y.hi;
+  const byYear = (t, n) => inYear(t) && (!MY || MY.match(n));
+  const r = {M, Y, inYear,
+    test: (t, n = nm(t)) => M.match(n) || byYear(t, n),
+    rank: t => Math.min(M.rank(t), MY && inYear(t) ? MY.rank(t) : 3)};
+  if (sqMemo.size > 50) sqMemo.clear();
+  sqMemo.set(ql, r); return r;
 }
 // Nearest title by spelling (edit distance), for typos like "brekaing bad". Best-known wins a tie.
 const dymMemo = new Map();
@@ -2003,7 +2043,7 @@ function filterFn(f = V.f) {
   const c = C.c;
   return t => {
     if (f.min && !((ratingOf(t, f.src) || 0) >= f.min)) return false;
-    if (f.era !== "any") { const y = t.y || 0; if (f.era === "old" ? y >= 1990 || !y : y < +f.era || y >= +f.era + 10) return false; }
+    if (f.era !== "any") { const y = t.y || 0, r = yrRange(f.era); if (r ? !y || y < r[0] || y > r[1] : f.era === "old" ? y >= 1990 || !y : y < +f.era || y >= +f.era + 10) return false; }
     if (f.len === "short" && !(t.t === "m" && t.rt && t.rt < 100)) return false;
     if (f.len === "epic" && !(t.t === "m" && t.rt >= 150)) return false;
     if (f.len === "mini" && !(t.t === "s" && t.ep && t.ep <= 10)) return false;
@@ -2016,6 +2056,9 @@ function filterFn(f = V.f) {
     return true;
   };
 }
+// A picked range of years is stored as "r2015-2020".
+const yrRange = v => /^r\d{4}-\d{4}$/.test(v) ? v.slice(1).split("-").map(Number) : null;
+const filterLabel = (k, opts, f = V.f) => { const r = k === "era" && yrRange(f.era); return r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`) : opts.find(o => String(o[0]) === String(f[k]))?.[1] || ""; };
 const activeFilters = (f = V.f) => FILTERS.filter(([k]) => k !== "src" && f[k] !== F0[k]);
 const ORDERS = [["you", "Best for you"], ["rated", "Top rated"], ["new", "Newest"], ["pop", "Most popular"]];
 const filterCount = () => activeFilters().length + V.svcs.length + (V.order !== "you" ? 1 : 0) + (V.hideSeen ? 0 : 1);
@@ -2024,13 +2067,19 @@ function rememberSearch(q) {
   q = (q || "").trim(); if (q.length < 2) return;
   S.recent = [q, ...(S.recent || []).filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); save();
 }
+// From and to pickers for a range of years; the phone's own wheel picker on iPhone.
+function yearPickers([a, b]) {
+  const ys = []; for (let y = THIS_YEAR + 1; y >= 1920; y--) ys.push(y);
+  const sel = (id, v) => `<select id="${id}">${ys.map(y => `<option value="${y}"${y === v ? " selected" : ""}>${y}</option>`).join("")}</select>`;
+  return `<div class="yrange"><label for="yfrom">From</label>${sel("yfrom", a)}<label for="yto">to</label>${sel("yto", b)}</div>`;
+}
 function filtersSheet() {
   const draft = {...V.f}, extra = {order: V.order, svcs: [...V.svcs], hideSeen: V.hideSeen};
   const paint = () => {
     const p = me(), seen = k => p.log[k] || p.hidden.includes(k);
     const ql = norm(V.q), mood = moodFn(V.mood), person = V.person && PEOPLE ? new Set(PEOPLE.find(x => x.name === V.person)?.keys || []) : null;
     const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t) && (!extra.svcs.length || t.s.some(id => extra.svcs.includes(id)))
-      && !(!ql && extra.hideSeen && seen(key(t))) && (!ql || norm(t.n).includes(ql)) && (ql || V.genre === null || t.g.includes(V.genre)) && (ql || !V.mood || mood(t))
+      && !(!ql && extra.hideSeen && seen(key(t))) && (!ql || searchQuery(ql).test(t)) && (ql || V.genre === null || t.g.includes(V.genre)) && (ql || !V.mood || mood(t))
       && (!person || person.has(key(t))) && okForGroup(t)).length;
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="sbody plain fsheet"><div><span class="eyebrow gold">Search</span><h2 class="sh2">Filter and sort</h2></div>
@@ -2038,7 +2087,7 @@ function filtersSheet() {
         <div class="fgroup"><span class="eyebrow">On these services</span><div class="fopts">${DATA.services.map(sv => `<button type="button" class="svopt" data-svc="${sv.id}" style="--c:${sv.color}" aria-pressed="${extra.svcs.includes(sv.id)}"><span class="sw"></span>${esc(sv.name)}</button>`).join("")}</div></div>
         <div class="fgroup"><span class="eyebrow">What you've seen</span><div class="fopts"><button type="button" data-hs="1" aria-pressed="${extra.hideSeen}">Hide it</button><button type="button" data-hs="0" aria-pressed="${!extra.hideSeen}">Show it</button></div></div>
         ${FILTERS.map(([k, label, opts]) => `<div class="fgroup"><span class="eyebrow">${label}</span><div class="fopts">${opts.map(([v, l]) =>
-          `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(draft[k]) === String(v)}">${l}</button>`).join("")}</div></div>`).join("")}
+          `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(draft[k]) === String(v)}">${l}</button>`).join("")}${k === "era" ? `<button type="button" data-yr aria-pressed="${!!yrRange(draft.era)}">Pick years</button>` : ""}</div>${k === "era" && yrRange(draft.era) ? yearPickers(yrRange(draft.era)) : ""}</div>`).join("")}
         <p class="muted small">IMDb ratings come from IMDb's public ratings file, refreshed weekly; titles without one use TMDB's.</p>
         <div class="fbtns"><button class="btn quiet" type="button" id="fclear">Clear all</button><button class="btn primary" type="button" id="fgo">Show ${plural(n, "result")}</button></div>
       </div>`);
@@ -2048,8 +2097,14 @@ function filtersSheet() {
       if (o) { extra.order = o.dataset.ord; return again(); }
       if (sv) { const id = sv.dataset.svc; extra.svcs = extra.svcs.includes(id) ? extra.svcs.filter(x => x !== id) : [...extra.svcs, id]; return again(); }
       if (hs) { extra.hideSeen = hs.dataset.hs === "1"; return again(); }
+      if (e.target.closest("[data-yr]")) { if (!yrRange(draft.era)) draft.era = `r${THIS_YEAR - 5}-${THIS_YEAR}`; again(); return $("#yfrom")?.focus(); }
       const b = e.target.closest("[data-k]");
       if (b) { const k = b.dataset.k, raw = b.dataset.v; draft[k] = typeof F0[k] === "number" ? Number(raw) : raw; const y = $(".sheet", sheet).scrollTop; paint(); $(".sheet", sheet).scrollTop = y; }
+    };
+    $(".fsheet", sheet).onchange = e => {
+      if (!e.target.matches(".yrange select")) return;
+      let a = +$("#yfrom").value, b = +$("#yto").value; if (a > b) [a, b] = e.target.id === "yfrom" ? [a, a] : [b, b];
+      const y0 = $(".sheet", sheet).scrollTop, id = e.target.id; draft.era = `r${a}-${b}`; paint(); $(".sheet", sheet).scrollTop = y0; $("#" + id)?.focus();
     };
     $("#fclear").onclick = () => { Object.assign(draft, F0, {src: draft.src}); Object.assign(extra, {order: "you", svcs: [], hideSeen: true}); paint(); };
     $("#fgo").onclick = () => { V.f = {...draft}; V.order = extra.order; V.svcs = extra.svcs; V.hideSeen = extra.hideSeen; V.shown = 60; sheet.close(); renderView(); };
