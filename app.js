@@ -163,9 +163,15 @@ const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").
 const DAY = d => Math.round(new Date(d + "T12:00:00").getTime() / 864e5);
 const UNDAY = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function shareLink(p) {
-  const w = Object.entries(p.log).filter(([, e]) => !(e.q && !e.r)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
-  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, t: GAME.today(), k: p.kids ? 1 : 0,
-    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}, ...(p.sport ? {sp: sportClean(p.sport)} : {})})}`;
+  // Unrated "seen it" marks (Quick rate, imported history) travel as bare keys in sn, to keep the link short;
+  // shows part-way through travel in full, since the plan won't drop a service mid-show.
+  const quiet = e => e.q && !e.r && e.s !== "p";
+  const w = Object.entries(p.log).filter(([, e]) => !quiet(e)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
+  const sn = Object.entries(p.log).filter(([, e]) => quiet(e)).map(([k]) => k).join(",");
+  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, sn, hd: p.hidden, t: GAME.today(), k: p.kids ? 1 : 0,
+    ...(p.monthPick ? {mp: p.monthPick} : {}), en: p.ended || {}, sb: p.subs.filter(x => !x.b), rn: p.renew || {}, tr: p.trials || {}, ...(p.sport ? {sp: sportClean(p.sport)} : {}),
+    // What steers the monthly plan, so both phones work out the same one: always keep, keep this renewal, weekly shows, own prices.
+    st: p.stay || {}, kp: p.keep || {}, wk: p.weekly || {}, pr: p.price || {}, yr: p.yearly || {}})}`;
 }
 function readLog(w) {
   const log = {};
@@ -178,6 +184,18 @@ function readLog(w) {
     if (Number(ep)) log[k].ep = Number(ep);
   }
   return log;
+}
+
+// The plan settings and hidden titles from a share link, checked; older links without them leave what's here alone.
+function shareSteer(x) {
+  const obj = v => v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : null, out = {};
+  const svc = id => !!DATA.svc[id], day = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d), amt = (n, max) => typeof n === "number" && n >= 0 && n <= max;
+  const pick = (f, test, val = v => v) => { const e = obj(x[f]); return e && Object.fromEntries(e.filter(([k, v]) => test(k, v)).map(([k, v]) => [k, val(v)])); };
+  const st = pick("st", svc, () => 1), kp = pick("kp", (k, v) => svc(k) && day(v)), wk = pick("wk", k => /^s\d+$/.test(k), () => 1);
+  const pr = pick("pr", (k, v) => svc(k) && amt(v, 1000)), yr = pick("yr", (k, v) => svc(k) && amt(v, 5000));
+  if (st) out.stay = st; if (kp) out.keep = kp; if (wk) out.weekly = wk; if (pr) out.price = pr; if (yr) out.yearly = yr;
+  if (Array.isArray(x.hd)) out.hidden = x.hd.filter(k => typeof k === "string" && /^[ms]\d+$/.test(k)).slice(0, 20000);
+  return out;
 }
 
 /* Debug: add ?debug to the address to see script errors and taps on screen (for phones without a console). */
@@ -311,8 +329,10 @@ const brand = (sub = "") => `<span class="brand"><span class="logo"><i></i><i></
 /* ============================== gate screens ============================== */
 function importScreen() {
   const x = pendingShare;
-  const ok = x && (x.v === 1 || x.v === 2) && typeof x.n === "string" && Array.isArray(x.g);
-  if (!ok) { pendingShare = null; return route(); }
+  const ok = x && (x.v === 1 || x.v === 2) && typeof x.n === "string" && PICK.cleanName(x.n) && Array.isArray(x.g);
+  if (!ok) { pendingShare = null; setTimeout(() => note("That link looks cut off", "Ask them to send it again"), 600); return route(); }
+  x.n = PICK.cleanName(x.n); x.g = x.g.filter(g => Number.isInteger(g) && DATA.genres[g]);    // a name as typed (20 characters, no hidden characters), real genres
+  if (typeof x.t !== "string" || !/^\d{4}-\d\d-\d\d$/.test(x.t) || x.t > GAME.today()) x.t = null;
   const log = x.v === 2 ? readLog(x.w) : {};
   const valid = k => /^[ms]\d+$/.test(k);
   if (!Array.isArray(x.l)) x.l = [];
@@ -351,9 +371,10 @@ function importScreen() {
       ...(Array.isArray(x.sb) ? {subs: x.sb.filter(y => y && DATA.svc[y.id] && /^\d{4}-\d\d-\d\d$/.test(y.a))} : {}),
       ...(x.rn && typeof x.rn === "object" ? {renew: Object.fromEntries(Object.entries(x.rn).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
       ...(x.tr && typeof x.tr === "object" ? {trials: Object.fromEntries(Object.entries(x.tr).filter(([id, d]) => DATA.svc[id] && /^\d{4}-\d\d-\d\d$/.test(d)))} : {}),
-      ...(x.sp && typeof x.sp === "object" ? {sport: sportClean(x.sp)} : {})});
+      ...(x.sp && typeof x.sp === "object" ? {sport: sportClean(x.sp)} : {}), ...shareSteer(x)});
     p.updatedOn = GAME.today();
     if (x.v === 2) p.log = log;
+    if (typeof x.sn === "string") for (const k of x.sn.split(",").slice(0, 20000)) if (valid(k) && !p.log[k]) p.log[k] = {s: "w", r: 0, d: x.t || GAME.today(), q: 1};
     S.together = true; pendingShare = null; save(); route();
     if (existing) setTimeout(() => note(`${x.n} updated`, "The plan now includes their latest"), 400);
   };
@@ -974,7 +995,7 @@ function startHere() {
 function keepOrCancel() {
   const p = me();
   const due = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({id, r: nextRenewal(p, id)}))
-    .filter(x => x.r && daysTo(x.r) <= 7 && p.keep[x.id] !== x.r).sort((a, b) => a.r.localeCompare(b.r))[0];
+    .filter(x => x.r && daysTo(x.r) <= 7 && !S.profiles.some(o => o.keep?.[x.id] === x.r)).sort((a, b) => a.r.localeCompare(b.r))[0];
   if (!due) return "";
   // Shows part-way through decide it (anyone in the household); unstarted watchlist titles can wait for the plan to bring it back.
   const s = DATA.svc[due.id], keepers = new Set([...C.c.owned].filter(id => id !== due.id).concat(DATA.services.filter(x => x.free).map(x => x.id)));
@@ -4014,7 +4035,7 @@ document.addEventListener("click", e => {
     // Staying on a service you have: it becomes this month's pick (Discover says "Sorted") and Keep or cancel stops asking.
     const id = e.target.closest("[data-rotkeep]").dataset.rotkeep, s = DATA.svc[id], o = rotOwner(id), r = o && nextRenewal(o, id);
     if (!s || !r) return;
-    act(p => { o.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);
+    act(p => { p.keep[id] = r; p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `Staying on ${s.name}`);   // on your own profile, so it travels in your link
     scrollTo(0, 0);
   } else if (st) {
     const id = st.dataset.rotstay, s = DATA.svc[id]; if (!s) return;
