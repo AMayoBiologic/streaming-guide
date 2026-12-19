@@ -46,7 +46,8 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
     if (!mine.length) { console.warn(`! ${svc.name}: no ${type} provider found in ${REGION}`); continue; }
     console.log(`${svc.name} (${type}): ${mine.map(p => p.provider_name).join(", ")}`);
     let got = 0;
-    for (const sort of ["popularity.desc", "vote_count.desc"]) for (let page = 1; page <= PAGES; page++) {
+    const pages = Math.min(PAGES, svc.pages || PAGES);       // big free-with-ads libraries keep only their best-known titles
+    for (const sort of ["popularity.desc", "vote_count.desc"]) for (let page = 1; page <= pages; page++) {
       const d = await api(`/discover/${type}`, {
         watch_region: REGION, with_watch_providers: mine.map(p => p.provider_id).join("|"),
         with_watch_monetization_types: "flatrate|ads|free", sort_by: sort,
@@ -59,7 +60,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
           const g = [...new Set((x.genre_ids || []).flatMap(id => GENRE_MAP[id] || []))].map(n => GENRES.indexOf(n));
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
-            pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: x.backdrop_path || null,
+            pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: (x.vote_count || 0) >= 150 ? x.backdrop_path || null : null,
             l: x.original_language || null, s: []};      // overviews live in data/t/NN.json, loaded on demand
           titles.set(key, t);
         }

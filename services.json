@@ -322,7 +322,8 @@
     "from": 0,
     "free": true,
     "tiers": "Free with ads, no sign-up",
-    "match": "^Tubi( TV)?$"
+    "match": "^Tubi( TV)?$",
+    "pages": 5
   },
   {
     "id": "plex",
@@ -331,6 +332,7 @@
     "from": 0,
     "free": true,
     "tiers": "Free with ads",
-    "match": "^Plex( Channel)?$"
+    "match": "^Plex( Channel)?$",
+    "pages": 5
   }
 ]

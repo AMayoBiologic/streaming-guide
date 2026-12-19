@@ -94,7 +94,10 @@ if (all.size < Number(process.env.MIN_INDEX || 5000)) { console.error(`Only ${al
 const CAT = new URL("../data/catalogue.json", import.meta.url);
 const cat = JSON.parse(await fs.readFile(CAT, "utf8"));
 const inCat = new Set(cat.titles.map(t => t.t + t.i));
-const rows = [...all].filter(([k]) => !inCat.has(k)).sort((a, b) => b[1].v - a[1].v || b[1].pop - a[1].pop);
+// Leave out near-unknown titles found only on the free-with-ads libraries (thousands of them, rarely searched).
+const adOnly = new Set(["tubi", "plex"].map(id => order.indexOf(id)).filter(i => i >= 0));
+const onlyAds = m => m && [...order.keys()].every(i => !(m & (1 << i)) || adOnly.has(i));
+const rows = [...all].filter(([k, t]) => !inCat.has(k) && !(onlyAds(t.m) && t.v < 5)).sort((a, b) => b[1].v - a[1].v || b[1].pop - a[1].pop);
 const out = {updated: new Date().toISOString().slice(0, 10), svcs: order,
   id: rows.map(([k]) => (k[0] === "s" ? -1 : 1) * Number(k.slice(1))),
   n: rows.map(([, t]) => t.n), y: rows.map(([, t]) => t.y), m: rows.map(([, t]) => t.m | (t.rb ? 1 << 30 : 0)), v: rows.map(([, t]) => t.v),
