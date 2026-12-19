@@ -1367,7 +1367,7 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 .pk-info .on1{margin-top:2px}
 .pk-info .pk-who{color:var(--gold);font-weight:600}
 .pk-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
-.pk-acts .btn{flex:1 1 180px}
+.pk-acts .btn{flex:1 1 180px;white-space:nowrap}
 .pk-item.big{grid-template-columns:1fr;padding:0 0 14px;overflow:hidden;border:2px solid var(--gold);box-shadow:0 0 40px -10px rgba(255,216,74,.45)}
 .pk-item.big .pk-pic{width:100%;aspect-ratio:16/9;border-radius:0}
 .pk-item.big .pk-info,.pk-item.big .pk-acts{padding:0 14px}
@@ -1375,3 +1375,5 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 .pk-own{margin:0}
 @media (max-width:380px){.pk .tg-card{height:min(40dvh,360px)}.pk .dinfo b{font-size:1.35rem}}
 @media (prefers-reduced-motion:reduce){.pk-hit{transition:none}}
+.pk-foot:not(:has(.textlink:not([hidden]))){display:none}
+@media (max-height:720px){.pk .tg-card{height:38dvh}.pk-ov{-webkit-line-clamp:2;min-height:0}}
