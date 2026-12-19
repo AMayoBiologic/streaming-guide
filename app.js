@@ -3906,6 +3906,21 @@ const rotJoinText = (e, j) => j.kept ? `Let ${rotWhose(e.id)}${esc(e.s.name)} re
   : j.cont ? `Keep ${esc(e.s.name)}: let it renew on ${shortDate(j.date)}${j.stays ? "" : `, then cancel straight away: you keep it to ${shortDate(j.until)}`}.`
   : `${e.rejoin ? "Rejoin" : "Join"} ${esc(e.s.name)} ${j.date === GAME.today() ? "now" : "on " + shortDate(j.date)}${j.after ? `, when ${esc(DATA.svc[j.after].name)} runs out` : ""}${j.stays ? ", and keep it next month" : `, then cancel straight away: you keep it to ${shortDate(j.until)}`}.`;
 
+// Sport services the plan pays for on top of the rotation, as runs of months: the day to join (the season's first
+// day when it starts mid-month), the last payment, and when it runs out. Ones the household already has are left out.
+function rotSportRuns(N) {
+  const out = [];
+  for (let i = 0; i < N; i++) for (const x of rotationFixed(i)) {
+    if (C.c.owned.has(x.id)) continue;
+    const run = out.find(r => r.id === x.id && r.to === i - 1);
+    if (run) { run.to = i; continue; }
+    const ym = ymKey(rotMonth(i)), starts = sportFollowed().map(c => c.start).filter(d => d.length === 10 && d.slice(0, 7) === ym && d > GAME.today()).sort();
+    out.push({id: x.id, why: x.why, from: i, to: i, join: starts[0] || (i === 0 ? GAME.today() : iso(rotMonth(i)))});
+  }
+  for (const r of out) { r.last = ROT.addMonths(r.join, r.to - r.from); r.until = ROT.addMonths(r.last, 1); }
+  return out;
+}
+
 // Spend: the next 6 or 12 months, month by month.
 function rotationPlanner() {
   const N = V.planN || 12, K = V.planK || 1, from = Math.min(C.from || 0, N);
@@ -3924,7 +3939,7 @@ function rotationPlanner() {
   const renewOf = Object.fromEntries(r.input.owned.map(o => [o.id, o.renew]));
   const fixedWhy = i => Object.fromEntries(rotationFixed(i).map(x => [x.id, x.why]));
   const chip = (id, tag, cls = "") => `<span class="rot-chip ${cls}" style="--c:${DATA.svc[id].color}"><span class="sw"></span><b>${esc(DATA.svc[id].name)}</b>${tag ? `<small>${tag}</small>` : ""}</span>`;
-  const joins = rotJoins(r, from, K);
+  const joins = rotJoins(r, from, K), sRuns = rotSportRuns(N);
   const row = x => {
     const i = x.mo, d = rotMonth(i), mon = d.toLocaleString("en-AU", {month: "short"}).slice(0, 3);
     const ents = r.filter(e => e.m + from === i), fw = x.fixed.length ? fixedWhy(i) : {};
@@ -3947,6 +3962,11 @@ function rotationPlanner() {
     for (const id of x.sunk) chips.push(chip(id, renewOf[id] > ROT.addDays(GAME.today(), 300) ? "Paid yearly" : `Paid to ${shortDate(renewOf[id])}`, "quiet"));
     for (const id of x.fixed) if (!x.sunk.includes(id)) chips.push(chip(id, esc(fw[id] || "Sport"), "quiet"));
     for (const id of x.pinned) chips.push(chip(id, "Always kept", "quiet"));
+    for (const sr of sRuns.filter(sr => sr.from === i || sr.to === i)) {
+      const nm = esc(DATA.svc[sr.id].name);
+      if (sr.from === i) acts.push(`Join ${nm} ${sr.join === GAME.today() ? "now" : `on ${shortDate(sr.join)}`} (${esc(sr.why.replace(/^For /, "for "))})${sr.to === i ? "" : `, and keep it to ${rotMonthName(sr.to)}`}.`);
+      if (sr.to === i) acts.push(`Cancel ${nm} once it renews on ${shortDate(sr.last)}: you keep it to ${shortDate(sr.until)}.`);
+    }
     for (const dr of r.drops.filter(dd => dd.m + from === i)) {
       const t = dr.for && DATA.byKey.get(dr.for);
       acts.push(`Cancel ${rotWhose(dr.id)}${esc(DATA.svc[dr.id].name)} before ${shortDate(dr.on)}${dr.trial ? ", when the free trial ends" : ""}.${dr.left ? ` ${plural(dr.left, "title")} you want there can wait.` : ""}${dr.back != null ? ` Back in ${rotMonthName(dr.back + from)}${t ? ` for ${esc(t.n)} season ${t.nxs}` : ""}.` : ""}`);
@@ -4018,6 +4038,11 @@ function rotationCalendar() {
     }
     ev.push({date: j.date, time: "090000", end: "091500", title: `Streaming: ${e.rejoin ? "rejoin" : "switch to"} ${e.s.name} (${cost(e.id)})`,
       desc: `${plain(rotEntryWhy(e, e.m + from))} ${j.stays ? "Keep it next month too." : `Cancel straight after joining: you keep it to ${rotDate(j.until)}.`}\n${url}`});
+  }
+  for (const sr of rotSportRuns(N)) {
+    const nm = DATA.svc[sr.id].name, why = sr.why.replace(/^For /, "for ");
+    ev.push({date: sr.join, time: "090000", end: "091500", title: `Sport: join ${nm} (${cost(sr.id)})`, desc: `${nm} ${why}. Keep it to ${rotMonthName(sr.to)}.\n${url}#spend`});
+    ev.push({date: sr.last, time: "090000", end: "091500", title: `Sport: cancel ${nm} once it renews today`, desc: `You keep it to ${rotDate(sr.until)}.\n${url}#spend`});
   }
   ev.sort((a, b) => a.date.localeCompare(b.date));
   icsFile("Streaming plan", ev);
