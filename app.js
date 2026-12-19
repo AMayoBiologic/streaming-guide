@@ -842,7 +842,7 @@ function vShelf() {
       <span class="tm-txt"><b>${m.pct !== null ? `${m.pct}% taste match` : "Taste match: not enough yet"}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
       ${m.pct !== null ? `<span class="tm-ring">${ring(m.pct / 100, 56, 5, m.pct >= 80 ? "var(--good)" : "var(--gold)")}<b>${m.pct}</b></span>` : ""}</div>`; }).join("")}</section>
     ${C.others.map(o => row({eyebrow: `${esc(o.name)} wants to watch`, title: "Their list", items: o.list.map(k => DATA.byKey.get(k)).filter(t => t && !p.log[key(t)])})).join("")}` : "";
-  const seg = `<div class="seg wide" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
+  const seg = `<div class="seg wide shelf-tabs" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
   const empty = (title, txt, quick) => `<div class="emptystate">${icon(quick ? "bolt" : "bookmark", "big")}<b>${title}</b><p>${txt}</p>${quick ? `<button class="btn primary" type="button" data-act="quick">Quick rate</button>` : `<a class="btn primary" href="#home">Discover</a>`}</div>`;
   let body = "";
   if (V.shelf === "list") body = lists.list.length ? listByService(p, lists.list) : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
