@@ -173,3 +173,52 @@ Done:
 - Timing a season to its finale (J #5): this needs per-season air dates in the refresh.
 - Moving "Then in…" into the Why sheet (E #6), and a type-scale refactor (E #10).
 - Rosehaven and Stateless as hand-checked iview titles (H): they need checking in the iview app first.
+
+## Verification wave (6 Opus verifiers)
+
+The verifiers re-walked the changes and found these. All are fixed in 5a8b97f.
+
+**Partner and rotation (A):**
+- Keep or cancel told you to keep the service you were rotating off.
+- "I've switched" left the old service on the bill.
+- Share links lacked renewal and trial dates.
+- Switching from yearly back to monthly left the renewal a year away.
+- The services grid tagged the wrong service as this month's pick.
+- The calendar used the 1st of the month instead of the real switch date, with no cancel reminder.
+- Trials counted in the bill.
+
+**Couch and search (B):**
+- The back button squeezed the title page.
+- The "How to cancel" link made Discover scroll sideways.
+- Undo on "How was it?" only covered one person.
+- Enter opened the previous answer.
+- An alias hid other films in a series.
+- Films had no country, so Australian films weren't ranked first.
+- No Back from "Or carry on".
+- Swipe-game matches were recorded for one person only.
+
+**Live site and caching (D):**
+- The full index downloaded on every title page; now only when needed.
+- Hashed files were rechecked on every load.
+- Prime's price line now says "with ads".
+
+**Logic (E):**
+- Held services never came back during the plan.
+- Returning seasons counted in one month only.
+- Spend was a month out of step with Discover.
+- The months label was wrong for two at a time.
+- Episodes were counted by week between refreshes.
+- Keep or cancel's "it'd be back" check was too broad.
+- Family films unlocked anime.
+- One household bill everywhere.
+- Kids mode let some anime through.
+
+**Bug hunt (F):**
+- Unescaped partner id and name (code injection through a crafted link).
+- Malformed share links broke the app.
+- Tonight's place was lost on a mood change.
+- History broke when opening a service page from a sheet.
+- Searching "constructor" crashed.
+- The sitcom length cap now applies only when TMDB has no episode length.
+- "Up to…" showed without episode data.
+- Closing a sheet now unwinds history once.
