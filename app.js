@@ -722,7 +722,7 @@ function vTrophies() {
         <h2 class="xl">${esc(L.name)}</h2>
         <div class="xpbar"><i style="width:${L.pct * 100}%"></i></div>
         <p class="muted">${fmt(L.toNext)} XP to level ${L.level + 1}</p>
-        <div class="xpparts">${[["Watching", parts.watchXp], ["Ratings", parts.rateXp], ["Badges", parts.badgeXp], ["Challenges", parts.questXp], ["Watchlist", parts.listXp]].filter(([, v]) => v).map(([l, v]) => `<span><b>${fmt(v)}</b>${l}</span>`).join("")}</div>
+        <div class="xpparts">${[["Watched", parts.watchXp], ["Ratings", parts.rateXp], ["Badges", parts.badgeXp], ["Challenges", parts.questXp], ["Watchlist", parts.listXp]].filter(([, v]) => v).map(([l, v]) => `<span><b>${fmt(v)}</b>${l}</span>`).join("")}</div>
       </div>
     </section>
     <div class="cols">
@@ -781,7 +781,8 @@ function openDetail(k) {
       <div class="sbody">
         <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
           <div><h2>${esc(t.n)}</h2>
-            <div class="meta">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : "", runtime(t)].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            <div class="meta">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : ""].filter(Boolean).join('<span class="dotsep"></span>')}</div>
+            ${runtime(t) ? `<div class="meta">${esc(runtime(t))}</div>` : ""}
             <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
         ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
@@ -960,7 +961,7 @@ function showReward() {
        <span class="eyebrow gold">${title || "Level up"}${xp ? ` · +${fmt(xp)} XP` : ""}</span><h2>${esc(level.name)}</h2>
        ${badges.length ? `<p>Plus ${plural(badges.length, "badge")} unlocked</p>${medals}` : `<p>On to level ${level.level + 1}.</p>`}`;
   else html = `<span class="eyebrow gold">${title || "Badges unlocked"}${xp ? ` · +${fmt(xp)} XP` : ""}</span><h2>${plural(badges.length, "new badge")}</h2>${medals}`;
-  reward.innerHTML = `<div class="rw">${html}<button class="btn primary big" type="button" id="rwok">Nice</button></div>`;
+  reward.innerHTML = `<div class="rw" tabindex="-1" autofocus>${html}<button class="btn primary big" type="button" id="rwok">Nice</button></div>`;
   if (!reward.open) reward.showModal();
   confetti(level ? 220 : 150, one ? TIER_COL[one.tier] : null);
   $("#rwok").onclick = () => reward.close();
