@@ -25,7 +25,7 @@
 window.EARLY = {man: fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null)};
 EARLY.cat = EARLY.man.then(m => fetch(m?.catalogue ? "data/catalogue.json?h=" + m.catalogue : "data/catalogue.json", {cache: m?.catalogue ? "default" : "no-cache"})).then(r => r.json());
 </script>
-<link rel="stylesheet" href="style.css?v=20261219224413">
+<link rel="stylesheet" href="style.css?v=20261219224711">
 </head>
 <body>
 <main id="app"><div class="boot" aria-label="Loading" role="status">
@@ -39,13 +39,13 @@ EARLY.cat = EARLY.man.then(m => fetch(m?.catalogue ? "data/catalogue.json?h=" + 
 <dialog id="reward" aria-label="Reward"></dialog>
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="game.js?v=20261219224640"></script>
-<script src="lib.js?v=20261219224640"></script>
-<script src="pick.js?v=20261219224640"></script>
-<script src="import.js?v=20261219224640"></script>
-<script src="lists.js?v=20261219224640"></script>
-<script src="collections.js?v=20261219224640"></script>
-<script src="rotation.js?v=20261219224640"></script>
-<script src="app.js?v=20261219224640"></script>
+<script src="game.js?v=20261219224711"></script>
+<script src="lib.js?v=20261219224711"></script>
+<script src="pick.js?v=20261219224711"></script>
+<script src="import.js?v=20261219224711"></script>
+<script src="lists.js?v=20261219224711"></script>
+<script src="collections.js?v=20261219224711"></script>
+<script src="rotation.js?v=20261219224711"></script>
+<script src="app.js?v=20261219224711"></script>
 </body>
 </html>
