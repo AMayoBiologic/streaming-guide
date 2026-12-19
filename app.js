@@ -60,7 +60,7 @@ const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-h
 const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const reward = document.getElementById("reward");
-let DATA, S = load(), pendingShare = null;
+let DATA, S = load(), pendingShare = null, pendingTitle = null;
 const V = {tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
   f: {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"}, shelf: "list", sort: "recent", expanded: null};
 
@@ -172,6 +172,14 @@ if (location.search.includes("debug")) {
 /* ============================== start ============================== */
 init();
 navigator.storage?.persist?.().catch(() => {});
+// Offline: say so, quietly, and keep working from the saved copy.
+const offlineBar = () => {
+  let el = document.getElementById("offline");
+  if (navigator.onLine) { el?.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "offline"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.innerHTML = `${icon("globe")}<span>You're offline. Showing what was saved on this ${/iPhone|iPad/.test(navigator.userAgent) ? "phone" : "device"}.</span>`;
+};
+addEventListener("online", offlineBar); addEventListener("offline", offlineBar); offlineBar();
 // Home Screen apps resume without reloading; after half a day away, reload for this week's catalogue and any new version.
 const loadedAt = Date.now();
 document.addEventListener("visibilitychange", () => {
@@ -183,6 +191,9 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b
 let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (app.dataset.mode === "shell" && V.tab === "home") renderView(true); });
 async function init() {
+  // A link to one title (#t=s1396): open it once the app is ready.
+  const tm = location.hash.match(/^#t=([ms]\d+)$/);
+  if (tm) { pendingTitle = tm[1]; history.replaceState(null, "", location.pathname + location.search + "#home"); }
   if (location.hash.startsWith("#share=")) {
     try { pendingShare = dec(location.hash.slice(7)); } catch (e) {}
     history.replaceState(null, "", location.pathname);
@@ -222,6 +233,10 @@ function route() {
   if (!p) return who();
   if (!p.setup) return setup();
   shell();
+  if (pendingTitle) {
+    const k = pendingTitle; pendingTitle = null;
+    (DATA.byKey.has(k) ? Promise.resolve() : loadAll()).then(() => DATA.byKey.has(k) && openDetail(k));
+  }
 }
 function wall() {
   const posters = DATA.byVotes.filter(t => t.p).slice(0, 56);
@@ -513,6 +528,7 @@ function globalClick(e) {
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
+    case "why": whySheet(); break;
     case "subscribed": { const p = me(); setOwned(p, arg, true); save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "Here's what to add after it"); break; }
     case "compare": compareSheet(arg || null); break;
     case "updates": updatesSheet(); break;
@@ -579,7 +595,7 @@ function vHome() {
       <div class="rec-body">
         <span class="eyebrow gold">This month${c.together ? `, for ${who}` : ""}</span>
         <h1 class="rec-name">${esc(s.name)}</h1>
-        <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.${months[0]?.back?.length ? ` Plus <b>${esc(months[0].back[0].n)}</b> season ${months[0].back[0].nxs} starts ${shortDate(months[0].back[0].nx)}.` : ""}</p>
+        <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.${months[0]?.back?.length ? ` Plus <b>${esc(months[0].back[0].n)}</b> season ${months[0].back[0].nxs} starts ${shortDate(months[0].back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
         <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
         <button class="rec-sub" type="button" data-act="subscribed" data-arg="${s.id}">${icon("check")}I've subscribed to ${esc(s.name)}</button>
         ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} S${m.back[0].nxs} returns ${shortDate(m.back[0].nx)}` : `${m.listed ? `${m.listed} listed · ` : ""}${plural(m.more, "more title")}`}</span></li>`).join("")}</ol>
@@ -644,6 +660,8 @@ function vHome() {
     ${quick}
     <div class="filterbar">${typeSeg()}</div>
     ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
+    ${(() => { const o = others(); if (!o.length) return ""; const both = p.list.filter(k => o.some(x => x.list.includes(k))).map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
+      return row({eyebrow: `You and ${esc(o.filter(x => both.some(t => x.list.includes(key(t)))).map(x => x.name).join(" and ") || o[0].name)}`, gold: true, title: "You both want to watch", items: both}); })()}
     ${row({eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
     ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
@@ -739,7 +757,7 @@ function vSearch() {
       <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search any film or show" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
     </div>
     <div class="filters">${typeSeg()}<button class="chip sm fbtn${filterCount() ? " on" : ""}" type="button" id="fopen">${icon("sliders")}Filter and sort${filterCount() ? `<i>${filterCount()}</i>` : ""}</button></div>
-    <div class="chips scrollx" id="gchip"></div>
+    <div class="chips scrollx" id="gchip"></div><span class="sr" id="srlive" role="status" aria-live="polite"></span>
     <div id="results"></div>`;
 }
 function bindSearch() {
@@ -833,6 +851,7 @@ function drawResults() {
         <span class="an-where">${icon(w.yes ? "check" : "x")}${esc(w.text)}</span>
         ${w.yes ? `<span class="an-svcs">${w.on.map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : me().owned.includes(s.id) ? "You have it" : money(s.from) + "/mo"}</small></span>`).join("")}</span>` : ""}</span>
       ${icon("chev")}</button>`; })() : "";
+  const live = $("#srlive"); if (live) live.textContent = ql ? (hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : "No results") : "";
   box.innerHTML = ans + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
@@ -1348,15 +1367,17 @@ function vTrophies() {
 // Sheets behave like phone sheets: the Back button or a back swipe closes them, and so does dragging
 // them down. Opening one adds a history entry; closing it by hand takes that entry away again, unless
 // the close was part of going somewhere else.
-let ignorePop = false;
+let ignorePop = false, lastFocus = null;
 function openSheet(html, cls = "") {
   sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`;
-  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
+  if (!sheet.open) { lastFocus = document.activeElement; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
   dragToClose($(".sheet", sheet));
 }
 sheet.addEventListener("close", () => {
   document.body.classList.remove("locked"); refreshers = [];
+  if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
+  lastFocus = null;
   const at = location.href;
   setTimeout(() => { if (location.href === at && history.state?.sheet) { ignorePop = true; history.back(); } }, 0);
 });
@@ -1433,11 +1454,13 @@ function openDetail(k) {
           return recs.length ? `<div class="mlt"><span class="eyebrow">More like this</span><div class="rail">${recs.map(r => card(r)).join("")}</div></div>` : ""; })()}
         <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
           `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
+        <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
         <a class="textlink" href="https://www.justwatch.com/au/search?q=${encodeURIComponent(t.n)}" target="_blank" rel="noopener">Check JustWatch for rentals and prices${icon("chev")}</a>
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;
+    $("#tshare")?.addEventListener("click", () => shareTitle(t));
     $(".sbody", sheet).onclick = ev => {
       const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]"), pn = ev.target.closest("[data-person]"), epd = ev.target.closest("[data-epd]");
       if (pn) showPerson(pn.dataset.person);
@@ -1517,6 +1540,27 @@ function filtersSheet() {
     $("#fgo").onclick = () => { V.f = {...draft}; V.order = extra.order; V.svcs = extra.svcs; V.hideSeen = extra.hideSeen; V.shown = 60; sheet.close(); renderView(); };
   };
   paint();
+}
+
+/* ============================== Why this pick ============================== */
+// The working behind the monthly pick: each service you don't have, scored the same way the plan scores it.
+function whySheet() {
+  const {toAdd, pickR, c, months} = C;
+  const rows = toAdd.slice(0, 6).map(r => ({r, score: r.listed * 5 + r.good, back: DATA.titles.filter(t => t.s.includes(r.s.id) && airing(t)?.premiere && airing(t).n >= 0 && airing(t).n <= 31).length}));
+  const max = Math.max(1, ...rows.map(x => x.score));
+  const runner = rows.find(x => x.r !== pickR);
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+    <div class="sbody plain why-s"><div><span class="eyebrow gold">This month's pick</span><h2 class="sh2">Why ${esc(pickR.s.name)}?</h2></div>
+      <p>Each service you don't already have gets <b>5 points for every title on ${c.together ? "your lists" : "your list"}</b> and <b>1 point for every great title</b> (rated 7 or more${c.liked.size ? ", in genres you like" : ""}) that you can't watch on a service you have or a free one.${months[0]?.back?.length ? ` A new season of a show you follow decides its month on its own.` : ""}</p>
+      <ol class="why-list">${rows.map(x => `<li class="${x.r === pickR ? "on" : ""}" style="--c:${x.r.s.color}">
+        <span class="wn"><span class="sw"></span><b>${esc(x.r.s.name)}</b><small>${x.r.s.from ? money(x.r.s.from) + "/mo" : ""}</small></span>
+        <span class="wbar"><i style="width:${x.score / max * 100}%"></i></span>
+        <span class="wd">${x.r.listed ? `${x.r.listed} listed × 5 + ` : ""}${fmt(x.r.good)} great = <b>${fmt(x.score)}</b>${x.back ? ` · ${plural(x.back, "new season")} this month` : ""}</span></li>`).join("")}</ol>
+      ${(() => { const me_ = rows.find(x => x.r === pickR); if (!runner || !me_) return "";
+        const gap = me_.score - runner.score;
+        return `<p class="muted small">${gap >= 0 ? `${esc(pickR.s.name)} beats ${esc(runner.r.s.name)} by ${fmt(gap)} points.` : `${esc(runner.r.s.name)} scores higher overall, but ${esc(pickR.s.name)} has a show you follow coming back, so it gets this month and ${esc(runner.r.s.name)} comes later.`} Rate more titles and add to your list to sharpen it.</p>`; })()}
+      <div class="row-btns"><button class="btn" type="button" data-act="compare" data-arg="${pickR.s.id}">${icon("sliders")}Compare ${esc(pickR.s.name)} with another</button></div>
+    </div>`);
 }
 
 /* ============================== Compare ============================== */
@@ -1906,6 +1950,14 @@ const addedTo = t => DATA.changes?.added?.[key(t)] || t.a || null;
 const leftFrom = t => DATA.changes?.left?.[key(t)] || null;
 const isNew = (t, ids) => { const a = addedTo(t); return !!a && Object.entries(a).some(([id, d]) => (!ids || ids.includes(id)) && GAME.daysSince(d) <= 21); };
 const recentlyLeft = (t, days = 30) => Object.entries(leftFrom(t) || {}).filter(([id, d]) => DATA.svc[id] && GAME.daysSince(d) <= days);
+
+// Send one title: the share sheet on phones, else copy the link.
+async function shareTitle(t) {
+  const url = `${location.origin}${location.pathname}#t=${key(t)}`, w = whereLine(t);
+  const text = `${t.n}${t.y ? ` (${t.y})` : ""}: ${w.yes ? `on ${w.on.map(s => s.name).join(", ")}` : "not streaming in Australia right now"}. Watch this?`;
+  try { if (navigator.share) { await navigator.share({title: t.n, text, url}); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); note("Link copied", "Paste it into a message"); } catch (e) { prompt("Copy this link", url); }
+}
 
 /* ============================== Quick rate ============================== */
 function quickRate(intro) {

@@ -1095,3 +1095,22 @@ footer a{color:var(--ink2)}
 .ymore[open] summary::after{content:" ‹";}
 .qr-done{align-self:center}
 .qk-t b,.qk-t small{white-space:normal;overflow:visible}
+
+/* ============ Round 10: why, offline, a11y ============ */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.why{display:inline;background:none;border:0;padding:0;color:var(--gold);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.why-s{gap:16px}
+.why-s p{margin:0;color:var(--ink2);line-height:1.5}
+.why-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.why-list li{--c:#fff;display:grid;grid-template-columns:1fr;gap:6px;padding:12px 14px;border-radius:14px;background:var(--s2)}
+.why-list li.on{background:color-mix(in srgb,var(--c) 14%,var(--s2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 50%,transparent)}
+.wn{display:flex;align-items:center;gap:8px}
+.wn b{font-weight:700}
+.wn small{margin-left:auto;color:var(--muted);font-weight:600}
+.wbar{height:8px;border-radius:4px;background:var(--s3);overflow:hidden}
+.wbar i{display:block;height:100%;background:var(--c);border-radius:4px}
+.wd{font-size:.8rem;color:var(--muted)}
+.wd b{color:var(--ink)}
+#offline{position:fixed;z-index:60;left:50%;transform:translateX(-50%);top:calc(10px + var(--st,0px));display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--s3);border:1px solid var(--line);font-size:.82rem;font-weight:600;color:var(--ink2);box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100% - 24px)}
+#offline .ic{width:16px;height:16px;color:var(--gold);flex:none}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
