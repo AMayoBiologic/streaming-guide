@@ -1620,3 +1620,14 @@ body::after{content:"";position:fixed;z-index:19;inset:0 0 auto;height:var(--st)
 /* One rhythm on Discover: the page gap does the spacing, not extra margins on single cards. */
 #view > :is(.koc,.start,.hww){margin-bottom:0}
 @media (max-width:360px){.qk{padding:10px;gap:8px}.qk-ic{width:32px;height:32px}}
+.lpage + .row{margin-top:calc(-1 * var(--sp-3))}
+
+/* Tap targets that were under 44 px */
+.koc-thumbs button{width:44px}
+.cw-next{min-height:44px}
+.deal a{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -12px;align-self:flex-start}
+.ymore summary{min-height:44px;display:flex;align-items:center;gap:4px}
+@media (pointer:coarse){
+  .fopts button{min-height:44px}
+  .sback{height:44px;margin-bottom:-56px}
+}
