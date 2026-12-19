@@ -1045,3 +1045,52 @@ footer a{color:var(--ink2)}
   .shelf-tabs.seg.wide{justify-content:flex-start;overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
   .shelf-tabs.seg.wide button{flex:none;padding:0 12px;font-size:.84rem;gap:6px;scroll-snap-align:start}
 }
+
+/* ============ UX sweep: Discover ============ */
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.qk{--c:var(--gold);display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--s1);border:1px solid var(--line);text-align:left;text-decoration:none;color:var(--ink);min-width:0;transition:background .15s,transform .15s var(--ease)}
+.qk:hover{background:var(--s2)}
+.qk:active{transform:scale(.97)}
+.qk-ic{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.qk-ic .ic{width:20px;height:20px}
+.qk-t{display:flex;flex-direction:column;min-width:0}
+.qk-t b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qk-t small{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-sub{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:4px 0;color:var(--ink2);font-weight:600;font-size:.88rem;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink2) 35%,transparent);text-underline-offset:3px}
+.rec-sub .ic{width:16px;height:16px;color:var(--good)}
+.svgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.svt{--c:#fff;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--s1);border:1px solid var(--line);border-top:3px solid var(--c);text-align:left;transition:background .15s,transform .15s var(--ease)}
+.svt:hover{background:var(--s2)}
+.svt:active{transform:scale(.97)}
+.svt.pick{background:color-mix(in srgb,var(--c) 12%,var(--s1));border-color:color-mix(in srgb,var(--c) 45%,var(--line))}
+.svt-n{font-family:var(--display);font-weight:900;font-size:1.25rem;text-transform:uppercase;line-height:1}
+.svt-tag{font-size:.75rem;font-weight:700;color:var(--muted)}
+.svt.pick .svt-tag{color:var(--gold)}
+.svt-bar{height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.svt-bar i{display:block;height:100%;background:var(--c);border-radius:3px}
+.svt-s{font-size:.8rem;color:var(--ink2)}
+.svt-s b{font-variant-numeric:tabular-nums}
+.svfree{margin-top:8px}
+@media (max-width:900px){.quick{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){
+  .qk{padding:12px;gap:10px}
+  .qk-ic{width:36px;height:36px}
+  .svgrid{grid-template-columns:1fr 1fr;gap:8px}
+  .svt{padding:12px}
+  .svt-n{font-size:1.1rem}
+}
+
+/* ============ UX sweep: Search ============ */
+#gchip{margin-top:-14px}
+#gchip[hidden]{display:none}
+.fopts .svopt{display:inline-flex;align-items:center;gap:7px}
+.fopts .svopt .sw{width:9px;height:9px}
+.fopts .svopt[aria-pressed="true"]{background:var(--c);border-color:var(--c)}
+.fopts .svopt[aria-pressed="true"] .sw{background:var(--on-c)}
+.recent .chip .ic{width:14px;height:14px;color:var(--muted)}
+.ymore{margin:-4px 0 12px}
+.ymore summary{cursor:pointer;color:var(--gold);font-weight:700;font-size:.9rem;padding:8px 0;list-style:none}
+.ymore summary::-webkit-details-marker{display:none}
+.ymore summary::after{content:" ›";}
+.ymore[open] summary::after{content:" ‹";}
+.qr-done{align-self:center}

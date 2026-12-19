@@ -261,7 +261,7 @@ function who() {
       const g = GAME.summary(p, DATA);
       return `<button class="person" type="button" data-id="${p.id}">${avatar(p, "lg")}<span>${esc(p.name)}</span><small>Level ${g.level.level}${p.shared ? " · shared" : ""}</small></button>`;
     }).join("")}</div>`
-      : `<p class="lede">${fmt(DATA.titles.length)} shows and films across ${DATA.services.length} Australian streaming services, matched to your taste. Rate what you watch, level up, and find out which service is worth paying for this month.</p>`}
+      : `<p class="lede">Every film and show on ${DATA.services.length} Australian streaming services, matched to your taste. Rate what you watch, level up, and find out which service is worth paying for this month.</p>`}
     <form id="add">
       <label class="step" for="name">${S.profiles.length ? "Add someone" : "What's your first name?"}</label>
       <div class="addrow"><input class="field" id="name" maxlength="20" placeholder="First name" autocomplete="given-name" required>
@@ -290,7 +290,7 @@ function setup() {
     <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add</span></p>
       <div class="chips" id="owned">${DATA.paid.map(s => `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div></div>
     <p class="muted small">Your ratings sharpen this over time: shows you love pull their genres up, ones you don't push them down.</p>
-    <div class="row-btns"><button class="btn quiet" type="button" id="switch">Switch person</button></div>
+    ${S.profiles.length > 1 ? `<div class="row-btns"><button class="btn quiet" type="button" id="switch">Switch person</button></div>` : ""}
   </section>
   <div class="cta"><button class="btn primary big" type="button" id="go"></button></div>`;
   const go = $("#go");
@@ -309,7 +309,7 @@ function setup() {
     const first = !p.started; p.setup = true; p.started = 1; save(); route();
     if (first && Object.keys(p.log).length < 5) setTimeout(() => quickRate(true), 400);
   };
-  $("#switch").onclick = () => { S.current = null; save(); route(); };
+  $("#switch")?.addEventListener("click", () => { S.current = null; save(); route(); });
 }
 
 /* ============================== scoring ============================== */
@@ -513,6 +513,7 @@ function globalClick(e) {
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
+    case "subscribed": { const p = me(); setOwned(p, arg, true); save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "Here's what to add after it"); break; }
     case "compare": compareSheet(arg || null); break;
     case "updates": updatesSheet(); break;
     case "shareyear": shareYear(); break;
@@ -521,7 +522,7 @@ function globalClick(e) {
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
     case "quick": quickRate(); break;
     case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") location.hash = "#home"; renderView(); scrollTo(0, 0); break;
-    case "back": { const id = V.expanded; V.expanded = null; renderView(); document.getElementById(id)?.scrollIntoView(); break; }
+    case "back": { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); break; }
     case "more": V.shown += 60; renderView(true); break;
     case "type": V.type = arg; V.shown = 60; renderView(true); break;
     case "shelf": V.shelf = arg; renderView(true); break;
@@ -580,6 +581,7 @@ function vHome() {
         <h1 class="rec-name">${esc(s.name)}</h1>
         <p class="rec-why">${pickR.listed ? `<b>${pickR.listed}</b> from ${c.together ? "your lists" : "your list"} and ` : ""}<b>${fmt(pickR.good)}</b> great titles ${c.liked.size ? "for your taste " : ""}you can't watch anywhere you already have.${months[0]?.back?.length ? ` Plus <b>${esc(months[0].back[0].n)}</b> season ${months[0].back[0].nxs} starts ${shortDate(months[0].back[0].nx)}.` : ""}</p>
         <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+        <button class="rec-sub" type="button" data-act="subscribed" data-arg="${s.id}">${icon("check")}I've subscribed to ${esc(s.name)}</button>
         ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} S${m.back[0].nxs} returns ${shortDate(m.back[0].nx)}` : `${m.listed ? `${m.listed} listed · ` : ""}${plural(m.more, "more title")}`}</span></li>`).join("")}</ol>
           <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time.</p>` : ""}
       </div></article>`;
@@ -609,7 +611,7 @@ function vHome() {
     <div class="rail qrail">${qs.map(q => `<a class="quest${q.done ? " done" : ""}" href="#trophies"><span class="qring">${ring(q.have / q.goal, 52, 5, q.done ? "var(--good)" : "var(--gold)")}<span class="qi">${icon(q.done ? "check" : q.icon)}</span></span>
       <span class="qt"><b>${esc(q.name)}</b><span>${q.have}/${q.goal} · +${q.xp} XP</span></span></a>`).join("")}</div></section>`;
 
-  const loved = Object.entries(p.log).filter(([, e]) => e.r >= 4).sort((a, b) => b[1].r - a[1].r || b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(Boolean).slice(0, 2);
+  const loved = Object.entries(p.log).filter(([, e]) => e.r >= 4).sort((a, b) => b[1].r - a[1].r || b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(t => t && !t.lite).slice(0, 1);
   const because = loved.map(x => {
     const items = ranked.filter(t => t !== x && typed(t) && t.g.filter(g => x.g.includes(g)).length >= Math.min(2, x.g.length) && (t.t === x.t || x.g.length > 2)).slice(0, 20);
     return row({eyebrow: "Because you loved", gold: true, title: esc(x.n), items});
@@ -626,33 +628,51 @@ function vHome() {
       <span class="tn-fan">${tn.filter(t => t.p).slice(0, 3).map(t => img(POSTER_SM + t.p, "", true)).join("")}</span>
       <span class="tn-txt"><span class="eyebrow gold">Tonight${c.together ? `, for ${who}` : ""}</span><b>What should we watch?</b><span>Picks from what ${c.together ? "you both" : "you"} can watch right now, for the time you've got.</span></span>
       <span class="qr-go">${icon("play")}</span></button>` : "";
+  // Shortcuts to the things people come back for, in one compact block instead of a stack of big cards.
+  const bill = billOf(p);
+  const tiles = [
+    tn.length ? {act: "tonight", ic: "play", c: "#8b7bff", t: "Tonight", s: "What should we watch?"} : null,
+    rated < 15 ? {act: "quick", ic: "bolt", c: "var(--gold)", t: `Quick rate · ${rated}/15`, s: "Sharper picks, and XP"} : null,
+    {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services side by side"},
+    {href: "#spend", ic: "wallet", c: "var(--good)", t: bill.total ? `Your bill ${money(bill.total)}` : "Plan the year", s: bill.total ? `${plural(bill.subs.length, "service")} · where to save` : "One service at a time"},
+  ].filter(Boolean);
+  const quick = `<nav class="quick" aria-label="Shortcuts">${tiles.map(x => `${x.href ? `<a href="${x.href}"` : `<button type="button" data-act="${x.act}"`} class="qk" style="--c:${x.c}">
+      <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
     ${install}
     <section class="hero-wrap">${hero}${freeNote}</section>
-    ${tonight}
-    ${qr}
+    ${quick}
+    <div class="filterbar">${typeSeg()}</div>
     ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
+    ${row({eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
+    ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
       note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !c.owned.size || c.owned.has(id) || DATA.svc[id]?.free).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
-    ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
-    ${valueBlock(true)}
-    ${quests}
-    <div class="filterbar">${typeSeg()}</div>
-    ${row({eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
+    ${top10Rows()}
     ${because}
     ${V.type !== "s" ? row({eyebrow: "Tonight", title: "Under 100 minutes", sub: "Great films you can finish before bed", items: best(t => t.t === "m" && t.rt && t.rt <= 100 && t.r >= 7)}) : ""}
     ${V.type !== "m" ? row({eyebrow: "This weekend", title: "Binge it in a weekend", sub: "Top-rated series of ten episodes or fewer", items: best(t => t.t === "s" && t.ep && t.ep <= 10 && t.r >= 7.3)}) : ""}
-    ${top10Rows()}
     ${row({eyebrow: "Across Australia", title: "Trending now", items: top(DATA.titles), rank: true})}
     ${row({eyebrow: `${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`, title: "New releases", items: top(DATA.newReleases)})}
     ${V.type !== "m" ? row({eyebrow: "All-time", title: "The big series", items: top(DATA.bigSeries)}) : ""}
     ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
-    ${stackUp()}
-    <p class="divider">Service by service</p>
-    ${[...toAdd, ...have, ...free].map((r, n) => row({id: r.s.id, sw: r.s.color, title: esc(r.s.name), services: false,
-      eyebrow: r.s.free ? "Free to watch" : r.owned ? "You have this" : `No. ${n + 1} to add · ${r.s.from ? money(r.s.from) + "/month" : "price to check"}`,
-      sub: `${plural(r.match.length, "title")} for your taste · ${fmt(r.good)} great ones you can't watch elsewhere`,
-      items: r.match.slice(0, 20), all: r.s.id, allLabel: `All ${fmt(r.match.length)}`})).join("")}`;
+    ${servicesGrid()}`;
+}
+
+// Every service as one tile: what's there for you, and what it costs. Tapping opens the service.
+function servicesGrid() {
+  const {toAdd, have, free, pickR, c} = C;
+  const max = Math.max(1, ...[...toAdd, ...have, ...free].map(r => r.good));
+  const tile = r => `<button type="button" class="svt${r === pickR ? " pick" : ""}" data-act="all" data-arg="${r.s.id}" style="--c:${r.s.color}">
+      <span class="svt-n">${esc(r.s.name)}</span>
+      <span class="svt-tag">${r === pickR ? "This month's pick" : r.s.free ? "Free" : r.owned ? "You have it" : r.s.from ? money(r.s.from) + "/mo" : ""}</span>
+      <span class="svt-bar"><i style="width:${Math.max(2, r.good / max * 100)}%"></i></span>
+      <span class="svt-s"><b>${fmt(r.good)}</b> great ${c.liked.size ? "for you" : "titles"}</span></button>`;
+  return `<section class="row" id="services"><div class="rh"><div><span class="eyebrow">Tap one to see what's on</span><h2>Every service</h2></div>
+      <button class="btn sm" type="button" data-act="compare">${icon("sliders")}Compare</button></div>
+    <div class="svgrid">${[...toAdd, ...have].map(tile).join("")}</div>
+    <span class="eyebrow svfree">Free</span>
+    <div class="svgrid">${free.map(tile).join("")}</div></section>`;
 }
 
 // Netflix's own weekly Top 10 for Australia.
@@ -715,27 +735,21 @@ function vService() {
 
 /* ============================== Search ============================== */
 function vSearch() {
-  const svcChips = DATA.services.map(s => `<button class="chip sm" type="button" data-svc="${s.id}" style="--c:${s.color}" aria-pressed="${V.svcs.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("");
   return `<div class="searchbar" id="sbar">
       <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search any film or show" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
     </div>
-    <div class="filters">${typeSeg()}<button class="chip sm toggle" type="button" id="hideSeen" aria-pressed="${V.hideSeen}">${icon("check")}Hide what I've seen</button><button class="chip sm fbtn${activeFilters().length ? " on" : ""}" type="button" id="fopen">${icon("sliders")}Filters${activeFilters().length ? `<i>${activeFilters().length}</i>` : ""}</button><span id="gchip"></span></div>
-    <div class="filters sorts"><span class="muted small">Sort</span><div class="seg sm" role="group" aria-label="Sort" id="order">${[["you", "Best for you"], ["rated", "Top rated"], ["new", "Newest"], ["pop", "Popular"]].map(([v, l]) =>
-      `<button type="button" data-o="${v}" aria-pressed="${V.order === v}">${l}</button>`).join("")}</div></div>
-    <div class="chips scrollx" id="svcs">${svcChips}</div>
+    <div class="filters">${typeSeg()}<button class="chip sm fbtn${filterCount() ? " on" : ""}" type="button" id="fopen">${icon("sliders")}Filter and sort${filterCount() ? `<i>${filterCount()}</i>` : ""}</button></div>
+    <div class="chips scrollx" id="gchip"></div>
     <div id="results"></div>`;
 }
 function bindSearch() {
   const q = $("#q"), qx = $("#qx");
   q.value = V.q; qx.hidden = !V.q;
   q.oninput = () => { V.q = q.value; V.shown = 60; qx.hidden = !V.q; drawResults(); updateSearchMeta(); };
-  q.onkeydown = e => { if (e.key === "Enter") q.blur(); };
+  q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); q.blur(); } };
   qx.onclick = () => { V.q = ""; q.value = ""; qx.hidden = true; drawResults(); updateSearchMeta(); q.focus(); };
-  $("#svcs").onclick = e => { const b = e.target.closest("[data-svc]"); if (!b) return; const id = b.dataset.svc;
-    V.svcs = V.svcs.includes(id) ? V.svcs.filter(x => x !== id) : [...V.svcs, id]; b.setAttribute("aria-pressed", V.svcs.includes(id)); V.shown = 60; drawResults(); };
-  $("#hideSeen").onclick = e => { V.hideSeen = !V.hideSeen; e.currentTarget.setAttribute("aria-pressed", V.hideSeen); drawResults(); };
   $("#fopen").onclick = filtersSheet;
-  $("#order").onclick = e => { const b = e.target.closest("[data-o]"); if (!b) return; V.order = b.dataset.o; $$("#order button").forEach(x => x.setAttribute("aria-pressed", x === b)); V.shown = 60; drawResults(); };
+  q.addEventListener("change", () => rememberSearch(V.q));
   loadPeople(); loadAll();
   updateSearchMeta();
   drawResults();
@@ -744,8 +758,15 @@ function updateSearchMeta() {
   const g = $("#gchip"); if (!g) return;
   g.innerHTML = (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
     + (V.person ? `<button class="chip sm" type="button" id="px" aria-pressed="true">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
-    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-pressed="true">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("");
+    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-pressed="true">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("")
+    + V.svcs.map(id => `<button class="chip sm" type="button" data-sx="${id}" aria-pressed="true" style="--c:${DATA.svc[id].color}">${esc(DATA.svc[id].name)}${icon("x")}</button>`).join("")
+    + (V.order !== "you" ? `<button class="chip sm" type="button" data-ox aria-pressed="true">${esc(ORDERS.find(o => o[0] === V.order)[1])}${icon("x")}</button>` : "")
+    + (!V.hideSeen ? `<button class="chip sm" type="button" data-hx aria-pressed="true">Including seen${icon("x")}</button>` : "");
+  g.hidden = !g.innerHTML;
   $$("[data-fx]", g).forEach(b => b.addEventListener("click", () => { V.f[b.dataset.fx] = F0[b.dataset.fx]; renderView(true); }));
+  $$("[data-sx]", g).forEach(b => b.addEventListener("click", () => { V.svcs = V.svcs.filter(x => x !== b.dataset.sx); renderView(true); }));
+  $("[data-ox]", g)?.addEventListener("click", () => { V.order = "you"; renderView(true); });
+  $("[data-hx]", g)?.addEventListener("click", () => { V.hideSeen = true; renderView(true); });
   $("#gx")?.addEventListener("click", () => { V.genre = null; updateSearchMeta(); drawResults(); });
   $("#px")?.addEventListener("click", () => { V.person = null; updateSearchMeta(); drawResults(); });
   $$(".filters .seg button").forEach(b => b.setAttribute("aria-pressed", V.type === b.dataset.arg));
@@ -755,7 +776,10 @@ function drawResults() {
   const p = me(), ql = norm(V.q);
   if (!ql && V.genre === null && !V.svcs.length && !V.person && !activeFilters().length && V.order === "you") {
     const used = new Set();
-    box.innerHTML = `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
+    const rec = S.recent || [];
+    box.innerHTML = (rec.length ? `<section class="row recent"><div class="rh"><div><span class="eyebrow">On this ${/iPhone|iPad|Android/.test(navigator.userAgent) ? "phone" : "device"}</span><h2>Recent searches</h2></div><button class="textlink" type="button" id="rclear">Clear</button></div>
+      <div class="chips">${rec.map(q => `<button class="chip sm" type="button" data-rq="${esc(q)}">${icon("search")}${esc(q)}</button>`).join("")}</div></section>` : "")
+      + `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
       <div class="gtiles">${DATA.genres.map((g, i) => {
         const pickT = C.ranked.concat(DATA.byVotes).find(t => t.g.includes(i) && t.b && !used.has(t));
         if (pickT) used.add(pickT);
@@ -763,6 +787,8 @@ function drawResults() {
         return `<button class="gtile${C.c.liked.has(i) ? " mine" : ""}" type="button" data-act="genre" data-arg="${i}">${pickT ? `<img loading="lazy" src="${BD}w300${pickT.b}" alt="" onload="this.classList.add('in')">` : ""}
           <span class="gname">${esc(g)}</span><span class="gn">${fmt(n)}${C.c.liked.has(i) ? " · your taste" : ""}</span></button>`;
       }).join("")}</div></section>`;
+    $("#rclear")?.addEventListener("click", () => { S.recent = []; save(); drawResults(); });
+    $$("[data-rq]", box).forEach(b => b.addEventListener("click", () => { V.q = b.dataset.rq; const qi = $("#q"); qi.value = V.q; $("#qx").hidden = false; drawResults(); updateSearchMeta(); }));
     return;
   }
   const hide = k => V.hideSeen && (p.log[k] || p.hidden.includes(k));
@@ -1050,18 +1076,25 @@ function vSpend() {
   const dealCards = live.map(d => { const sv = d.svc && DATA.svc[d.svc]; return `<div class="deal" style="--c:${sv ? sv.color : d.color || "var(--gold)"}">
       <span class="deal-top"><span class="sw"></span><span class="deal-who">${esc(sv ? sv.name : d.name)}</span>${d.until ? `<span class="deal-end">Ends ${ends(d.until)}</span>` : `<span class="deal-end quiet">Ongoing</span>`}</span>
       <b>${esc(d.title)}</b><p>${esc(d.detail)}</p><a href="${esc(d.src)}" target="_blank" rel="noopener">Source: ${esc(d.srcName)}</a></div>`; }).join("");
-  const yrows = DATA.paid.map(s => {
+  const yrow = s => {
     const mine = p.owned.includes(s.id), monthly = mine && !p.yearly[s.id] ? GAME.priceOf(p, DATA, s.id) : s.from, yo = yearlyFor(s, monthly);
     return `<li style="--c:${s.color}" class="${mine ? "mine" : ""}${yo ? "" : " none"}"><span class="yn"><span class="sw"></span><span><b>${esc(s.name)}</b><small>${yo ? esc(yo.n) : "Monthly only"}${!mine ? "" : p.yearly[s.id] ? " · you pay yearly" : yo && !near(yo.p, monthly) ? ` · you're on ${esc(planName(p, s))}` : " · you have it"}</small></span></span>
       <span class="ym">${yo ? `${money(yo.p * 12)}<small>monthly × 12</small>` : `${money(s.from)}<small>a month</small>`}</span>
       <span class="yy">${yo ? `${money(yo.y)}<small>${money(yo.y / 12)} a month</small>` : `<small>No yearly plan</small>`}</span>
       <span class="ys">${yo ? `<b>${money(yo.save)}</b><small>${yo.pct}% off</small>` : ""}</span>
-      <span class="yt">${s.trial ? `${s.trial}-day free trial` : ""}</span></li>`; }).join("");
+      <span class="yt">${s.trial ? `${s.trial}-day free trial` : ""}</span></li>`; };
   const checked = DATA.deals?.checked ? new Date(DATA.deals.checked + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}) : "December 2026";
   const deals = `<section class="row"><div class="rh"><div><span class="eyebrow gold">Checked ${checked}</span><h2>Deals and yearly plans</h2></div></div>
     <p class="rsub">Yearly plans are the cheapest way to keep a service you'd never cancel. For the rest, rotating month to month still wins.</p>
     ${dealCards ? `<div class="deals">${dealCards}</div>` : ""}
-    <ol class="ytable"><li class="yh"><span>Service</span><span>Monthly</span><span>Yearly</span><span>You save</span><span></span></li>${yrows}</ol>
+    ${(() => {
+      const save = s => { const yo = yearlyFor(s, s.from); return yo ? yo.save : -1; };
+      const top = [...DATA.paid].sort((a, b) => save(b) - save(a)).slice(0, 3).map(s => s.id);
+      const first = DATA.paid.filter(s => p.owned.includes(s.id) || top.includes(s.id)).sort((a, b) => save(b) - save(a));
+      const rest = DATA.paid.filter(s => !first.includes(s));
+      return `<ol class="ytable"><li class="yh"><span>Service</span><span>Monthly</span><span>Yearly</span><span>You save</span><span></span></li>${first.map(yrow).join("")}</ol>
+        ${rest.length ? `<details class="ymore"><summary>Yearly prices for the other ${rest.length} services</summary><ol class="ytable">${rest.map(yrow).join("")}</ol></details>` : ""}`;
+    })()}
     <p class="muted small">Yearly prices from Compare TV and WhistleOut, checked ${checked}; Apple's yearly plan isn't on every comparison site, so check Apple's own page. Yearly plans lock you in for 12 months. Prices change: check the service before you sign up.</p></section>`;
 
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Spend</h1></div>
@@ -1239,7 +1272,7 @@ async function shareYear() {
   if (y.spend) stat(80, 920, money(y.spend), y.perHour ? `spent · ${money(y.perHour)} an hour` : "spent");
   stat(560, 920, `LVL ${y.level.level}`, y.level.name);
   const load = src => new Promise(res => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
-  const posters = await Promise.all(y.best.filter(t => t.p).map(t => load(POSTER_SM + t.p)));
+  const posters = [];       // TMDB's image server doesn't allow its posters to be drawn into a shareable image
   if (y.best.length) { g.fillStyle = "#a9b0c2"; g.font = `700 28px ${B}`; g.fillText("BEST OF THE YEAR", 80, 1040); }
   if (posters.some(Boolean)) posters.forEach((im, i) => { if (im) { try { g.drawImage(im, 80 + i * 190, 1065, 170, 255); } catch (e) {} } });
   else y.best.forEach((t, i) => {                                  // posters can't be drawn (no CORS): list the titles
@@ -1312,13 +1345,44 @@ function vTrophies() {
 }
 
 /* ============================== sheets ============================== */
+// Sheets behave like phone sheets: the Back button or a back swipe closes them, and so does dragging
+// them down. Opening one adds a history entry; closing it by hand takes that entry away again, unless
+// the close was part of going somewhere else.
+let ignorePop = false;
 function openSheet(html, cls = "") {
   sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`;
-  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); }
+  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
+  dragToClose($(".sheet", sheet));
 }
-sheet.addEventListener("close", () => { document.body.classList.remove("locked"); refreshers = []; });
+sheet.addEventListener("close", () => {
+  document.body.classList.remove("locked"); refreshers = [];
+  const at = location.href;
+  setTimeout(() => { if (location.href === at && history.state?.sheet) { ignorePop = true; history.back(); } }, 0);
+});
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+addEventListener("popstate", () => { if (ignorePop) { ignorePop = false; return; } if (sheet.open) sheet.close(); });
+function dragToClose(el) {
+  if (!el || matchMedia("(min-width:901px)").matches) return;
+  let y0 = null, x0 = 0, dy = 0, active = false;
+  el.addEventListener("touchstart", e => {
+    if (el.scrollTop > 0 || e.target.closest(".deck,.tg-card,.rail,.scrollx,input,.ep-bar")) { y0 = null; return; }
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; active = false;
+  }, {passive: true});
+  el.addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (!active && (dy < 8 || Math.abs(e.touches[0].clientX - x0) > dy)) { if (dy < 0 || Math.abs(e.touches[0].clientX - x0) > 12) y0 = null; return; }
+    active = true; el.style.transition = "none"; el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, {passive: true});
+  el.addEventListener("touchend", () => {
+    if (!active) { y0 = null; return; }
+    el.style.transition = "transform .25s var(--ease)";
+    if (dy > 110) { el.style.transform = "translateY(100%)"; setTimeout(() => sheet.close(), 180); }
+    else el.style.transform = "";
+    y0 = null; active = false;
+  });
+}
 
 function openDetail(k) {
   const t = DATA.byKey.get(k); if (!t) return;
@@ -1418,23 +1482,39 @@ function filterFn(f = V.f) {
   };
 }
 const activeFilters = (f = V.f) => FILTERS.filter(([k]) => k !== "src" && f[k] !== F0[k]);
+const ORDERS = [["you", "Best for you"], ["rated", "Top rated"], ["new", "Newest"], ["pop", "Most popular"]];
+const filterCount = () => activeFilters().length + V.svcs.length + (V.order !== "you" ? 1 : 0) + (V.hideSeen ? 0 : 1);
+// Recent searches, on this device.
+function rememberSearch(q) {
+  q = (q || "").trim(); if (q.length < 2) return;
+  S.recent = [q, ...(S.recent || []).filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 8); save();
+}
 function filtersSheet() {
-  const draft = {...V.f};
+  const draft = {...V.f}, extra = {order: V.order, svcs: [...V.svcs], hideSeen: V.hideSeen};
   const paint = () => {
-    const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t)).length;
+    const p = me(), seen = k => p.log[k] || p.hidden.includes(k);
+    const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t) && (!extra.svcs.length || t.s.some(id => extra.svcs.includes(id))) && !(extra.hideSeen && seen(key(t)))).length;
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
-      <div class="sbody plain fsheet"><div><span class="eyebrow gold">Search</span><h2 class="sh2">Filters</h2></div>
+      <div class="sbody plain fsheet"><div><span class="eyebrow gold">Search</span><h2 class="sh2">Filter and sort</h2></div>
+        <div class="fgroup"><span class="eyebrow">Sort by</span><div class="fopts">${ORDERS.map(([v, l]) => `<button type="button" data-ord="${v}" aria-pressed="${extra.order === v}">${l}</button>`).join("")}</div></div>
+        <div class="fgroup"><span class="eyebrow">On these services</span><div class="fopts">${DATA.services.map(sv => `<button type="button" class="svopt" data-svc="${sv.id}" style="--c:${sv.color}" aria-pressed="${extra.svcs.includes(sv.id)}"><span class="sw"></span>${esc(sv.name)}</button>`).join("")}</div></div>
+        <div class="fgroup"><span class="eyebrow">What you've seen</span><div class="fopts"><button type="button" data-hs="1" aria-pressed="${extra.hideSeen}">Hide it</button><button type="button" data-hs="0" aria-pressed="${!extra.hideSeen}">Show it</button></div></div>
         ${FILTERS.map(([k, label, opts]) => `<div class="fgroup"><span class="eyebrow">${label}</span><div class="fopts">${opts.map(([v, l]) =>
           `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(draft[k]) === String(v)}">${l}</button>`).join("")}</div></div>`).join("")}
         <p class="muted small">IMDb ratings come from IMDb's public ratings file, refreshed weekly; titles without one use TMDB's.</p>
         <div class="fbtns"><button class="btn quiet" type="button" id="fclear">Clear all</button><button class="btn primary" type="button" id="fgo">Show ${plural(n, "result")}</button></div>
       </div>`);
     $(".fsheet", sheet).onclick = e => {
+      const y0 = $(".sheet", sheet).scrollTop, again = () => { paint(); $(".sheet", sheet).scrollTop = y0; };
+      const o = e.target.closest("[data-ord]"), sv = e.target.closest("[data-svc]"), hs = e.target.closest("[data-hs]");
+      if (o) { extra.order = o.dataset.ord; return again(); }
+      if (sv) { const id = sv.dataset.svc; extra.svcs = extra.svcs.includes(id) ? extra.svcs.filter(x => x !== id) : [...extra.svcs, id]; return again(); }
+      if (hs) { extra.hideSeen = hs.dataset.hs === "1"; return again(); }
       const b = e.target.closest("[data-k]");
       if (b) { const k = b.dataset.k, raw = b.dataset.v; draft[k] = typeof F0[k] === "number" ? Number(raw) : raw; const y = $(".sheet", sheet).scrollTop; paint(); $(".sheet", sheet).scrollTop = y; }
     };
-    $("#fclear").onclick = () => { Object.assign(draft, F0, {src: draft.src}); paint(); };
-    $("#fgo").onclick = () => { V.f = {...draft}; V.shown = 60; sheet.close(); renderView(); };
+    $("#fclear").onclick = () => { Object.assign(draft, F0, {src: draft.src}); Object.assign(extra, {order: "you", svcs: [], hideSeen: true}); paint(); };
+    $("#fgo").onclick = () => { V.f = {...draft}; V.order = extra.order; V.svcs = extra.svcs; V.hideSeen = extra.hideSeen; V.shown = 60; sheet.close(); renderView(); };
   };
   paint();
 }
@@ -1848,7 +1928,7 @@ function quickRate(intro) {
     const t = pool[i], nxt = pool.slice(i + 1, i + 3);
     if (!t) { openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain center"><h2>That's the lot</h2><p class="muted">You've been through every famous title. Impressive.</p></div>`, "qr"); return; }
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
-      <div class="qr-top"><span class="eyebrow gold">Quick rate</span><b>${intro && !done ? "Seen any of these?" : `${plural(done, "rated", "rated")} · +${fmt(xpRun)} XP`}</b>
+      <div class="qr-top"><span class="eyebrow gold">Quick rate${(() => { const r = Object.values(me().log).filter(e => e.r).length; return r < 15 ? ` · ${r} of 15` : ""; })()}</span><b>${intro && !done ? "Seen any of these?" : `${plural(done, "rated", "rated")} · +${fmt(xpRun)} XP`}</b>
         <button class="btn sm quiet" type="button" id="qundo" ${history.length ? "" : "disabled"}>${icon("undo")}Undo</button></div>
       <div class="deck">
         ${nxt.map((n, j) => `<div class="dcard behind b${j + 1}">${img(POSTER + n.p, "in", true)}</div>`).reverse().join("")}
@@ -1859,7 +1939,8 @@ function quickRate(intro) {
       <p class="qr-q">Seen it? Tap the stars.</p>
       <div class="rate-s big" role="group" aria-label="Rate it">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}: ${RATE_WORDS[n]}">${icon("star")}</button>`).join("")}</div>
       <div class="qr-btns"><button class="btn" type="button" data-q="skip">${icon("back")}Haven't seen</button><button class="btn" type="button" data-q="want">${icon("bookmark")}Want to watch</button></div>
-      <p class="muted small center">Swipe left to skip, right to add to your list.</p>`, "qr");
+      ${done ? `<button class="btn quiet qr-done" type="button" id="qdone">${icon("check")}Done for now</button>` : `<p class="muted small center">Swipe left to skip, right to add to your list.</p>`}`, "qr");
+    $("#qdone")?.addEventListener("click", () => sheet.close());
     const card = $("#dcard");
     let busy = false;
     const go = (kind, n) => {

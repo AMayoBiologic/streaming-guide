@@ -7,7 +7,7 @@
 <meta name="description" content="What's on each Australian streaming service, matched to the genres you like, so you can pick which one to pay for this month.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#07090f">
-<style>html,body{background:#07090f;color:#eef1f7}</style>
+<style>body{background:#07090f;color:#eef1f7}</style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -23,7 +23,7 @@
 // Start the data downloads now, in parallel with the scripts, rather than after they run.
 window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r => r.json())};
 </script>
-<link rel="stylesheet" href="style.css?v=202612191543">
+<link rel="stylesheet" href="style.css?v=202612191554">
 </head>
 <body>
 <main id="app"><div class="boot"><span class="logo"><i></i><i></i><i></i></span></div></main>
@@ -31,7 +31,7 @@ window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r =>
 <dialog id="reward" aria-label="Reward"></dialog>
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="game.js?v=202612191543"></script>
-<script src="app.js?v=202612191543"></script>
+<script src="game.js?v=202612191554"></script>
+<script src="app.js?v=202612191554"></script>
 </body>
 </html>
