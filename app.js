@@ -42,6 +42,7 @@ const I = {
   heart: '<path d="M12 20s-7.5-4.6-9.2-9.4A5 5 0 0 1 12 7a5 5 0 0 1 9.2 3.6C19.5 15.4 12 20 12 20z"/>',
   thumb: '<path d="M10 14v5a2 2 0 0 0 2 2l3-7V3H6.6a2 2 0 0 0-2 1.7L3.3 12a2 2 0 0 0 2 2zM15 3h4v11h-4"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   users: '<circle cx="9" cy="7.5" r="3.8"/><path d="M2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5M16 3.8a3.8 3.8 0 0 1 0 7.4M18 14.8c2.4.6 4 2.6 4 6.2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
@@ -60,7 +61,7 @@ const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-h
 const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const reward = document.getElementById("reward");
-let DATA, S = load(), pendingShare = null, pendingTitle = null;
+let DATA, S = load(), pendingShare = null, pendingTitle = null, badLink = false;
 const V = {scrolls: {}, jumpTop: false, mood: null, tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
   f: {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"}, shelf: "list", sort: "recent", expanded: null};
 
@@ -202,7 +203,7 @@ async function init() {
   const tm = location.hash.match(/^#t=([ms]\d+)$/);
   if (tm) { pendingTitle = tm[1]; history.replaceState(null, "", location.pathname + location.search + "#home"); }
   if (location.hash.startsWith("#share=")) {
-    try { pendingShare = dec(location.hash.slice(7)); } catch (e) {}
+    try { pendingShare = dec(location.hash.slice(7)); } catch (e) { badLink = true; }
     history.replaceState(null, "", location.pathname);
   }
   try {
@@ -245,6 +246,7 @@ async function init() {
     }
   }, true);
   document.addEventListener("click", globalClick);
+  if (badLink) setTimeout(() => note("That link looks cut off", "Ask them to send it again"), 600);
   bindHold();
   addEventListener("keydown", e => {
     if (e.key !== "/" || e.metaKey || e.ctrlKey || sheet.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
@@ -285,7 +287,8 @@ function importScreen() {
   if (!ok) { pendingShare = null; return route(); }
   const log = x.v === 2 ? readLog(x.w) : {};
   const valid = k => /^[ms]\d+$/.test(k);
-  const listed = (x.l || []).filter(valid).length, rated = Object.values(log).filter(e => e.r).length;
+  if (!Array.isArray(x.l)) x.l = [];
+  const listed = x.l.filter(valid).length, rated = Object.values(log).filter(e => e.r).length;
   const genres = x.g.map(g => DATA.genres[g]).filter(Boolean);
   const existing = S.profiles.find(y => y.id === x.id);
   if (existing && !existing.shared) {          // someone opened their own link
@@ -303,14 +306,15 @@ function importScreen() {
     <p class="lede">${existing
       ? `${newR || newL ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their list` : ""].filter(Boolean).join(" and ")} since last time` : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
       : `${plural(listed, "title")} on their list${rated ? `, ${plural(rated, "rating")}` : ""}${genres.length ? `, and they like ${esc(genres.slice(0, 5).join(", "))}` : ""}.
-      Add them, then switch on <b>Together</b> to plan for you both and see how your tastes match.`}</p>
+      Add them and this guide plans for you both: which one streaming service to pay for each month, and what you'd both enjoy tonight.`}</p>
     <div class="row-btns"><button class="btn primary big" type="button" id="yes">${existing ? `Update ${esc(x.n)}` : `Add ${esc(x.n)}`}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
   </section>`;
   $("#yes").onclick = () => {
     let p = S.profiles.find(y => y.id === x.id);
     if (!p) { p = migrate({id: x.id || "p" + Date.now().toString(36), colour: S.profiles.length}); S.profiles.push(p); }
-    Object.assign(p, {name: x.n.slice(0, 20), genres: x.g.filter(Number.isInteger), owned: (x.o || []).filter(id => DATA.svc[id]),
-      list: (x.l || []).filter(valid), setup: true, started: 1, shared: true, sharedOn: x.t || GAME.today(), kids: !!x.k});
+    const arr = v => Array.isArray(v) ? v : [];
+    Object.assign(p, {name: x.n.slice(0, 20), genres: x.g.filter(Number.isInteger), owned: arr(x.o).filter(id => DATA.svc[id]),
+      list: arr(x.l).filter(valid), setup: true, started: 1, shared: true, sharedOn: x.t || GAME.today(), kids: !!x.k});
     if (x.v === 2) p.log = log;
     S.together = true; pendingShare = null; save(); route();
   };
@@ -318,17 +322,15 @@ function importScreen() {
 }
 
 function who() {
+  const locals = S.profiles.filter(p => !p.shared);
   app.innerHTML = `<section class="gate">${wall()}${brand()}
-    <h1>${S.profiles.length ? "Who's <em>watching?</em>" : "Pay for one. <em>Watch more.</em>"}</h1>
-    ${S.profiles.length ? `<div class="people">${S.profiles.map(p => {
-      const g = GAME.summary(p, DATA);
-      return `<button class="person" type="button" data-id="${p.id}">${avatar(p, "lg")}<span>${esc(p.name)}</span><small>Level ${g.level.level}${p.shared ? " · shared" : ""}</small></button>`;
-    }).join("")}</div>`
-      : `<p class="lede">Every film and show on ${DATA.services.length} Australian streaming services, matched to your taste. Rate what you watch, level up, and find out which service is worth paying for this month.</p>`}
+    <h1>${locals.length ? "Who's <em>watching?</em>" : "Pay for one. <em>Watch more.</em>"}</h1>
+    ${locals.length ? `<div class="people">${locals.map(p => `<button class="person" type="button" data-id="${p.id}">${avatar(p, "lg")}<span>${esc(p.name)}</span></button>`).join("")}</div>`
+      : `<p class="lede">Every film and show on ${DATA.services.length} Australian streaming services, matched to your taste. Find out which one service is worth paying for this month, and what to watch tonight.${S.profiles.length ? ` ${esc(listJoin(S.profiles.map(x => x.name)))}'s picks are saved here.` : ""}</p>`}
     <form id="add">
-      <label class="step" for="name">${S.profiles.length ? "Add someone" : "What's your first name?"}</label>
+      <label class="step" for="name">${locals.length ? "Add someone" : "What's your first name?"}</label>
       <div class="addrow"><input class="field" id="name" maxlength="20" placeholder="First name" autocomplete="given-name" required>
-      <button class="btn primary" type="submit">${S.profiles.length ? "Add" : "Start"}</button></div>
+      <button class="btn primary" type="submit">${locals.length ? "Add" : "Start"}</button></div>
     </form>
     <p class="muted small">No password or sign-up. Your profile stays on this device.</p>
   </section>`;
@@ -541,9 +543,6 @@ function act(fn, label, undo) {
     session.xp += Math.max(0, gained);
     if (level) session.level = level;
     for (const b of badges) session.badges = [...session.badges.filter(x => x.id !== b.id), b];
-  } else {
-    if (gained > 0) toast(`+${fmt(gained)} XP`, label);
-    if (level || badges.length) celebrate({level, badges, xp: gained});
   }
   refresh();
   return gained;
@@ -596,10 +595,8 @@ function renderView(keepScroll) {
   const seenU = new Set(p.updSeen), unread = updates().filter(u => !seenU.has(u.id)).length;
   $("#bar").innerHTML = `${brand()}
     <span class="bar-r">
-      <a class="chip-stat" href="#trophies" aria-label="Level ${g.level.level}, ${fmt(g.level.toNext)} XP to next level">${ring(g.level.pct, 26, 3.5)}<b>${g.level.level}</b></a>
-      <a class="chip-stat flame${g.streak.activeThisWeek ? " hot" : ""}" href="#trophies" aria-label="${g.streak.current}-week streak">${icon("flame")}<b>${g.streak.current}</b></a>
       <button class="bell${unread ? " on" : ""}" type="button" data-act="updates" aria-label="Updates${unread ? `, ${unread} new` : ""}">${icon("bell")}${unread ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</button>
-      ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}">${icon("users")}<span>Together</span></button>` : ""}
+      ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}" aria-label="${S.together ? "Planning for both of you. Tap to plan just for you" : "Planning just for you. Tap to plan for both of you"}">${icon(S.together ? "users" : "user")}<span>${S.together ? "For both" : "Just me"}</span></button>` : ""}
       <button class="avbtn" type="button" data-act="profile" aria-label="${esc(p.name)}'s profile">${avatar(p, "sm")}</button>
     </span>`;
   $("#tabs").innerHTML = TABS.map(([id, label, ic]) => `<a href="#${id}" class="${V.tab === id ? "on" : ""}" ${V.tab === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "shelf" && p.list.length ? `<i class="dot">${p.list.length > 99 ? "99+" : p.list.length}</i>` : ""}</a>`).join("");
@@ -1697,7 +1694,7 @@ function openDetail(k) {
                 ${nx ? `<button class="btn primary" type="button" data-epd="1">${icon("check")}Watched S${nx.se} E${nx.ep}</button>` : `<button class="btn primary" type="button" data-st="watched">${icon("check")}Finished the series</button>`}
                 <button class="btn sm" type="button" data-se="1" aria-label="Skip to next season">Next season</button></div>
             </div>`; })() : ""}
-          </div>` : `<p class="hint">${icon("star")}<span>Mark it <b>Watched</b> to rate it and earn XP.</span></p>`}
+          </div>` : `<p class="hint">${icon("star")}<span>Tap <b>Watched</b> to rate it.</span></p>`}
         ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
         ${ov ? `<p class="ov">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
         ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
@@ -2199,7 +2196,7 @@ function quickRate(intro) {
   session = {xp: 0, level: null, badges: []};
   sheet.addEventListener("close", () => {
     const s = session; session = null;
-    if (s && done && (s.level || s.badges.length)) celebrate({level: s.level, badges: s.badges, xp: s.xp, title: `Quick rate · ${plural(done, "rating")}`});
+    if (s && done) note(`${plural(done, "rating")} saved`, "Your suggestions are sharper now");
     else if (s && s.xp > 0) toast(`+${fmt(s.xp)} XP`, `Quick rate · ${plural(done, "rating")}`);
   }, {once: true});
   const paint = () => {
@@ -2262,7 +2259,7 @@ function profileSheet() {
   const p = me(), g = GAME.summary(p, DATA, {others: others()});
   openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
     <div class="sbody plain">
-      <div class="shead mid">${avatar(p, "lg")}<div><h2>${esc(p.name)}</h2><div class="meta">Level ${g.level.level} · ${esc(g.level.name)} · ${fmt(g.xp.total)} XP</div>
+      <div class="shead mid">${avatar(p, "lg")}<div><h2>${esc(p.name)}</h2><div class="meta">${plural(Object.values(p.log).filter(e => e.r).length, "rating")} · ${plural(p.list.length, "title")} on the watchlist</div>
         <div class="meta">${p.genres.length ? esc(p.genres.map(x => DATA.genres[x]).join(" · ")) : "No genres picked"}</div></div></div>
       <div class="panel"><span class="eyebrow gold">Decide together</span>
         <p>Send your picks and ratings to your partner. When they open the link and add you, they can switch on <b>Together</b> to plan for you both and see your taste match. Send it again whenever you've watched more.</p>

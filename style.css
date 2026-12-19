@@ -543,7 +543,7 @@ footer a{color:var(--ink2)}
   #view{gap:34px}
   .bar .brand > span:last-child{display:none}
   .chip-stat{height:36px}
-  .tog span{display:none}
+  .tog span{font-size:.8rem}
   .tog{width:38px;padding:0;justify-content:center}
   .tabs{left:10px;right:10px;transform:none;justify-content:space-between}
   .tabs a{flex:1;width:auto}
