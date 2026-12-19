@@ -1239,11 +1239,11 @@ function drawResults() {
       for (const x of ALL) if (x.t.lite && match(x.n) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
         && (!V.svcs.length || x.t.s.some(id => V.svcs.includes(id))) && !hide(key(x.t)) && f(x.t)) hits.push(x.t);
     }
-    const rq = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa ? 0 : b === qa || squash(n) === qs || n === qa + " australia" ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
+    const rq = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa || n === qa + " australia" ? 0 : b === qa || squash(n) === qs ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
     // Fame decides among close matches, so "lord of the rings" finds Fellowship, not the 1978 cartoon; an exact name
     // only wins when it's about as well known. Australian versions and what the household can watch get a nudge.
     const fame = t => Math.log10(t.v + 10) + (t.lite ? 0 : 0.5 + Math.min(1, t.pop / 100)) + (t.oc === "AU" ? 1.1 : 0) + (t.s.some(id => C.c.owned.has(id) || DATA.svc[id]?.free) ? 0.3 : 0);
-    if (V.order === "you") { const R = new Map(hits.map(t => [t, -(fame(t) + [2.5, 1.5, 0.8, 0][rq(t)])])); hits.sort((a, b) => R.get(a) - R.get(b)); }
+    if (V.order === "you") { const R = new Map(hits.map(t => [t, -(fame(t) + [3.2, 1.5, 0.8, 0][rq(t)])])); hits.sort((a, b) => R.get(a) - R.get(b)); }
     else hits.sort(orders[V.order]);
   } else if (V.order !== "you") hits.sort(orders[V.order]);
   else {
