@@ -234,7 +234,9 @@ try {
 for (const [k, t] of titles) {
   const d = cache[k]; if (!d || d.x) continue;
   const {v, at, im, ...rest} = d; Object.assign(t, rest);
-  if (t.er > 70) t.er = 70;                                                           // older cache entries
+  if (t.er > 70) t.er = 70;
+  // Sitcoms with no listed episode length often fall back to a long finale or special (Friends, 48 min): cap at 30.
+  if (t.t === "s" && t.er > 30 && t.g.includes(GENRES.indexOf("Comedy")) && !t.g.includes(GENRES.indexOf("Drama"))) t.er = 25;                                                           // older cache entries
   if (t.c) t.c = t.c.replace(/^(MA|R)\s*(\d+)\+?$/i, (m, a, n) => `${a.toUpperCase()} ${n}+`);   // "MA15+" and "MA 15+" are one label
   const ir = im && imdb.get(im);
   if (im) t.im = im;
