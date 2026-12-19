@@ -1878,6 +1878,7 @@ function openSheet(html, cls = "") {
   sheet.appendChild(tb);
   const sb = $(".sheet > .sback", sheet); if (sb) sb.parentNode.prepend(sb);
   const xb = $(".sheet > .x", sheet); if (xb) xb.parentNode.prepend(xb);   // first, so it sticks to the top from the start
+  if (cur && fk && !cur.contains(document.activeElement)) refocus(cur, fk);   // moving the Back button above drops its focus
   sheet.setAttribute("aria-label", ($(".sheet h2, .sheet .qa-head b, .sheet h1", sheet)?.textContent || "Details").trim());
   if (!sheet.open) { lastFocus = document.activeElement; lastFocusKey = focusKey(lastFocus); lastFocusIdx = lastFocusKey ? $$(lastFocusKey).indexOf(lastFocus) : -1; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
@@ -2884,8 +2885,8 @@ function colPush(label, f) {
   history.pushState({sheet: 1}, "");
 }
 
-// The series sheet.
-function colSheet(id) {
+// The series sheet. `from`: the film you came back from, to put focus back on its row.
+function colSheet(id, from) {
   const c = COLS?.byId.get(id); if (!c) return;
   let fresh = true;                                    // opening: from the top; repainting after a change: stay put
   const paint = () => {
@@ -2906,7 +2907,7 @@ function colSheet(id) {
       const inner = `<span class="cp-i" aria-hidden="true">${x.up ? "" : i + 1}</span>
         <span class="poster">${x.p ? img(POSTER_SM + x.p) : `<span class="ph" aria-hidden="true">${esc(x.n)}</span>`}</span>
         <span class="cp-t">${nx?.k === x.k ? `<span class="cp-tag">Up next for you</span>` : ""}<b>${x.up ? "" : `<span class="sr">Part ${i + 1}: </span>`}${esc(x.n)}</b>
-          <span class="cp-m">${[x.y, x.t && !x.t.lite ? runtime(x.t) : ""].filter(Boolean).join(" · ")}</span><span class="cp-s">${where}</span></span>
+          <span class="cp-m">${[x.up ? "" : x.y, x.t && !x.t.lite ? runtime(x.t) : ""].filter(Boolean).join(" · ")}</span><span class="cp-s">${where}</span></span>
         <span class="cp-st">${state}</span>`;
       return `<li class="cp${x.up ? " is-up" : ""}${e?.s === "w" ? " is-seen" : ""}${nx?.k === x.k ? " is-next" : ""}">${x.up ? `<div class="cp-b">${inner}</div>` : `<button class="cp-b" type="button" data-colpart="${x.k}">${inner}${icon("chev")}</button>`}</li>`;
     };
@@ -2931,7 +2932,7 @@ function colSheet(id) {
     $(".sheet", sheet).scrollTop = st;
     $(".col-sheet", sheet).onclick = ev => {
       const b = ev.target.closest("[data-colpart]");
-      if (b) { colPush(colName(c), () => colSheet(c.id)); return openDetail(b.dataset.colpart); }
+      if (b) { const k = b.dataset.colpart; colPush(colName(c), () => colSheet(c.id, k)); openDetail(k); return ($(".sheet > .sback", sheet) || $(".sheet", sheet))?.focus({preventScroll: true}); }
       if (ev.target.closest("[data-coladd]")) {
         const ks = add.map(x => x.k);
         act(p2 => { for (const k of ks) if (!p2.list.includes(k) && !p2.log[k] && !p2.hidden.includes(k)) p2.list.push(k); }, colName(c), `${plural(ks.length, "film")} added to your list`);
@@ -2941,6 +2942,8 @@ function colSheet(id) {
   };
   refreshers = [paint];
   paint();
+  const f = (from && $(`[data-colpart="${from}"]`, sheet)) || $(".sheet > .sback", sheet) || $(".sheet", sheet);
+  f?.focus({preventScroll: !from});
 }
 
 // After a film is marked watched (setStatus calls this; one line there): a small card offering the next part.
