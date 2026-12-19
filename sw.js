@@ -1,6 +1,6 @@
 // Offline and fast reopen. Pages: network first, so a new version shows straight away.
-// Versioned scripts and styles: cache first (a new ?v= is a new file). Data: cached copy at once, refreshed behind.
-const CACHE = "which-one-v1";
+// Versioned scripts and styles: cache first (a new ?v= is a new file). Data: fresh when the network answers within 4 s, else the saved copy.
+const CACHE = "which-one-v2";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
@@ -23,11 +23,16 @@ async function cacheFirst(req) {
   }
   return r;
 }
-async function staleWhileRevalidate(req, e) {
-  const c = await caches.open(CACHE), key = req.url.split("?")[0], hit = await c.match(key);
-  const fresh = fetch(req.url.split("?")[0], {cache: "no-cache"}).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
-  if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
-  return fresh;
+// Data: ask the server first (a quick "not modified" when nothing changed), fall back to the saved copy
+// if the network is slow or gone, and keep refreshing the saved copy behind.
+async function freshOrSaved(req, e) {
+  const c = await caches.open(CACHE), key = req.url.split("?")[0];
+  const fresh = fetch(key, {cache: "no-cache"}).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+  e.waitUntil(fresh.catch(() => {}));
+  const hit = await c.match(key);
+  if (!hit) return fresh;
+  const late = new Promise(res => setTimeout(() => res(hit), 4000));
+  return Promise.race([fresh.then(r => r.ok ? r.clone() : hit).catch(() => hit), late]);
 }
 
 self.addEventListener("fetch", e => {
@@ -35,7 +40,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   if (url.origin === location.origin) {
     if (req.mode === "navigate") return e.respondWith(networkFirst(req));
-    if (/\/data\/|deals\.json$/.test(url.pathname)) return e.respondWith(staleWhileRevalidate(req, e));
+    if (/\/data\/|deals\.json$/.test(url.pathname)) return e.respondWith(freshOrSaved(req, e));
     if (/\.(js|css|png|json)$/.test(url.pathname)) return e.respondWith(cacheFirst(req));
     return;
   }
