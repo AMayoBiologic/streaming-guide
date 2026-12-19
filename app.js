@@ -124,6 +124,15 @@ const plural = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + "s")}`;
 const nm = t => t._n ??= norm(t.n);
 const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const squash = s => s.replace(/^(the|a|an) /, "").replace(/ /g, "");
+// Does the squashed query (no spaces) appear in a name, starting at one of its words? "spiderman" finds Spider-Man,
+// but "dune" doesn't find "inspired unemployed" (inspireD UNEmployed).
+function sqIn(n, qs) {
+  const sn = squash(n); let i = sn.indexOf(qs); if (i <= 0) return i === 0;
+  const starts = new Set(); let at = 0;
+  for (const w of n.replace(/^(the|a|an) /, "").split(" ")) { starts.add(at); at += w.length; }
+  for (; i >= 0; i = sn.indexOf(qs, i + 1)) if (starts.has(i)) return true;
+  return false;
+}
 // Common shorthand people type for big titles.
 const ALIAS = {"lotr": "lord of the rings", "got": "game of thrones", "dr who": "doctor who", "the office us": "the office", "office us": "the office",
   "himym": "how i met your mother", "b99": "brooklyn nine nine", "tlou": "the last of us", "hotd": "house of the dragon", "mash": "m a s h",
@@ -1115,7 +1124,7 @@ function bindSearch() {
   let qt = null;
   q.oninput = () => {
     V.q = q.value; V.shown = 60; qx.hidden = !V.q;
-    if (V.q && (V.mood || V.genre !== null)) { V.mood = null; V.genre = null; }
+    if (V.q && (V.mood || V.genre !== null || V.person)) { V.mood = null; V.genre = null; V.person = null; }
     clearTimeout(qt); qt = setTimeout(() => { drawResults(); updateSearchMeta(); }, 120);   // don't redraw on every keystroke
   };
   q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); clearTimeout(qt); V.q = q.value; drawResults(); updateSearchMeta(); const a = $(".answer"); if (a) { e.preventDefault(); a.click(); } else q.blur(); } if (e.key === "Escape" && V.q) { e.preventDefault(); qx.click(); } };
@@ -1224,15 +1233,17 @@ function drawResults() {
       ${icon("chev")}</button>`; })() : "";
   const live = $("#srlive"); if (live) { clearTimeout(drawResults.t); const msg = !ql ? "" : hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : !ALL && !allFailed ? "Searching" : allFailed ? "Couldn't search everything just now" : "No results";
     drawResults.t = setTimeout(() => { live.textContent = msg; }, 600); }
-  const dmLine = ql && !top && hits.length && !exactP && !Y ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
-  box.innerHTML = dmLine + colAnswer(ql, ans, top) + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${Y && hits.some(t => !Q.M.match(nm(t))) ? `${esc(Y.label)} · ` : ""}${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
+  const dmLine = ql && !top && hits.length && !ppl.length && !Y ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
+  box.innerHTML = dmLine + colAnswer(ql, ans, top) + personRow + pplHtml + (hits.length > (top ? 1 : 0) ? `<section class="row"><div class="rh"><div><span class="eyebrow">${Y && hits.some(t => !Q.M.match(nm(t))) ? `${esc(Y.label)} · ` : ""}${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
-    : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql && !Y ? didYouMean(ql) : null;
+    : top || ppl.length ? "" : ql && (activeFilters().length || V.svcs.length || V.type !== "all") ? `<p class="none">Nothing matches “${esc(V.q.trim())}” with your filters. <button class="textlink" type="button" id="fclr">Clear the filters</button></p>`
+    : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql && !Y ? didYouMean(ql) : null;
       return dm ? `<p class="none">Nothing matches “${esc(V.q.trim())}”. Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>`
         : `<p class="none">Nothing matches${V.q ? ` “${esc(V.q.trim())}”` : ""}.${ql ? ` Check the spelling. If it's right, it isn't on any of the ${DATA.services.length} services in Australia.` : " Try fewer filters."}</p>`; })());
   $(".people", box)?.addEventListener("click", e => { const b = e.target.closest("[data-person]"); if (b) { V.person = b.dataset.person; V.q = ""; $("#q").value = ""; $("#qx").hidden = true; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); } });
   $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
+  $("#fclr")?.addEventListener("click", () => { V.f = {...F0, src: V.f.src}; V.svcs = []; V.type = "all"; V.shown = 60; renderView(true); });
   $("#dym")?.addEventListener("click", () => { const dm = didYouMean(ql); if (!dm) return; V.q = dm.n; $("#q").value = dm.n; $("#qx").hidden = false; drawResults(); updateSearchMeta(); });
 }
 // Best for you: taste score, plus a nudge for what the household can watch now.
@@ -1263,8 +1274,8 @@ function searchQuery(ql) {
   const mk = q => {
     const qa = Object.hasOwn(ALIAS, q) ? ALIAS[q] : q, qs = squash(qa), words = qa.split(" ").filter(w => w.length > 1);
     const short = qa.length <= 3;     // "up", "it": match the start of a word, not the middle of "Supernatural"
-    const match1 = n => short ? (" " + n).includes(" " + qa) : n.includes(qa) || (qs.length >= 3 && squash(n).includes(qs)) || (words.length > 1 && words.every(w => n.includes(w)));
-    const match = n => match1(n) || (qa !== q && (n.includes(q) || squash(n).includes(squash(q))));
+    const match1 = n => short ? (" " + n).includes(" " + qa) : n.includes(qa) || (qs.length >= 3 && sqIn(n, qs)) || (words.length > 1 && words.every(w => n.includes(w)));
+    const match = n => match1(n) || (qa !== q && (n.includes(q) || sqIn(n, squash(q))));
     const rank = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa || n === qa + " australia" ? 0 : b === qa || squash(n) === qs ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
     return {qa, qs, match, rank};
   };
@@ -1826,12 +1837,15 @@ sheet.addEventListener("close", () => {
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
   lastFocus = null;
   const at = location.href;
-  setTimeout(() => { if (location.href === at && (extra || history.state?.sheet)) { const n = extra + (ownEntry || history.state?.sheet ? 1 : 0); if (n) { ignorePop++; history.go(-n); } } }, 0);
+  setTimeout(() => { let n = 0; if (location.href === at && (extra || history.state?.sheet)) { n = extra + (ownEntry || history.state?.sheet ? 1 : 0); if (n) { ignorePop++; history.go(-n); } } if (!n) afterSheet(); }, 0);
 });
+// Something to do once a closing sheet has taken its history entries away (going to another tab from a sheet).
+let afterClose = null;
+const afterSheet = () => { const f = afterClose; afterClose = null; f?.(); };
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-sback]")) history.back(); });
 addEventListener("popstate", () => {
-  if (ignorePop > 0) { ignorePop--; return; }
+  if (ignorePop > 0) { ignorePop--; if (!ignorePop) afterSheet(); return; }
   if (sheet.open && detailStack.length) return openDetail(detailStack.pop(), true);
   if (sheet.open && returnTo) { const r = returnTo; returnTo = null; return r.f(); }
   if (sheet.open) sheet.close();
@@ -2197,8 +2211,10 @@ function peopleMatching(ql) {
 }
 function showPerson(name) {
   V.person = name; V.q = ""; V.genre = null; V.shown = 60;
-  if (sheet.open) sheet.close();
-  if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); }
+  const go = () => { if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); } };
+  // From a title page: close it first and let it take back its history entries, so Back from Search returns to
+  // where the page was opened (changing tab straight away left Back landing on Discover, or doing nothing).
+  if (sheet.open) { afterClose = go; sheet.close(); } else go();
 }
 
 /* ============================== Updates ============================== */
@@ -2993,6 +3009,7 @@ function tpWho(q, t, ex) {
   if (e?.s === "p") return {lv: 2, label: "Watching", why: e.ep ? `Up to season ${e.se || 1}, episode ${e.ep}` : "Just started"};
   if (e?.s === "w") return {lv: 2, label: "Seen it", why: "Not rated yet", seen: true};
   if (q.hidden.includes(k)) return {lv: 0, label: "Not interested", why: `${who} hid it from ${you ? "your" : "their"} picks`};
+  if (q.kids && !kidSafe(t)) return {lv: 0, label: "Not for kids", why: t.c ? `It's rated ${t.c}` : `Only G and PG titles for ${you ? "your" : "this"} profile`};
   const tp = GAME.tasteProfile(q, DATA), w = i => tp[i]?.w || 0;
   // Anime and cartoon series, kids' TV and reality count only for people who like them, as in the picks (niche()).
   const liked = new Set(t.g.filter(i => w(i) >= 2)), nich = niche(t, {liked}) ? t.g.filter(i => ["Animation", "Kids", "Reality"].includes(DATA.genres[i]) && !liked.has(i)) : [];
@@ -3007,7 +3024,7 @@ function tpWho(q, t, ex) {
 function tpFit(t, ex) {
   const rows = [me(), ...others()].slice(0, 4).map(q => ({q, f: tpWho(q, t, ex)})), two = rows.length > 1;
   const head = two ? householdFit(rows.map(x => x.f.lv), rows.map(x => x.q === me() ? "you" : x.q.name), rows.every(x => x.f.seen)) : null;
-  const kids = kidsMode() && !kidSafe(t);
+  const kids = kidsMode() && !kidSafe(t) && !rows.some(x => x.q.kids && x.f.label === "Not for kids");   // else that row already says it
   return `<section class="tfit${two ? "" : " solo"}" aria-labelledby="tfit-h">
     <div class="tfit-h"><span class="eyebrow" id="tfit-h">${two ? "Is it for us?" : "Is it for you?"}</span>${head ? `<b>${esc(head)}</b>` : ""}</div>
     ${two && rows.every(x => x.f.lv < 0 && x.f.why === rows[0].f.why) ? `<p class="tf-one">${esc(rows[0].f.why)}</p>` : `<ul>${rows.map(({q, f}) => `<li class="lv${f.lv < 0 ? "q" : f.lv}">${two ? avatar(q, "sm") : ""}<span class="tf-t">
@@ -3590,7 +3607,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-colopen]"); if (!b) return;
   e.preventDefault();
   const id = Number(b.dataset.colopen), from = sheet.open && b.closest(".sbody[data-k]")?.dataset.k;
-  if (from) { colPush(DATA.byKey.get(from)?.n || "Back", () => openDetail(from, true)); }
+  if (from) { colPush(DATA.byKey.get(from)?.n || "Back", () => { openDetail(from, true); $(".col-line", sheet)?.focus(); }); }
   colSheet(id);
 });
 // Back from the series sheet, or from a film opened in it, returns where you were. The chain lives in returnTo;
@@ -3692,7 +3709,7 @@ document.getElementById("toasts")?.addEventListener("click", e => { if (e.target
 // Search: a series named in the search box, as an answer card. drawResults passes its own answer (`ans`, for `top`):
 // the series goes first unless the search is exactly a film's name ("dune", "toy story").
 function colAnswer(ql, ans, top) {
-  if (!ql || V.person) return ans;
+  if (!ql || V.person || V.type === "s") return ans;
   if (!COLS) { loadCols().then(c => { if (c && V.tab === "search") drawResults(); }); return ans; }
   const Y = yearsIn(ql), q0 = Y ? Y.text : ql; if (!q0) return ans;
   const q = Object.hasOwn(ALIAS, q0) ? ALIAS[q0] : q0;
@@ -3702,8 +3719,10 @@ function colAnswer(ql, ans, top) {
   const card = `<button class="answer col-ans" type="button" data-colopen="${c.id}">
       <span class="poster">${c.p ? img(POSTER_SM + c.p, "", true) : out[0].p ? img(POSTER_SM + out[0].p, "", true) : `<span class="ph">${esc(colName(c))}</span>`}</span>
       <span class="an-txt"><span class="eyebrow">Film series · ${plural(out.length, "film")} · ${out[0].y}–${out[out.length - 1].y}</span><b>${esc(colName(c))}</b>
-        <span class="an-where">${icon("film")}${best ? esc(best.text) : "On different services"}</span>
-        <span class="col-ans-sub">${have ? `You can watch ${have === out.length ? `all ${numWord(have)}` : `${have} of ${out.length}`} with what you have` : "In order, with where each one streams"}</span></span>
+        ${have === out.length ? `<span class="an-where">${icon("check")}You can watch all ${numWord(have)} with what you have</span>
+          <span class="col-ans-sub">${best ? esc(best.text) : "In order, with where each one streams"}</span>`   // lead with what you can do now, not a service you'd pay for
+        : `<span class="an-where">${icon("film")}${best ? esc(best.text) : "On different services"}</span>
+        <span class="col-ans-sub">${have ? `You can watch ${have} of ${out.length} with what you have` : "In order, with where each one streams"}</span>`}</span>
       ${icon("chev")}</button>`;
   return top && nm(top) === q ? ans + card : card + ans;
 }
