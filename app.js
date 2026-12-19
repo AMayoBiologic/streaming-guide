@@ -12,7 +12,7 @@ const AVATARS = ["#ff4d4d", "#5b8cff", "#2fd6c5", "#b48cff", "#ff9a3d", "#ffd84a
 const TIER_COL = ["#3a4256", "#d08a4e", "#c9d1de", "#ffd84a"];
 const RATE_WORDS = ["", "Hated it", "Not for me", "It was fine", "Really good", "Loved it"];
 const THIS_YEAR = new Date().getFullYear();
-const TABS = [["home", "Discover", "home"], ["search", "Search", "search"], ["shelf", "My shows", "shelf"], ["trophies", "Progress", "trophy"]];
+const TABS = [["home", "Discover", "home"], ["search", "Search", "search"], ["shelf", "My shows", "shelf"], ["spend", "Spend", "wallet"], ["trophies", "Progress", "trophy"]];
 
 const I = {
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -29,6 +29,9 @@ const I = {
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
   spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
+  wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v11a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  down: '<path d="M12 4v16M6 14l6 6 6-6"/>',
   flame: '<path d="M12 3c1 3.5 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4.2 2.4-5.3.2 2.1 1.2 3.3 2.6 3.3 0-3.5-1.2-5.6 1-9z"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   heart: '<path d="M12 20s-7.5-4.6-9.2-9.4A5 5 0 0 1 12 7a5 5 0 0 1 9.2 3.6C19.5 15.4 12 20 12 20z"/>',
@@ -65,11 +68,26 @@ function load() {
 function migrate(p) {
   for (const k of ["genres", "list", "hidden", "owned", "skip"]) p[k] ||= [];
   p.log ||= {};
+  p.price ||= {};
+  p.subs ||= [];
+  for (const id of p.owned) if (!p.subs.some(x => x.id === id && !x.b)) p.subs.push({id, a: GAME.today(), b: null});
   if (Array.isArray(p.seen)) {                     // v1 "Seen it" marks become unrated backlog entries
     for (const k of p.seen) p.log[k] ||= {s: "w", r: 0, d: GAME.today(), q: 1};
     delete p.seen;
   }
   return p;
+}
+// Turning a paid service on or off also keeps the subscription history the Spend tab charts.
+function setOwned(p, id, on) {
+  const open = p.subs.find(x => x.id === id && !x.b);
+  if (on && !p.owned.includes(id)) {
+    p.owned.push(id);
+    const sameDay = p.subs.find(x => x.id === id && x.b === GAME.today());
+    if (sameDay) sameDay.b = null; else if (!open) p.subs.push({id, a: GAME.today(), b: null});
+  } else if (!on && p.owned.includes(id)) {
+    p.owned = p.owned.filter(x => x !== id);
+    if (open) { if (open.a === GAME.today()) p.subs = p.subs.filter(x => x !== open); else open.b = GAME.today(); }
+  }
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
 const me = () => S.profiles.find(p => p.id === S.current);
@@ -256,7 +274,7 @@ function setup() {
   });
   $("#owned").addEventListener("click", e => {
     const b = e.target.closest(".chip"); if (!b) return;
-    p.owned = toggle(p.owned, b.dataset.s); b.setAttribute("aria-pressed", p.owned.includes(b.dataset.s)); save();
+    setOwned(p, b.dataset.s, !p.owned.includes(b.dataset.s)); b.setAttribute("aria-pressed", p.owned.includes(b.dataset.s)); save();
   });
   go.onclick = () => {
     const first = !p.started; p.setup = true; p.started = 1; save(); route();
@@ -429,7 +447,7 @@ function renderView(keepScroll) {
   const view = $("#view");
   if (V.tab === "search" && keepScroll && $("#results")) { drawResults(); updateSearchMeta(); }
   else {
-    view.innerHTML = ({home: vHome, search: vSearch, shelf: vShelf, trophies: vTrophies}[V.tab] || vHome)();
+    view.innerHTML = ({home: vHome, search: vSearch, shelf: vShelf, spend: vSpend, trophies: vTrophies}[V.tab] || vHome)();
     if (V.tab === "search") bindSearch();
   }
   if (keepScroll) scrollTo(0, y);
@@ -444,6 +462,8 @@ function globalClick(e) {
   switch (a.dataset.act) {
     case "together": S.together = !S.together; save(); V.expanded = null; renderView(); break;
     case "profile": profileSheet(); break;
+    case "sub": subSheet(arg); break;
+    case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
     case "quick": quickRate(); break;
     case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") location.hash = "#home"; renderView(); scrollTo(0, 0); break;
     case "back": { const id = V.expanded; V.expanded = null; renderView(); document.getElementById(id)?.scrollIntoView(); break; }
@@ -569,12 +589,12 @@ function valueBlock(compact) {
   if (!v.length) return "";
   const verdict = x => x.n === 0 ? ["bad", x.owned ? "Nothing watched yet. Worth pausing?" : "Nothing yet"]
     : x.each === null ? ["", "Price to check"] : x.each <= 3 ? ["good", "Great value"] : x.each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
-  return `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} so far</span><h2>Value for money</h2></div>${compact ? `<a class="textlink" href="#trophies">Progress${icon("chev")}</a>` : ""}</div>
+  return `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} so far</span><h2>Value for money</h2></div><a class="textlink" href="#spend">${compact && billOf(me()).total ? `Your bill ${money(billOf(me()).total)}` : "Spend"}${icon("chev")}</a></div>
     <p class="rsub">What each service is costing you per title you've actually watched this month.</p>
     <div class="rail vrail">${v.map(x => { const [cls, txt] = verdict(x); return `<div class="vcard ${cls}" style="--c:${x.s.color}">
       <span class="vh"><span class="sw"></span>${esc(x.s.name)}</span>
       <b class="vnum">${x.each !== null ? money(x.each) : "–"}<small>${x.each !== null ? " a title" : ""}</small></b>
-      <span class="vsub">${plural(x.n, "title")} · ${x.s.from ? money(x.s.from) + "/month" : "price to check"}</span>
+      <span class="vsub">${plural(x.n, "title")} · ${x.price ? money(x.price) + "/month" : "price to check"}</span>
       <span class="vtag">${txt}</span></div>`; }).join("")}</div></section>`;
 }
 
@@ -703,6 +723,147 @@ function vShelf() {
     }
   }
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">My shows</h1></div>${head}${together}${seg}<div class="shelf-body">${body}</div>`;
+}
+
+/* ============================== Spend ============================== */
+const planName = (s, price) => (s.plans || []).find(x => Math.abs(x.p - price) < .005)?.n || "Your price";
+function billOf(p) {
+  const subs = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({s: DATA.svc[id], price: GAME.priceOf(p, DATA, id)}))
+    .sort((a, b) => b.price - a.price);
+  return {subs, total: subs.reduce((a, x) => a + x.price, 0)};
+}
+function vSpend() {
+  const p = me(), {subs, total} = billOf(p), m = GAME.month(GAME.today());
+  const val = Object.fromEntries(GAME.value(p, DATA, C.pick).map(v => [v.s.id, v]));
+  const watchedN = subs.reduce((a, x) => a + (val[x.s.id]?.n || 0), 0);
+  const last = Object.fromEntries(subs.map(x => [x.s.id, GAME.lastUsed(p, DATA, x.s.id, C.pick)]));
+  const ago = d => { const n = GAME.daysSince(d); return n === null ? "Not used yet" : n === 0 ? "Used today" : n === 1 ? "Used yesterday" : `Used ${n} days ago`; };
+  const inUse = id => Object.entries(p.log).some(([k, e]) => e.s === "p" && DATA.byKey.get(k)?.s.includes(id));
+
+  // Hero: the bill, and how it splits.
+  const hero = subs.length ? `<section class="bill">
+      <div class="bill-top"><div><span class="eyebrow gold">${esc(p.name)}'s streaming bill</span>
+        <div class="bill-num">${money(total)}<small>/month</small></div>
+        <p class="muted">${money(total * 12)} a year · ${plural(subs.length, "subscription")}</p></div>
+        <div class="bill-stats">
+          <div><b>${watchedN}</b><span>Watched in ${monthName()}</span></div>
+          <div><b>${watchedN ? money(total / watchedN) : "–"}</b><span>Per title</span></div>
+          <div><b>${money(total * 12 / 365)}</b><span>A day</span></div>
+        </div></div>
+      <div class="billbar" role="img" aria-label="How your bill splits">${subs.map(x => `<span style="--c:${x.s.color};flex:${x.price}" title="${esc(x.s.name)} ${money(x.price)}"></span>`).join("")}</div>
+      <ul class="billkey">${subs.map(x => `<li style="--c:${x.s.color}"><span class="sw"></span>${esc(x.s.name)}<b>${Math.round(x.price / total * 100)}%</b></li>`).join("")}</ul>
+    </section>`
+    : `<section class="bill empty"><span class="eyebrow gold">${esc(p.name)}'s streaming bill</span><div class="bill-num">$0<small>/month</small></div>
+      <p class="muted">Add the services you pay for below and this page keeps a running total, what each one costs per thing you watch, and where you could save.</p></section>`;
+
+  // One row per subscription.
+  const verdict = (x, v) => {
+    const n = v?.n || 0, each = n ? x.price / n : null, d = GAME.daysSince(last[x.s.id]);
+    if (!n && (d === null || d > 30) && !inUse(x.s.id)) return ["bad", "Not earning its keep"];
+    if (!n) return ["ok", "Nothing this month yet"];
+    return each <= 3 ? ["good", "Great value"] : each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
+  };
+  const rows = subs.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Tap one to change your plan or cancel</span><h2>What you pay for</h2></div></div>
+    <div class="subs">${subs.map(x => { const v = val[x.s.id], [cls, tag] = verdict(x, v); return `<button class="sub" type="button" data-act="sub" data-arg="${x.s.id}" style="--c:${x.s.color}">
+      <span class="sub-id"><span class="sw"></span><span><b>${esc(x.s.name)}</b><small>${esc(planName(x.s, x.price))}</small></span></span>
+      <span class="sub-use"><span>${plural(v?.n || 0, "title")} in ${monthName()}${v?.n ? ` · ${money(x.price / v.n)} each` : ""}</span><small>${ago(last[x.s.id])}</small></span>
+      <span class="vtag ${cls}">${tag}</span>
+      <span class="sub-pr">${money(x.price)}<small>/mo</small></span>${icon("chev")}</button>`; }).join("")}</div></section>` : "";
+
+  // Where to save: concrete moves with dollar figures.
+  const tips = [];
+  for (const x of subs) {
+    const d = GAME.daysSince(last[x.s.id]);
+    if ((d === null || d > 30) && !(val[x.s.id]?.n) && !inUse(x.s.id))
+      tips.push({ic: "pause", svc: x.s.id, c: x.s.color, save: x.price, html: d === null ? `<b>Using ${esc(x.s.name)}?</b> Nothing's logged on it yet. Log what you watch, or pause it: you can rejoin any month.` : `<b>Pause ${esc(x.s.name)}.</b> Nothing watched on it in ${d} days. You can rejoin any month.`, act: x.s.id});
+  }
+  for (const x of subs) {
+    const cheapest = (x.s.plans || [])[0];
+    if (cheapest && x.price - cheapest.p > .5)
+      tips.push({ic: "down", svc: x.s.id, c: x.s.color, save: x.price - cheapest.p, html: `<b>Drop ${esc(x.s.name)} to ${esc(cheapest.n)}.</b> ${money(cheapest.p)} instead of ${money(x.price)}.`, act: x.s.id});
+  }
+  if (subs.length >= 2) {
+    const keep = [...subs].sort((a, b) => (val[b.s.id]?.n || 0) - (val[a.s.id]?.n || 0) || a.price - b.price)[0];
+    if (total - keep.price > 1) tips.push({ic: "spark", c: "var(--gold)", save: total - keep.price,
+      html: `<b>Rotate instead of stacking.</b> Keep one at a time and swap each month. Starting with ${esc(keep.s.name)}, that's ${money(keep.price)} a month, and you still get to everything eventually.`});
+  }
+  const others_ = S.profiles.filter(o => o !== p);
+  for (const o of others_) for (const id of o.owned.filter(id => p.owned.includes(id) && !DATA.svc[id]?.free)) {
+    const pr = Math.min(GAME.priceOf(p, DATA, id), GAME.priceOf(o, DATA, id));
+    tips.push({ic: "users", svc: id, c: DATA.svc[id].color, save: pr, html: `<b>You and ${esc(o.name)} both pay for ${esc(DATA.svc[id].name)}.</b> Share one account and drop the other.`});
+  }
+  // Headline saving: the biggest single move per service, so pausing and downgrading the same one aren't both counted.
+  const perSvc = {};
+  for (const t of tips) if (t.svc) perSvc[t.svc] = Math.max(perSvc[t.svc] || 0, t.save);
+  const best = Object.values(perSvc).reduce((a, x) => a + x, 0);
+  const save_ = tips.length ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${best ? `Up to ${money(best)} a month back` : "Ideas"}</span><h2>Where you could save</h2></div></div>
+    <div class="tips">${tips.map(t => `<div class="tip" style="--c:${t.c}"><span class="tip-ic">${icon(t.ic)}</span><p>${t.html}</p>
+      <span class="tip-save"><b>${money(t.save)}</b><small>a month</small><small>${money(t.save * 12)} a year</small></span>
+      ${t.act ? `<button class="btn sm" type="button" data-act="sub" data-arg="${t.act}">Change</button>` : ""}</div>`).join("")}</div></section>`
+    : subs.length ? `<section class="row"><div class="tips"><div class="tip good" style="--c:var(--good)"><span class="tip-ic">${icon("check")}</span><p><b>Nothing to trim.</b> Everything you pay for is getting watched.</p></div></div></section>` : "";
+
+  // The month's pick, priced against the bill.
+  const pk = C.pickR;
+  const pickNote = pk && (pk.good || pk.listed) ? `<a class="pickline" href="#home" style="--c:${pk.s.color}"><span class="sw"></span><span>This month's pick is <b>${esc(pk.s.name)}</b>: adding it makes your bill <b>${money(total + (pk.s.from || 0))}</b>${subs.length ? ` (+${money(pk.s.from || 0)})` : ""}. Swap it for something you're not using and it costs nothing extra.</span>${icon("chev")}</a>` : "";
+
+  // History from the subscription log.
+  const hist = GAME.spendByMonth(p, DATA, 6), hmax = Math.max(1, ...hist.map(h => h.total));
+  const tracked = hist.filter(h => h.items.length), sinceTotal = tracked.reduce((a, h) => a + h.total, 0);
+  const history = `<section class="row"><div class="rh"><div><span class="eyebrow">Last 6 months</span><h2>Month by month</h2></div></div>
+    <div class="panel hist">
+      <div class="hbars">${hist.map(h => `<div class="hcol${h.m === m ? " now" : ""}"><span class="hv">${h.items.length ? money(h.total) : ""}</span>
+        <span class="hstack" style="height:${h.total / hmax * 100}%">${h.items.map(x => `<i style="--c:${DATA.svc[x.id].color};flex:${x.price}"></i>`).join("")}</span>
+        <span class="hm">${new Date(h.m + "-15").toLocaleString("en-AU", {month: "short"})}</span></div>`).join("")}</div>
+      <p class="muted small">${tracked.length ? `${money(sinceTotal)} over ${plural(tracked.length, "month")} since you started tracking here. ` : ""}Counted from the day you add or cancel each service in this app, at your current prices.</p>
+    </div></section>`;
+
+  const add = DATA.paid.filter(s => !p.owned.includes(s.id));
+  const adder = add.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Paying for something else?</span><h2>Add a subscription</h2></div></div>
+    <div class="chips">${add.map(s => `<button class="chip sm" type="button" data-act="addsub" data-arg="${s.id}" style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${money(s.from)}</small>${icon("plus")}</button>`).join("")}</div></section>` : "";
+
+  return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">Spend</h1></div>
+    ${hero}${pickNote}${rows}${save_}${history}${adder}
+    <p class="muted small fine">Each service is priced at its cheapest plan until you tap it and pick yours.</p>`;
+}
+
+function subSheet(id) {
+  const s = DATA.svc[id]; if (!s) return;
+  const paint = () => {
+    const p = me(), owned = p.owned.includes(id), price = GAME.priceOf(p, DATA, id);
+    const v = GAME.value(p, DATA, C.pick).find(x => x.s.id === id), sub = p.subs.filter(x => x.id === id).sort((a, b) => a.a.localeCompare(b.a))[0];
+    const custom = !(s.plans || []).some(x => Math.abs(x.p - price) < .005);
+    openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      <div class="sbody plain subsheet" style="--c:${s.color}">
+        <div class="ss-head"><span class="sw big"></span><div><span class="eyebrow">${owned ? "You pay" : "Not on your bill"}</span><h2>${esc(s.name)}</h2></div>
+          <div class="ss-price">${money(price)}<small>/month</small></div></div>
+        ${owned ? `<p class="muted small">${v?.n ? `${plural(v.n, "title")} in ${monthName()}, ${money(price / v.n)} each.` : `Nothing watched on it in ${monthName()} yet.`}${sub ? ` On your bill since ${new Date(sub.a + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"})}.` : ""}</p>` : ""}
+        <span class="eyebrow">Your plan</span>
+        <div class="plans">${(s.plans || []).map(x => `<button type="button" data-plan="${x.p}" aria-pressed="${!custom && Math.abs(x.p - price) < .005}"><b>${esc(x.n)}</b><span>${money(x.p)}</span></button>`).join("")}</div>
+        <form class="ownprice" id="own"><label for="op">Paying something else?</label>
+          <span class="money-in"><span>$</span><input id="op" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${price.toFixed(2)}" value="${custom ? price.toFixed(2) : ""}" aria-label="Your monthly price"></span>
+          <button class="btn" type="submit">Set</button></form>
+        <div class="row-btns">
+          <button class="btn" type="button" data-act="all" data-arg="${id}">See what's on${icon("chev")}</button>
+          ${owned ? `<button class="btn danger" type="button" id="cancel">${icon("pause")}I've cancelled it</button>` : `<button class="btn primary" type="button" id="addit">${icon("plus")}I pay for this</button>`}
+        </div>
+      </div>`);
+    const setPrice = n => {
+      if (!(n >= 0 && n < 500)) return;
+      const p = me();
+      if (Math.abs(n - (s.from || 0)) < .005) delete p.price[id]; else p.price[id] = Math.round(n * 100) / 100;
+      save(); paint(); refresh();
+    };
+    $(".plans", sheet).onclick = e => { const b = e.target.closest("[data-plan]"); if (b) setPrice(Number(b.dataset.plan)); };
+    $("#own").onsubmit = e => { e.preventDefault(); setPrice(Number($("#op").value.replace(/[^0-9.]/g, ""))); };
+    $("#addit")?.addEventListener("click", () => { setOwned(me(), id, true); save(); paint(); refresh(); note(`${s.name} added`, `${money(GAME.priceOf(me(), DATA, id))} a month`); });
+    $("#cancel")?.addEventListener("click", e => {
+      const b = e.currentTarget;
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.innerHTML = "Tap again to take it off your bill"; return; }
+      setOwned(me(), id, false); save(); sheet.close(); refresh(); note(`${s.name} off your bill`, `Saving ${money(price)} a month`);
+    });
+    $$("[data-act='all']", sheet).forEach(b => b.addEventListener("click", () => sheet.close()));
+  };
+  paint();
 }
 
 /* ============================== Progress ============================== */
@@ -915,7 +1076,7 @@ function profileSheet() {
     }
     const what = b.dataset.reset;
     if (what === "hidden") { p.hidden = []; save(); sheet.close(); refresh(); }
-    if (what === "prefs") { p.genres = []; p.owned = []; p.setup = false; save(); sheet.close(); route(); }
+    if (what === "prefs") { p.genres = []; [...p.owned].forEach(id => setOwned(p, id, false)); p.setup = false; save(); sheet.close(); route(); }
     if (what === "log") { p.log = {}; p.list = []; p.skip = []; save(); sheet.close(); refresh(); }
     if (what === "all") { S = {profiles: [], current: null, together: false}; save(); sheet.close(); route(); }
   };
@@ -932,6 +1093,14 @@ function profileSheet() {
 /* ============================== rewards ============================== */
 // One XP toast at a time: quick successive gains add up in the same pill.
 let toastEl = null, toastXp = 0, toastTimer = null;
+// Plain message pill, for things that aren't XP.
+function note(big, small) {
+  const el = document.createElement("div");
+  el.className = "toast plain";
+  el.innerHTML = `${icon("check")}<b>${esc(big)}</b>${small ? `<span>${esc(small)}</span>` : ""}`;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); }, 2200);
+}
 function toast(big, small) {
   const box = document.getElementById("toasts");
   const n = Number(String(big).replace(/[^0-9]/g, "")) || 0;

@@ -60,6 +60,29 @@ const GAME = (() => {
     return paid.find(id => (p.owned || []).includes(id)) || (pick && paid.includes(pick) ? pick : paid[0]);
   }
 
+  // What this person pays for a service a month: their own plan price if they set one, else the cheapest plan.
+  const priceOf = (p, DATA, id) => { const own = p.price && p.price[id]; return own != null ? own : (DATA.svc[id]?.from || 0); };
+
+  // Subscription history: p.subs = [{id, a: "YYYY-MM-DD" started, b: "YYYY-MM-DD" stopped | null}].
+  // A month counts as paid if the subscription was on for any part of it (services bill monthly in advance).
+  function monthsBack(n, from = today()) {
+    const [y, mo] = from.split("-").map(Number), out = [];
+    for (let i = n - 1; i >= 0; i--) { const d = new Date(y, mo - 1 - i, 1); out.push(iso(d).slice(0, 7)); }
+    return out;
+  }
+  function spendByMonth(p, DATA, n = 6) {
+    return monthsBack(n).map(m => {
+      const items = (p.subs || []).filter(x => DATA.svc[x.id] && !DATA.svc[x.id].free && month(x.a) <= m && (!x.b || month(x.b) >= m))
+        .map(x => x.id).filter((id, i, a) => a.indexOf(id) === i).map(id => ({id, price: priceOf(p, DATA, id)}));
+      return {m, items, total: items.reduce((a, x) => a + x.price, 0)};
+    });
+  }
+  // Last day something that "counts against" a service was logged (backlog entries ignored).
+  function lastUsed(p, DATA, id, pick) {
+    return live(entries(p, DATA)).filter(x => payer(x.t, p, DATA, pick) === id).map(x => x.e.d).sort().pop() || null;
+  }
+  const daysSince = d => d ? Math.round((new Date(today() + "T12:00") - new Date(d + "T12:00")) / 864e5) : null;
+
   function value(p, DATA, pick, m = month(today())) {
     const by = {};
     for (const x of live(entries(p, DATA)).filter(x => month(x.e.d) === m)) {
@@ -69,7 +92,7 @@ const GAME = (() => {
     }
     const owned = (p.owned || []).filter(id => DATA.svc[id] && !DATA.svc[id].free);
     for (const id of owned) by[id] ||= {s: DATA.svc[id], n: 0, mins: 0};
-    return Object.values(by).map(v => ({...v, owned: owned.includes(v.s.id), each: v.s.from && v.n ? v.s.from / v.n : null}))
+    return Object.values(by).map(v => ({...v, owned: owned.includes(v.s.id), price: priceOf(p, DATA, v.s.id), each: priceOf(p, DATA, v.s.id) && v.n ? priceOf(p, DATA, v.s.id) / v.n : null}))
       .sort((a, b) => b.n - a.n);
   }
 
@@ -190,6 +213,6 @@ const GAME = (() => {
       topGenre: topG ? DATA.genres[topG[0]] : null, best: best?.t || null, bestR: best?.e.r || 0};
   }
 
-  return {level, need, summary, badges, quests, value, streak, tasteMatch, tasteProfile, recap, minutes, today, month, TIER};
+  return {level, need, summary, badges, quests, value, priceOf, spendByMonth, lastUsed, daysSince, monthsBack, streak, tasteMatch, tasteProfile, recap, minutes, today, month, TIER};
 })();
 if (typeof module !== "undefined") module.exports = GAME;
