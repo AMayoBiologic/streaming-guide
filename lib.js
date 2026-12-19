@@ -85,3 +85,98 @@ const dayBefore = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate()
 const certGroup = c => !c ? null : /^(G|PG|E|Exempt)$/i.test(c) ? "kids" : /^M$/i.test(c) ? "m" : /^(MA|R|X)/i.test(c) ? "adult" : null;
 
 if (typeof module !== "undefined") module.exports = {leftOf, parseCSV, epsOf, progressOf, upNext, bumpEpisode, nextRenewal, dayBefore, certGroup};
+
+/* ===== Title page ===== */
+// Seasons as the title page lists them: every season TMDB has (empty trailing ones dropped, unless it's the
+// next one to premiere), with the episodes out so far, how many you've seen, and a start date for one not begun.
+// `e` is your log entry (or undefined); `sy` the year each season first aired, when the data has it.
+function seasonRows(t, e, sy) {
+  const raw = t.eps?.length ? t.eps : null, aired = epsOf(t) || [];
+  if (!raw && !aired.length) return [];
+  let n = Math.max(raw ? raw.length : 0, aired.length);
+  const premiere = t.nx && t.nxe === 1 ? t.nxs : 0;
+  while (n > 1 && !(raw?.[n - 1]) && !aired[n - 1] && premiere !== n) n--;
+  if (premiere === n + 1) n++;                                        // announced but not yet in TMDB's season list
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const se = i + 1, out = aired[i] || 0, count = Math.max(raw?.[i] || 0, out);
+    let seen = 0;
+    if (e?.s === "w") seen = out;
+    else if (e?.s === "p") { const cur = e.se || 1; seen = se < cur ? out : se === cur ? Math.min(e.ep || 0, out) : 0; }
+    const now = e?.s === "p" && (e.se || 1) === se;
+    rows.push({se, count, out, seen, year: sy?.[i] || (i === 0 ? t.y || null : null),
+      date: !out && premiere === se && t.nx ? t.nx : null,
+      state: !out ? "soon" : seen >= out ? "done" : seen > 0 || now ? "now" : "todo"});
+  }
+  return rows;
+}
+
+// Minutes of aired episodes still to watch (all of them when not started; none once marked watched).
+function minutesLeftIn(t, e) {
+  const eps = epsOf(t); if (!eps) return null;
+  const total = eps.reduce((a, x) => a + x, 0);
+  const done = e?.s === "w" ? total : e?.s === "p" ? progressOf(t, e).done : 0;
+  return Math.max(0, total - done) * (t.er || 45);
+}
+// "about 6 hours", "about an hour", "about 40 minutes".
+function aboutTime(m) {
+  if (!m || m <= 0) return "";
+  if (m < 50) return `about ${Math.max(5, Math.round(m / 5) * 5)} minutes`;
+  if (m < 90) return "about an hour";
+  return `about ${Math.round(m / 60).toLocaleString("en-AU")} hours`;
+}
+
+// Genre names as they read in a sentence: "You like comedies and crime".
+const GENRE_WORDS = {Action: "action", Adventure: "adventure", Animation: "animation", Comedy: "comedies", Crime: "crime", Documentary: "documentaries",
+  Drama: "dramas", Family: "family films", Fantasy: "fantasy", History: "history", Horror: "horror", Kids: "kids' shows", Music: "music",
+  Mystery: "mysteries", Reality: "reality TV", Romance: "romance", "Sci-Fi": "sci-fi", Thriller: "thrillers", War: "war stories", Western: "westerns"};
+const andJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const FIT_LEVELS = ["Probably not", "Maybe", "Good match", "Great match"];
+// How well a title fits one person's taste, and why, in plain words.
+//   likes / dislikes: names of this title's genres they like or avoid (strongest first)
+//   recs: [{n, r}] titles they rated 4 or 5 that TMDB lists as similar to this one (best first)
+//   q: the title's rating out of 10; known: false when the data has nothing to judge by (no genres);
+//   taste: false when the person hasn't picked genres or rated anything yet.
+function tasteFit({name = "", you = true, likes = [], dislikes = [], recs = [], q = null, known = true, taste = true}) {
+  const subj = you ? "You" : name, low = you ? "you" : name;
+  if ((!known || !taste) && !recs.length)
+    return {lv: -1, label: "Hard to say", why: !taste ? `${you ? "Rate" : `Once ${name} rates`} a few titles${you ? " and this gets sharper" : ", this gets sharper"}` : "Not enough is known about this one yet"};
+  let score = (likes.length ? 2.5 : 0) + (likes.length > 1 ? 1 : 0) - Math.min(2, dislikes.length) * 2.5 + (q ? (q - 6.8) * 1.2 : 0);
+  if (recs.length) score += (recs[0].r === 5 ? 3.5 : 2.5) + (recs.length > 1 ? 1 : 0);
+  const lv = score >= 5.5 ? 3 : score >= 3 ? 2 : score >= 1 ? 1 : 0;
+  const parts = [];
+  if (recs.length) {
+    const a = recs.slice(0, 2);
+    parts.push(a.length === 1 || a[0].r === a[1].r ? `${subj} rated ${andJoin(a.map(x => x.n))} ${a[0].r} stars` : `${subj} rated ${a[0].n} ${a[0].r} stars and ${a[1].n} ${a[1].r}`);
+  }
+  if (likes.length) parts.push(`${parts.length ? "" : subj + " "}${you ? "like" : "likes"} ${andJoin(likes.slice(0, 2).map(g => GENRE_WORDS[g] || g.toLowerCase()))}`);
+  let why = parts.join(" and ");
+  if (dislikes.length) why += `${why ? ", but " + low : subj} ${you ? "don't" : "doesn't"} usually go for ${andJoin(dislikes.slice(0, 2).map(g => GENRE_WORDS[g] || g.toLowerCase()))}`;
+  if (!why) why = q >= 7.5 ? `Not ${you ? "your" : `${name}'s`} usual genres, but rated ${q.toFixed(1)}` : `Not much like what ${low} usually ${you ? "watch" : "watches"}`;
+  return {lv, label: FIT_LEVELS[lv], why};
+}
+// The household's answer from each person's level (-1 hard to say, 0 to 3). `names` in the same order, "you" for you.
+function householdFit(lvs, names, seenAll) {
+  const n = lvs.length, two = n === 2;
+  if (seenAll) return two ? "You've both seen it" : "You've all seen it";
+  const good = lvs.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0);
+  if (good.length === n) return two ? "Good for both of you" : "Good for all of you";
+  if (lvs.every(x => x === 0)) return two ? "Probably not for either of you" : "Probably not for any of you";
+  if (good.length === 1 && lvs.every((x, i) => i === good[0] || x <= 1)) return `More one for ${names[good[0]]}`;
+  return "Worth a look";
+}
+
+// "What does it cost us?" for a title's services: on = [{name, free, from, who, pick}] where `who` is "you",
+// a partner's name or null (who pays for it) and `pick` is "this month", a month name or null (the monthly plan).
+function costLine(on) {
+  if (!on.length) return {kind: "none", text: "Not streaming in Australia"};
+  const $ = n => "$" + n.toFixed(2).replace(/\.00$/, "");
+  const have = on.find(s => s.who), free = on.find(s => s.free), pick = on.find(s => s.pick);
+  if (have) return {kind: "have", text: `Included in ${have.name}, which ${have.who === "you" ? "you have" : have.who + " has"}`};
+  if (free) return {kind: "free", text: `Free on ${free.name}`};
+  if (pick) return {kind: "pick", text: `On ${pick.name}${pick.from ? `, ${$(pick.from)} a month` : ""}: your pick ${pick.pick === "this month" ? "this month" : "for " + pick.pick}`};
+  const paid = [...on].sort((a, b) => (a.from || 99) - (b.from || 99)), c = paid[0];
+  return {kind: "pay", text: `On ${c.name}${c.from ? `, from ${$(c.from)} a month` : ""}${paid.length > 1 ? ` (or ${paid.length - 1} other service${paid.length > 2 ? "s" : ""})` : ""}. You don't have it`};
+}
+
+if (typeof module !== "undefined") Object.assign(module.exports, {seasonRows, minutesLeftIn, aboutTime, tasteFit, householdFit, costLine});
