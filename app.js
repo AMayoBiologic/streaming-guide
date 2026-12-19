@@ -61,7 +61,7 @@ const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const reward = document.getElementById("reward");
 let DATA, S = load(), pendingShare = null, pendingTitle = null;
-const V = {scrolls: {}, jumpTop: false, tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
+const V = {scrolls: {}, jumpTop: false, mood: null, tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
   f: {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"}, shelf: "list", sort: "recent", expanded: null};
 
 function load() {
@@ -241,6 +241,11 @@ async function init() {
   }, true);
   document.addEventListener("click", globalClick);
   bindHold();
+  addEventListener("keydown", e => {
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || sheet.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+    e.preventDefault();
+    if (V.tab !== "search") { V.jumpTop = true; location.hash = "#search"; setTimeout(() => $("#q")?.focus(), 50); } else $("#q")?.focus();
+  });
   // Start fetching a title's extras as a finger lands on it, so the sheet opens complete.
   document.addEventListener("pointerdown", e => { const o = e.target.closest("[data-open]"); const t = o && DATA.byKey.get(o.dataset.open); if (t) extra(t); }, {passive: true});
   route();
@@ -657,7 +662,7 @@ function globalClick(e) {
     case "type": V.type = arg; V.shown = 60; renderView(true); break;
     case "shelf": V.shelf = arg; renderView(true); break;
     case "sort": V.sort = arg; renderView(true); break;
-    case "genre": V.genre = Number(arg); V.q = ""; V.shown = 60; if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); } break;
+    case "genre": V.genre = Number(arg); V.mood = null; V.q = ""; V.shown = 60; if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); } break;
   }
 }
 
@@ -927,6 +932,21 @@ function vService() {
 }
 
 /* ============================== Search ============================== */
+// Moods: plain-English ways in, built from genre mixes.
+const VIBES = [
+  ["feel", "Feel-good", "#ffd84a", (has, t) => has("Comedy", "Family", "Animation", "Romance", "Music") && !has("Horror", "Thriller", "Crime", "War") && certGroup(t.c) !== "adult" && (t.r || 0) >= 6.8],
+  ["tense", "Edge of your seat", "#ff5a5a", has => has("Thriller", "Horror", "Mystery")],
+  ["mind", "Mind-bending", "#8b7bff", has => has("Sci-Fi", "Fantasy") && has("Mystery", "Thriller")],
+  ["laugh", "Laugh out loud", "#ffa94d", has => has("Comedy") && !has("Drama", "Horror", "Crime")],
+  ["true", "Real life and history", "#4cc9a0", has => has("Documentary", "History")],
+  ["date", "Date night", "#ff7eb6", has => has("Romance") && !has("Horror", "Animation", "Kids")],
+  ["family", "Family night", "#5b8cff", (has, t) => kidSafe(t)],
+];
+function moodFn(id) {
+  const m = VIBES.find(x => x[0] === id); if (!m) return () => true;
+  const gi = Object.fromEntries(DATA.genres.map((g, i) => [g, i]));
+  return t => m[3]((...names) => names.some(n => t.g.includes(gi[n])), t);
+}
 function vSearch() {
   return `<div class="searchbar" id="sbar">
       <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search any film or show" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
@@ -939,7 +959,7 @@ function bindSearch() {
   const q = $("#q"), qx = $("#qx");
   q.value = V.q; qx.hidden = !V.q;
   q.oninput = () => { V.q = q.value; V.shown = 60; qx.hidden = !V.q; drawResults(); updateSearchMeta(); };
-  q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); q.blur(); } };
+  q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); q.blur(); } if (e.key === "Escape" && V.q) { e.preventDefault(); qx.click(); } };
   qx.onclick = () => { V.q = ""; q.value = ""; qx.hidden = true; drawResults(); updateSearchMeta(); q.focus(); };
   $("#fopen").onclick = filtersSheet;
   q.addEventListener("change", () => rememberSearch(V.q));
@@ -949,7 +969,8 @@ function bindSearch() {
 }
 function updateSearchMeta() {
   const g = $("#gchip"); if (!g) return;
-  g.innerHTML = (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
+  g.innerHTML = (V.mood ? `<button class="chip sm" type="button" id="mx" aria-pressed="true">${esc(VIBES.find(m => m[0] === V.mood)[1])}${icon("x")}</button>` : "")
+    + (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
     + (V.person ? `<button class="chip sm" type="button" id="px" aria-pressed="true">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
     + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-pressed="true">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("")
     + V.svcs.map(id => `<button class="chip sm" type="button" data-sx="${id}" aria-pressed="true" style="--c:${DATA.svc[id].color}">${esc(DATA.svc[id].name)}${icon("x")}</button>`).join("")
@@ -961,17 +982,20 @@ function updateSearchMeta() {
   $("[data-ox]", g)?.addEventListener("click", () => { V.order = "you"; renderView(true); });
   $("[data-hx]", g)?.addEventListener("click", () => { V.hideSeen = true; renderView(true); });
   $("#gx")?.addEventListener("click", () => { V.genre = null; updateSearchMeta(); drawResults(); });
+  $("#mx")?.addEventListener("click", () => { V.mood = null; updateSearchMeta(); drawResults(); });
   $("#px")?.addEventListener("click", () => { V.person = null; updateSearchMeta(); drawResults(); });
   $$(".filters .seg button").forEach(b => b.setAttribute("aria-pressed", V.type === b.dataset.arg));
 }
 function drawResults() {
   const box = $("#results"); if (!box) return;
   const p = me(), ql = norm(V.q);
-  if (!ql && V.genre === null && !V.svcs.length && !V.person && !activeFilters().length && V.order === "you") {
+  if (!ql && V.genre === null && !V.mood && !V.svcs.length && !V.person && !activeFilters().length && V.order === "you") {
     const used = new Set();
     const rec = S.recent || [];
     box.innerHTML = (rec.length ? `<section class="row recent"><div class="rh"><div><span class="eyebrow">On this ${/iPhone|iPad|Android/.test(navigator.userAgent) ? "phone" : "device"}</span><h2>Recent searches</h2></div><button class="textlink" type="button" id="rclear">Clear</button></div>
       <div class="chips">${rec.map(q => `<button class="chip sm" type="button" data-rq="${esc(q)}">${icon("search")}${esc(q)}</button>`).join("")}</div></section>` : "")
+      + `<section class="row"><div class="rh"><div><span class="eyebrow">In the mood for</span><h2>Moods</h2></div></div>
+      <div class="moods scrollx">${VIBES.map(([id, n, c]) => `<button class="mood" type="button" data-mood="${id}" style="--c:${c}">${esc(n)}</button>`).join("")}</div></section>`
       + `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
       <div class="gtiles">${DATA.genres.map((g, i) => {
         const pickT = C.ranked.concat(DATA.byVotes).find(t => t.g.includes(i) && t.b && !used.has(t));
@@ -981,6 +1005,7 @@ function drawResults() {
           <span class="gname">${esc(g)}</span><span class="gn">${fmt(n)}${C.c.liked.has(i) ? " · your taste" : ""}</span></button>`;
       }).join("")}</div></section>`;
     $("#rclear")?.addEventListener("click", () => { S.recent = []; save(); drawResults(); });
+    $$("[data-mood]", box).forEach(b => b.addEventListener("click", () => { V.mood = b.dataset.mood; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); }));
     $$("[data-rq]", box).forEach(b => b.addEventListener("click", () => { V.q = b.dataset.rq; const qi = $("#q"); qi.value = V.q; $("#qx").hidden = false; drawResults(); updateSearchMeta(); }));
     return;
   }
@@ -988,7 +1013,8 @@ function drawResults() {
   const person = V.person && PEOPLE ? PEOPLE.find(x => x.name === V.person) : null;
   if (V.person && !PEOPLE) { box.innerHTML = `<p class="none">Loading…</p>`; loadPeople(); return; }
   const pkeys = person ? new Set(person.keys) : null;
-  let hits = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && (V.genre === null || t.g.includes(V.genre))
+  const mood = moodFn(V.mood);
+  let hits = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && (V.genre === null || t.g.includes(V.genre)) && (!V.mood || mood(t))
     && (!V.svcs.length || t.s.some(id => V.svcs.includes(id))) && !hide(key(t)) && (!pkeys || pkeys.has(key(t))));
   hits = hits.filter(filterFn()).filter(okForGroup);
   const ppl = ql && !V.person ? peopleMatching(ql) : [];
@@ -1059,9 +1085,9 @@ function vShelf() {
     </section>`;
   const stale = C.others.filter(o => o.shared && o.sharedOn && GAME.daysSince(o.sharedOn) > 14);
   const staleNote = stale.length ? `<p class="stale">${icon("clock")}<span>${esc(stale.map(o => o.name).join(" and "))}'s picks are from ${esc(stale.map(o => new Date(o.sharedOn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})).join(", "))}. Ask for a fresh link from their profile, "Send my picks".</span></p>` : "";
-  const together = C.others.length ? staleNote + `<section class="tmatch">${C.others.map(o => { const m = GAME.tasteMatch(p, o, DATA); return `<div class="tm">
+  const together = C.others.length ? staleNote + `<section class="tmatch">${C.others.map(o => { const m = GAME.tasteMatch(p, o, DATA); return `<div class="tm${m.pct === null ? " pending" : ""}">
       <span class="tm-av">${avatar(p, "sm")}${avatar(o, "sm")}</span>
-      <span class="tm-txt"><b>${m.pct !== null ? `${m.pct}% taste match` : "Taste match: not enough yet"}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
+      <span class="tm-txt"><b>${m.pct !== null ? `${m.pct}% taste match` : `Taste match with ${esc(o.name)}`}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
       ${m.pct !== null ? `<span class="tm-ring">${ring(m.pct / 100, 56, 5, m.pct >= 80 ? "var(--good)" : "var(--gold)")}<b>${m.pct}</b></span>` : ""}</div>`; }).join("")}</section>
     ${C.others.map(o => row({eyebrow: `${esc(o.name)} wants to watch`, title: "Their list", items: o.list.map(k => DATA.byKey.get(k)).filter(t => t && !p.log[key(t)])})).join("")}` : "";
   const seg = `<div class="seg wide shelf-tabs" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
@@ -1394,7 +1420,8 @@ function listByService(p, list) {
     <div class="grid">${ts.map(t => card(t, {services: false})).join("")}</div></section>`;
   return `<div class="lsum">
       <div><b>${nowN}</b><span>ready to watch now</span></div>
-      ${cover.length ? `<div><b>${later.length - left.length}</b><span>more with ${cover.map(c => esc(c.s.name)).join(" then ")}</span></div><div><b>${money(cost)}</b><span>${cover.length > 1 ? `one month each, ${plural(cover.length, "month")}` : "for one month"}</span></div>` : ""}
+      ${cover.length ? `<div><b>${later.length - left.length}</b><span>need another service</span></div><div><b>${money(cost)}</b><span>to watch them all</span></div>
+      <p class="lsum-plan">${cover.map(c => `<span style="--c:${c.s.color}"><i></i>${esc(c.s.name)}</span>`).join(icon("chev"))}<small>${cover.length > 1 ? "one month each" : "for one month"}</small></p>` : ""}
     </div>
     ${Object.entries(now).sort((a, b) => b[1].length - a[1].length).map(([id, ts]) => group(DATA.svc[id], ts, DATA.svc[id].free ? "Free" : "You have it")).join("")}
     ${cover.map((c, i) => group(c.s, c.ts, `${i === 0 ? "Next" : "Then"} · ${money(GAME.priceOf(p, DATA, c.s.id))}/month`)).join("")}

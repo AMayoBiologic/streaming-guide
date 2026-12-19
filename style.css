@@ -1201,3 +1201,17 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .qa-stars button{border:0;background:var(--s2);border-radius:12px;width:52px;height:46px;display:grid;place-items:center;cursor:pointer}
 .qa-stars .ic{width:24px;height:24px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .qa-stars button[aria-pressed="true"] .ic{fill:var(--gold);stroke:var(--gold)}
+.lsum-plan{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 0 0;padding-top:12px;border-top:1px solid var(--line);font-weight:700;font-size:.9rem}
+.lsum-plan span{display:inline-flex;align-items:center;gap:6px}
+.lsum-plan i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.lsum-plan .ic{width:14px;height:14px;color:var(--muted)}
+.lsum-plan small{color:var(--muted);font-weight:600;margin-left:4px}
+@media (max-width:600px){.lsum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px}.lsum b{font-size:1.7rem}.lsum span{font-size:.74rem}.lsum-plan{grid-column:1/-1}}
+.tm.pending{padding-block:12px}
+.tm.pending .tm-txt b{font-size:1.05rem;font-family:var(--body);text-transform:none;letter-spacing:0}
+
+/* Moods */
+.moods{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--g));padding:2px var(--g) 6px}
+.mood{flex:none;border:0;cursor:pointer;padding:14px 18px;border-radius:16px;font:800 .95rem var(--body);color:var(--ink);
+  background:linear-gradient(150deg,color-mix(in srgb,var(--c) 34%,var(--s1)),var(--s1) 80%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.mood:active{transform:scale(.97)}
