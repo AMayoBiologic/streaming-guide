@@ -3131,6 +3131,7 @@ function tpClick(ev, t, k) {
 const IMPORT_ACCEPT = ".csv,.zip,text/csv,text/comma-separated-values,application/zip,application/x-zip-compressed";
 const IMPORT_SRC = {netflix: {ic: "tv", sub: "Every show and episode you've watched"}, letterboxd: {ic: "film", sub: "Films, star ratings and your watchlist"}, imdb: {ic: "star", sub: "Your ratings and watchlist"}};
 let IMPS = null;                          // the import in progress: {src, from, files, items, res, picks, off, notes}
+sheet.addEventListener("close", () => { if (!sheet.open) IMPS = null; });   // a big history file's rows and matches aren't kept once the sheet is shut
 const impSrcOf = kind => kind === "netflix" ? "netflix" : kind.startsWith("lb-") ? "letterboxd" : "imdb";
 const impHead = (eyebrow, h, back) => `<button class="x" type="button" aria-label="Close">${icon("x")}</button>
   ${back ? `<button class="sback" type="button" data-impback="${back}">${icon("back")}Back</button>` : ""}
