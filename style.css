@@ -1327,6 +1327,7 @@ dialog #toasts{top:calc(env(safe-area-inset-top,0px) + 76px);bottom:auto}
 
 /* ============================== Sport ============================== */
 .sbody.sport h2{font-size:clamp(2rem,6vw,2.6rem)}
+.sheet.sport:has(> .sback) > .sbody.plain{padding-top:64px}
 .sbody.sport > div > p.muted{margin-top:8px}
 .sp-group .step{margin-bottom:8px}
 .sp-group .chips{flex-wrap:wrap}

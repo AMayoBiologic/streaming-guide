@@ -3011,14 +3011,15 @@ function sportCard(c, st, have, today) {
   const when = paidRuns.length ? `, ${paidRuns.map(sportSpan).join(" and ")}` : "";
   const free = sportFreeAll(c), someFree = c.watch.find(w => w.free && w.live && w.cover === "some");
   const allOther = c.watch.find(w => w.cover === "all" && w.live && sportPrice(w.svc, have) === null && !w.free);
-  const best = free ? `<b>Every game is free</b> on ${esc(sportSvc(free.svc)?.name)}.`
-    : held ? `<b>You have ${esc(sportSvc(held.svc)?.name)}</b>: it shows ${held.cover === "all" ? "every game" : "the most games"}.`
-    : cheap ? `<b>${all.length ? "Every game" : "Most games"}:</b> ${esc(sportLabel(cheap.svc, have))}, ${money(sportPrice(cheap.svc, have))} a month${esc(when)}.${!all.length ? " No one service shows every game." : ""}${someFree ? ` Or some ${c.sport === "Motor sport" ? "races" : "games"} free on ${esc(sportSvc(someFree.svc)?.name)}.` : ""}`
+  const unit = c.sport === "Motor sport" ? "race" : c.sport === "Tennis" ? "match" : c.id === "golf-majors" ? "round" : c.id === "ufc" ? "event" : "game", units = unit === "match" ? "matches" : unit + "s";
+  const best = free ? `<b>Every ${unit} is free</b> on ${esc(sportSvc(free.svc)?.name)}.`
+    : held ? `<b>You have ${esc(sportSvc(held.svc)?.name)}</b>: it shows ${held.cover === "all" ? `every ${unit}` : `the most ${units}`}.`
+    : cheap ? `<b>${all.length ? `Every ${unit}` : `Most ${units}`}:</b> ${esc(sportLabel(cheap.svc, have))}, ${money(sportPrice(cheap.svc, have))} a month${esc(when)}.${!all.length ? ` No one service shows every ${unit}.` : ""}${someFree ? ` Or some ${units} free on ${esc(sportSvc(someFree.svc)?.name)}.` : ""}`
     : "";
   const where = c.watch.map(w => { const s = sportSvc(w.svc) || {name: w.name || w.svc}, pr = w.free ? 0 : sportPrice(w.svc, have);
     const tag = w.free ? "Free" : have.has(w.svc) ? "You have it" : pr ? `${money(pr)}/mo` : "";
     return `<li style="--c:${esc(s.color || "var(--muted)")}"><span class="sw"></span><span class="sp-w"><b>${esc(w.name || s.name)}</b><small>${esc(w.note)}</small></span>
-      <span class="sp-tags"><span class="sp-cov ${w.cover === "all" && w.live ? "all" : ""}">${!w.live ? "Replays" : w.cover === "all" ? "Every game" : "Some games"}</span>${tag ? `<span class="sp-pr${w.free ? " free" : ""}">${esc(tag)}</span>` : ""}</span></li>`; }).join("");
+      <span class="sp-tags"><span class="sp-cov ${w.cover === "all" && w.live ? "all" : ""}">${!w.live ? "Replays" : w.cover === "all" ? `Every ${unit}` : `Some ${units}`}</span>${tag ? `<span class="sp-pr${w.free ? " free" : ""}">${esc(tag)}</span>` : ""}</span></li>`; }).join("");
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
   const src = (c.src || []).filter(u => /^https:\/\/[^\s"<>]+$/.test(u));
   return `<article class="spc">
@@ -3026,7 +3027,7 @@ function sportCard(c, st, have, today) {
     <p class="sp-season">${esc(c.seasonNote)}</p>
     ${strip}
     ${best ? `<p class="sp-best">${best}</p>` : ""}
-    ${allOther && !free ? `<p class="muted small">${esc(allOther.name || sportSvc(allOther.svc)?.name)} also shows every game; we haven't checked its price.</p>` : ""}
+    ${allOther && !free ? `<p class="muted small">${esc(allOther.name || sportSvc(allOther.svc)?.name)} also shows every ${unit}; we haven't checked its price.</p>` : ""}
     <ul class="sp-where">${where}</ul>
     <details class="sp-src"><summary>Sources · checked ${esc(sportDate(c.checked))}</summary>
       ${c.est ? `<p class="small">These are last season's months: this season's dates aren't out yet.</p>` : ""}${c.caveats ? `<p class="small">${esc(c.caveats)}</p>` : ""}
@@ -3042,24 +3043,27 @@ function sportSpend() {
   const months = sportNext12(), per = months.map(m => sportNeeds(m));
   const bySvc = new Map();
   per.forEach((r, i) => r.needs.forEach(x => {
-    const s = bySvc.get(x.id) || {x, months: [], comps: new Map(), partial: false, max: 0};
-    s.months.push(months[i]); x.comps.forEach(c => { s.comps.set(c.id, c.name); s.partial ||= c.partial; }); s.max = Math.max(s.max, x.cost); bySvc.set(x.id, s);
+    const k = x.id + "|" + x.comps.map(c => c.id).join(",");          // a new row when what it's for changes
+    const s = bySvc.get(k) || {x, months: [], comps: x.comps.map(c => c.name), partial: x.comps.some(c => c.partial), max: 0};
+    s.months.push(months[i]); s.max = Math.max(s.max, x.cost); bySvc.set(k, s);
   }));
   const rows = [...bySvc.values()].flatMap(s => sportRuns(s.months).map(r => ({s, r}))).sort((a, b) => a.r.from.localeCompare(b.r.from));
   const total = per.reduce((a, r) => a + r.total, 0);
+  const haveAll = new Map(); per.forEach(r => r.have.forEach(h => { if (!haveAll.has(h.id)) haveAll.set(h.id, new Set()); h.comps.forEach(c => haveAll.get(h.id).add(c.name)); }));
   // Free in full whenever it's on, over the year.
   const freeAll = comps.filter(c => months.some(m => sportOn(c, m, GAME.today())) && months.every(m => !sportOn(c, m, GAME.today()) || per[months.indexOf(m)].free.some(f => f.id === c.id)));
   // A sport service someone pays for that the followed sport doesn't need every month: pause it in between.
   const pause = SPORT_HAS.filter(id => sportHave().has(id)).map(id => { const used = months.filter((m, i) => per[i].have.some(h => h.id === id));
-    return {id, used, idle: 12 - used.length, price: SPORT.svc[id]?.addonTo ? SPORT.svc[id].from : sportPrice(id, new Set())}; }).filter(x => x.idle > 0 && x.price);
+    return {id, used, idle: 12 - used.length, off: months.filter(m => !used.includes(m)), price: SPORT.svc[id]?.addonTo ? SPORT.svc[id].from : sportPrice(id, new Set())}; }).filter(x => x.idle > 0 && x.price);
   const li = ({s, r}) => `<li style="--c:${esc(s.x.color || "var(--gold)")}"><span class="mo"><b>${esc(sportMonth(r.from, "short").slice(0, 3))}</b><small>${plural(r.n, "month")}</small></span>
-    <span class="mi"><span class="sw"></span><span><b>${esc(s.x.label)}</b><small>${esc(sportSpan(r))}: for ${esc(listJoin([...s.comps.values()]))}${s.partial ? " (the most games, not all)" : ""}</small></span></span><span class="mp">${money(s.max)}<small>/mo</small></span></li>`;
+    <span class="mi"><span class="sw"></span><span><b>${esc(s.x.label)}</b><small>${esc(sportSpan(r))}: for ${esc(listJoin(s.comps))}${s.partial ? " (the most games, not all)" : ""}</small></span></span><span class="mp">${money(s.max)}<small>/mo</small></span></li>`;
   return `<section class="row sp-spend" id="sportspend"><div class="rh"><div><span class="eyebrow gold">Sport you follow</span><h2>Sport, next 12 months</h2></div>
       <button class="textlink" type="button" data-act="sport">${icon("ball")}Where to watch</button></div>
-    <p class="rsub">What ${esc(listJoin(comps.map(c => c.short)))} need${comps.length === 1 ? "s" : ""}, on top of the rotating pick above. Start a service the month its season starts and cancel after.</p>
+    <p class="rsub">What ${esc(listJoin(comps.map(c => c.short)))} need${comps.length === 1 ? "s" : ""}, on top of the rotating pick above.${rows.length ? " Start a service the month its season starts and cancel after." : ""}</p>
     ${rows.length ? `<ol class="months">${rows.map(li).join("")}</ol>` : `<p class="panel">Nothing to pay for: ${per.some(r => r.have.length) ? "what you already have covers it" : "it's all free or out of season"} for the next 12 months.</p>`}
+    ${haveAll.size ? `<p class="sp-freeline">${icon("check")}<span>Already covered by what you have: ${esc([...haveAll].map(([id, cs]) => `${sportSvc(id)?.name || id} for ${listJoin([...cs])}`).join("; "))}.</span></p>` : ""}
     ${freeAll.length ? `<p class="sp-freeline">${icon("check")}<span>Free whenever it's on: ${esc(listJoin(freeAll.map(c => `${c.short} (${sportSvc(sportFreeAll(c)?.svc || c.watch.find(w => w.free)?.svc)?.name || "free TV"})`)))}.</span></p>` : ""}
-    ${pause.map(x => `<p class="sp-freeline">${icon("pause")}<span>You pay for ${esc(sportSvc(x.id)?.name)}, but your sport needs it ${x.used.length ? `only ${esc(sportRuns(x.used).map(sportSpan).join(" and "))}` : "in none of the next 12 months"}. Pausing it for the other ${plural(x.idle, "month")} saves about ${money(x.price * x.idle)}.</span></p>`).join("")}
+    ${pause.map(x => `<p class="sp-freeline">${icon("pause")}<span>You pay for ${esc(sportSvc(x.id)?.name)}, but your sport needs it ${x.used.length ? `only ${esc(sportRuns(x.used).map(sportSpan).join(" and "))}` : "in none of the next 12 months"}. Pausing it ${x.idle <= 3 ? `in ${esc(listJoin(x.off.map(m => sportMonth(m))))}` : `for the other ${x.idle} months`} saves about ${money(x.price * x.idle)}.</span></p>`).join("")}
     ${total ? `<div class="vs"><div><span>Sport over 12 months</span><b>${money(total)}</b></div><div><span>Months you'd pay for sport</span><b>${per.filter(r => r.total).length}</b></div></div>` : ""}
   </section>`;
 }
