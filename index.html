@@ -22,9 +22,10 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap"></noscript>
 <script>
 // Start the data downloads now, in parallel with the scripts, rather than after they run.
-window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r => r.json())};
+window.EARLY = {man: fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null)};
+EARLY.cat = EARLY.man.then(m => fetch(m?.catalogue ? "data/catalogue.json?h=" + m.catalogue : "data/catalogue.json", {cache: m?.catalogue ? "default" : "no-cache"})).then(r => r.json());
 </script>
-<link rel="stylesheet" href="style.css?v=202612191907">
+<link rel="stylesheet" href="style.css?v=202612191944">
 </head>
 <body>
 <main id="app"><div class="boot" aria-label="Loading" role="status">
@@ -38,8 +39,8 @@ window.EARLY = {cat: fetch("data/catalogue.json", {cache: "no-cache"}).then(r =>
 <dialog id="reward" aria-label="Reward"></dialog>
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="game.js?v=202612191907"></script>
-<script src="lib.js?v=202612191907"></script>
-<script src="app.js?v=202612191907"></script>
+<script src="game.js?v=202612191944"></script>
+<script src="lib.js?v=202612191944"></script>
+<script src="app.js?v=202612191944"></script>
 </body>
 </html>

@@ -82,3 +82,16 @@ test("leftOf: whole runtime when not started, the rest when part-way", () => {
   assert.equal(L.leftOf(show, {s: "p", se: 2, ep: 0}, GAME.minutes), 300);   // season 1 done
   assert.equal(L.leftOf(show, {s: "p", se: 2, ep: 10}, GAME.minutes), 0);
 });
+
+test("epsOf counts only aired episodes", () => {
+  const real = GAME.today; GAME.today = () => "2027-01-01";
+  // Bluey-style trailing empty season
+  assert.deepEqual(L.epsOf({eps: [52, 52, 49, 0]}), [52, 52, 49]);
+  // season 9 announced (18 eps) but its first episode airs 6 Jan: not watchable yet
+  assert.deepEqual(L.epsOf({eps: [10, 10, 18], nx: "2027-01-06", nxs: 3, nxe: 1}), [10, 10]);
+  // mid-season: episode 8 airs next week, so 7 have aired
+  assert.deepEqual(L.epsOf({eps: [10, 10, 18], nx: "2027-01-06", nxs: 3, nxe: 8}), [10, 10, 7]);
+  // caught up on what's aired
+  assert.equal(L.upNext({eps: [10, 10, 18], nx: "2027-01-06", nxs: 3, nxe: 8}, {s: "p", se: 3, ep: 7}), null);
+  GAME.today = real;
+});

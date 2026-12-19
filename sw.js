@@ -1,6 +1,6 @@
 // Offline and fast reopen. Pages: network first, so a new version shows straight away.
 // Versioned scripts and styles: cache first (a new ?v= is a new file). Data: fresh when the network answers within 4 s, else the saved copy.
-const CACHE = "which-one-v3";
+const CACHE = "which-one-v4";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
@@ -20,11 +20,13 @@ async function networkFirst(req, e) {
 async function cacheFirst(req) {
   const c = await caches.open(CACHE), hit = await c.match(req);
   if (hit) return hit;
-  const r = await fetch(req);
+  let r;
+  try { r = await fetch(req); }
+  catch (e) { return (await c.match(req, {ignoreSearch: true})) || Response.error(); }   // offline after an update: the older copy beats a blank screen
   if (r.ok || r.type === "opaque") {
     c.put(req, r.clone());
     const u = new URL(req.url);                       // drop older ?v= copies of the same file
-    if (u.searchParams.has("v")) for (const k of await c.keys()) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) c.delete(k); }
+    if (u.searchParams.has("v") || u.searchParams.has("h")) for (const k of await c.keys()) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) c.delete(k); }
   }
   return r;
 }
@@ -45,6 +47,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   if (url.origin === location.origin) {
     if (req.mode === "navigate") return e.respondWith(networkFirst(req, e));
+    if (/\/data\//.test(url.pathname) && url.searchParams.has("h")) return e.respondWith(cacheFirst(req));   // content-hashed: unchanged until the hash changes
     if (/\/data\/|deals\.json$/.test(url.pathname)) return e.respondWith(freshOrSaved(req, e));
     if (/\.(js|css|png|json)$/.test(url.pathname)) return e.respondWith(cacheFirst(req));
     return;

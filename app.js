@@ -79,7 +79,8 @@ function migrate(p) {
   p.price ||= {};
   p.yearly ||= {};
   p.renew ||= {};
-  p.keep ||= {};                                   // service id -> the renewal date you chose to keep it through
+  p.keep ||= {};
+  p.ended ||= {};                                  // service id -> {d: cancelled on, until: paid up to}: recent rotation history                                   // service id -> the renewal date you chose to keep it through
   p.updSeen ||= [];                                // ids of updates already shown in the bell                                  // service id -> a billing date, from which the next renewal is stepped                                 // service id -> yearly amount, when paid yearly (p.price holds the monthly equivalent)
   p.subs ||= [];
   for (const id of p.owned) if (!p.subs.some(x => x.id === id && !x.b)) p.subs.push({id, a: GAME.today(), b: null});
@@ -96,9 +97,14 @@ function setOwned(p, id, on) {
     p.owned.push(id);
     const sameDay = p.subs.find(x => x.id === id && x.b === GAME.today());
     if (sameDay) sameDay.b = null; else if (!open) p.subs.push({id, a: GAME.today(), b: null});
+    delete p.renew[id]; delete p.keep[id]; delete p.ended[id];          // a new subscription bills from today
+    if (typeof C !== "undefined" && C?.months?.[0]?.s.id === id && !C.done) p.monthPick = {id, m: GAME.month(GAME.today()), d: GAME.today()};
   } else if (!on && p.owned.includes(id)) {
+    const until = nextRenewal(p, id);                                    // cancelling keeps it until the paid period ends
     p.owned = p.owned.filter(x => x !== id);
     if (open) { if (open.a === GAME.today()) p.subs = p.subs.filter(x => x !== open); else open.b = GAME.today(); }
+    p.ended[id] = {d: GAME.today(), until: until || GAME.today()};
+    delete p.renew[id]; delete p.keep[id];
   }
 }
 let saveWarned = false;
@@ -115,7 +121,13 @@ const key = t => t.t + t.i;
 const money = n => "$" + n.toFixed(2).replace(/\.00$/, "");
 const fmt = n => Math.round(n).toLocaleString("en-AU");
 const plural = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + "s")}`;
-const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const nm = t => t._n ??= norm(t.n);
+const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const squash = s => s.replace(/^(the|a|an) /, "").replace(/ /g, "");
+// Common shorthand people type for big titles.
+const ALIAS = {"lotr": "lord of the rings", "got": "game of thrones", "dr who": "doctor who", "the office us": "the office", "office us": "the office",
+  "himym": "how i met your mother", "b99": "brooklyn nine nine", "tlou": "the last of us", "hotd": "house of the dragon", "mash": "m a s h",
+  "gladiator 2": "gladiator ii", "fast and furious": "fast and the furious", "sw": "star wars", "bbt": "big bang theory", "tbbt": "the big bang theory"};
 const avatar = (p, cls = "") => `<span class="av ${cls}" style="--c:${AVATARS[p.colour % AVATARS.length]}" aria-hidden="true">${esc(p.name[0] || "?")}</span>`;
 const monthName = (offset = 0) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleString("en-AU", {month: "long"});
 const monthLabel = m => new Date(m + "-15").toLocaleString("en-AU", {month: "long", year: "numeric"});
@@ -126,10 +138,10 @@ window.imgIn = el => { el.classList.add("in"); SEEN_IMG.add(el.getAttribute("src
 const onl = src => SEEN_IMG.has(src) ? "" : ` onload="imgIn(this)"`;
 const inC = (src, cls) => (cls + (SEEN_IMG.has(src) ? " in" : "")).trim();
 const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${inC(src, cls)}" src="${src}" alt=""${onl(src)}>`;
-const backdrop = (path, cls = "") => { const src = `${BD}w780${path}`; return `<img decoding="async" class="${inC(src, cls)}" src="${src}" srcset="${src} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 390px, 60vw" alt=""${onl(src)}>`; };
+const backdrop = (path, cls = "") => { const src = `${BD}w780${path}`; return `<img decoding="async" class="${inC(src, cls)}" src="${src}" srcset="${src} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 260px, 60vw" alt=""${onl(src)}>`; };
 const runtime = t => t.t === "m" ? (t.rt ? `${Math.floor(t.rt / 60)}h ${t.rt % 60}m`.replace(/^0h /, "") : "")
   : [t.ss ? plural(t.ss, "season") : "", t.ep ? plural(t.ep, "episode") : "", t.ss ? (t.en ? "Ended" : "Ongoing") : ""].filter(Boolean).join(" · ");
-const stars = (r, cls = "") => `<span class="stars ${cls}" aria-label="${r} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r ? "on" : ""}">${icon("star")}</i>`).join("")}</span>`;
+const stars = (r, cls = "") => `<span class="stars ${cls}" role="img" aria-label="Rated ${r} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r ? "on" : ""}">${icon("star")}</i>`).join("")}</span>`;
 function ring(pct, size = 44, stroke = 5, col = "var(--gold)") {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
@@ -151,8 +163,9 @@ const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").
 const DAY = d => Math.round(new Date(d + "T12:00:00").getTime() / 864e5);
 const UNDAY = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function shareLink(p) {
-  const w = Object.entries(p.log).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
-  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, t: GAME.today(), k: p.kids ? 1 : 0})}`;
+  const w = Object.entries(p.log).filter(([, e]) => !(e.q && !e.r)).map(([k, e]) => [k, e.r || 0, e.s, e.se || 0, DAY(e.d).toString(36), e.q ? 1 : 0, e.ep || 0].join(".")).join(",");
+  return `${location.origin}${location.pathname}#share=${enc({v: 2, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list, w, t: GAME.today(), k: p.kids ? 1 : 0,
+    ...(p.monthPick ? {mp: p.monthPick} : {}), ...(Object.keys(p.ended || {}).length ? {en: p.ended} : {}), sb: p.subs.filter(x => !x.b)})}`;
 }
 function readLog(w) {
   const log = {};
@@ -214,9 +227,10 @@ async function init() {
   }
   try {
     const deals = fetch("deals.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({deals: []}));
-    const changes = fetch("data/changes.json", {cache: "no-cache"}).then(r => r.json()).catch(() => ({added: {}, left: {}}));
-    const top10 = fetch("data/top10.json", {cache: "no-cache"}).then(r => r.json()).catch(() => null);
-    DATA = await (window.EARLY?.cat?.catch(() => null) || Promise.resolve(null)) || await (await fetch("data/catalogue.json", {cache: "no-cache"})).json();
+    MANIFEST = await (window.EARLY?.man || fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null));
+    const changes = fetch(dataUrl("data/changes.json", "changes"), {cache: "no-cache"}).then(r => r.json()).catch(() => ({added: {}, left: {}}));
+    const top10 = fetch(dataUrl("data/top10.json", "top10"), {cache: "no-cache"}).then(r => r.json()).catch(() => null);
+    DATA = await (window.EARLY?.cat?.catch(() => null) || Promise.resolve(null)) || await (await fetch(dataUrl("data/catalogue.json", "catalogue"), {cache: "no-cache"})).json();
     DATA.deals = await deals;
     DATA.changes = await changes;
     DATA.top10 = await top10;
@@ -225,6 +239,10 @@ async function init() {
     return;
   }
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
+  { const seen = new Map(); for (const t of DATA.titles) { const n = norm(t.n); seen.set(n, (seen.get(n) || 0) + 1); }
+    DATA.dupName = n => (seen.get(n) || 0) > 1; }
+  for (const x of DATA.top10?.extra || []) if (x.k && x.n && !DATA.byKey.has(x.k))
+    DATA.byKey.set(x.k, {i: Number(x.k.slice(1)), t: x.k[0], n: x.n, y: x.y || null, g: [], r: null, v: 0, pop: 0, p: x.p || null, b: null, l: null, s: x.s || [], rb: x.rb ? 1 : 0, lite: 1});
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   DATA.paid = DATA.services.filter(s => !s.free);
   for (const p of S.profiles) { p.owned = p.owned.filter(id => DATA.svc[id]); p.subs = p.subs.filter(x => DATA.svc[x.id]); }
@@ -234,6 +252,7 @@ async function init() {
   DATA.newReleases = DATA.titles.filter(t => t.y >= THIS_YEAR - 1);
   // Each tab remembers how far down you were, like a phone app.
   addEventListener("hashchange", () => {
+    if (/^#(t|share)=/.test(location.hash)) return location.reload();
     if (app.dataset.mode !== "shell") return;
     if (!V.saved) V.scrolls[V.tab] = V.expanded ? 0 : scrollY;
     V.saved = false;
@@ -263,7 +282,7 @@ async function init() {
   // Start fetching a title's extras as a finger lands on it, so the sheet opens complete.
   route();
   const known = k => DATA.byKey.has(k);
-  if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k))) || (DATA.top10?.top || []).some(x => x.k && !known(x.k))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
+  if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k))) || (DATA.top10?.top || []).some(x => x.k && !DATA.byKey.has(x.k))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
 }
 const tabFromHash = () => TABS.some(t => "#" + t[0] === location.hash) ? location.hash.slice(1) : "home";
 function route() {
@@ -281,7 +300,7 @@ function route() {
   }
 }
 function wall() {
-  const posters = DATA.byVotes.filter(t => t.p).slice(0, 56);
+  const posters = DATA.byVotes.filter(t => t.p).slice(0, matchMedia("(max-width:600px)").matches ? 20 : 56);
   return `<div class="wall" aria-hidden="true">${posters.map(t => `<img src="${POSTER_SM}${t.p}" alt="">`).join("")}</div>`;
 }
 const brand = (sub = "") => `<span class="brand"><span class="logo"><i></i><i></i><i></i></span><span>Which one${sub ? `<small>${sub}</small>` : ""}</span></span>`;
@@ -306,11 +325,13 @@ function importScreen() {
   }
   const newR = existing ? Object.entries(log).filter(([k, e]) => e.r && !existing.log[k]?.r).length : 0;
   const newL = existing ? (x.l || []).filter(k => valid(k) && !existing.list.includes(k)).length : 0;
+  const nowPays = existing ? (x.o || []).filter(id => DATA.svc[id] && !DATA.svc[id].free && !existing.owned.includes(id)).map(id => DATA.svc[id].name) : [];
+  const stopped = existing ? existing.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free && !(x.o || []).includes(id)).map(id => DATA.svc[id].name) : [];
   const when = x.t ? new Date(x.t + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"}) : null;
   app.innerHTML = `<section class="gate">${wall()}${brand()}
     <h1><em>${esc(x.n)}</em> ${existing ? "sent you an update" : "sent you their picks"}</h1>
     <p class="lede">${existing
-      ? `${newR || newL ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their list` : ""].filter(Boolean).join(" and ")} since last time` : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
+      ? `${newR || newL || nowPays.length || stopped.length ? `${[newR ? plural(newR, "new rating") : "", newL ? `${plural(newL, "title")} added to their watchlist` : "", nowPays.length ? `now pays for ${esc(listJoin(nowPays))}` : "", stopped.length ? `stopped ${esc(listJoin(stopped))}` : ""].filter(Boolean).join(", ")} since last time` : "Nothing new since last time, but it's all up to date now"}${when ? ` (sent ${when})` : ""}.`
       : `${plural(listed, "title")} on their list${rated ? `, ${plural(rated, "rating")}` : ""}${genres.length ? `, and they like ${esc(genres.slice(0, 5).join(", "))}` : ""}.
       Add them and this guide plans for you both: which one streaming service to pay for each month, and what you'd both enjoy tonight.`}</p>
     <div class="row-btns"><button class="btn primary big" type="button" id="yes">${existing ? `Update ${esc(x.n)}` : `Add ${esc(x.n)}`}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
@@ -320,9 +341,13 @@ function importScreen() {
     if (!p) { p = migrate({id: x.id || "p" + Date.now().toString(36), colour: S.profiles.length}); S.profiles.push(p); }
     const arr = v => Array.isArray(v) ? v : [];
     Object.assign(p, {name: x.n.slice(0, 20), genres: x.g.filter(Number.isInteger), owned: arr(x.o).filter(id => DATA.svc[id]),
-      list: arr(x.l).filter(valid), setup: true, started: 1, shared: true, sharedOn: x.t || GAME.today(), kids: !!x.k});
+      list: arr(x.l).filter(valid), setup: true, started: 1, shared: true, sharedOn: x.t || GAME.today(), kids: !!x.k,
+      ...(x.mp?.id && DATA.svc[x.mp.id] ? {monthPick: x.mp} : {}), ...(x.en && typeof x.en === "object" ? {ended: x.en} : {}),
+      ...(Array.isArray(x.sb) ? {subs: x.sb.filter(y => y && DATA.svc[y.id] && /^\d{4}-\d\d-\d\d$/.test(y.a))} : {})});
+    p.updatedOn = GAME.today();
     if (x.v === 2) p.log = log;
     S.together = true; pendingShare = null; save(); route();
+    if (existing) setTimeout(() => note(`${x.n} updated`, "The plan now includes their latest"), 400);
   };
   $("#no").onclick = () => { pendingShare = null; route(); };
 }
@@ -359,7 +384,7 @@ function setup() {
     <div><p class="step">Genres you enjoy <span class="muted">· pick as many as you like</span></p>
       <div class="chips" id="genres">${DATA.genres.map((g, i) => `<button class="chip" type="button" data-g="${i}" aria-pressed="${p.genres.includes(i)}">${esc(g)}</button>`).join("")}</div></div>
     <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add</span></p>
-      <div class="chips" id="owned">${DATA.paid.map(s => `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div></div>
+      <div class="chips" id="owned">${DATA.paid.map(s => `${(o => o ? `<span class="chip had" style="--c:${s.color}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}<small>${esc(o.name)} has it</small></span>` : `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`)(S.profiles.find(o => o !== p && o.owned.includes(s.id)))}`).join("")}</div></div>
     <label class="kidsopt"><input type="checkbox" id="kids" ${p.kids ? "checked" : ""}><span><b>This is a kids' profile</b><small>Only G and PG titles, everywhere in the app, and when planning together with them.</small></span></label>
     <p class="muted small">Your ratings sharpen this over time: shows you love pull their genres up, ones you don't push them down.</p>
     ${S.profiles.length > 1 ? `<div class="row-btns"><button class="btn quiet" type="button" id="switch">Switch person</button></div>` : ""}
@@ -391,14 +416,21 @@ function context() {
   const ps = group();
   const w = new Array(DATA.genres.length).fill(0);
   for (const p of ps) GAME.tasteProfile(p, DATA).forEach(g => { w[g.i] += g.w; });
-  // Genres someone picked at setup stay liked: one low rating shouldn't undo a choice.
-  const liked = new Set([...w.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0), ...ps.flatMap(p => p.genres)]);
+  // Genres someone picked at setup stay liked: one low rating shouldn't undo a choice. Niche genres (anime and
+  // cartoons, kids' TV, reality) count only when picked or after three or more titles in them rated 4 or 5.
+  const NICHE = ["Animation", "Kids", "Reality"].map(n => DATA.genres.indexOf(n));
+  const loves = new Array(DATA.genres.length).fill(0);
+  for (const p of ps) for (const [k, e] of Object.entries(p.log)) if (e.r >= 4) DATA.byKey.get(k)?.g.forEach(g => loves[g]++);
+  const picked = new Set(ps.flatMap(p => p.genres));
+  const liked = new Set([...w.map((x, i) => x >= 2 && (!NICHE.includes(i) || loves[i] >= 3) ? i : -1).filter(i => i >= 0), ...picked]);
   const disliked = new Set(w.map((x, i) => x <= -3 ? i : -1).filter(i => i >= 0));
   const done = k => ps.every(p => p.log[k] || p.hidden.includes(k));
   const gone = new Set(ps.flatMap(p => [...Object.keys(p.log), ...p.hidden]).filter(done));
   return {ps, w, liked, disliked, gone, together: ps.length > 1,
     // Subscriptions belong to the household: a service either of you pays for is one you have.
-    list: new Set(ps.flatMap(p => p.list)), owned: new Set(S.profiles.flatMap(p => p.owned))};
+    list: new Set(ps.flatMap(p => p.list)), owned: new Set(S.profiles.flatMap(p => p.owned)),
+    // Services had in the last couple of months: the plan doesn't bring them straight back.
+    held: new Set(S.profiles.flatMap(p => Object.entries(p.ended || {}).filter(([, x]) => GAME.daysSince(x.until || x.d) <= 45).map(([id]) => id)))};
 }
 const coveredBy = (t, c) => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
 // null = not for you; otherwise higher is better.
@@ -426,8 +458,9 @@ function niche(t, c) {
   return false;
 }
 function scorer(c) {
-  const kids = kidsMode();
-  return t => {
+  if (c.sc) return c.sc;
+  const kids = kidsMode(), memo = new Map();
+  const f = t => {
     if (kids && !kidSafe(t)) return null;
     if (!kids && niche(t, c)) return null;
     const m = c.liked.size ? t.g.filter(g => c.liked.has(g)).length : 1;
@@ -436,6 +469,7 @@ function scorer(c) {
     const aff = t.g.reduce((s, g) => s + c.w[g], 0);
     return Math.min(m, 2) * 1.2 + (t.r || 6) * 0.7 + Math.log10(t.v + 10) * 0.9 + Math.log10(t.pop + 1) * 0.6 + Math.max(-3, Math.min(6, aff)) * 0.15;
   };
+  return c.sc = t => { let v = memo.get(t); if (v === undefined) memo.set(t, v = f(t)); return v; };
 }
 
 function compute() {
@@ -444,30 +478,32 @@ function compute() {
   const per = DATA.services.map(s => ({s, owned: c.owned.has(s.id), match: [], fresh: [], good: 0, listed: 0}));
   const idx = Object.fromEntries(per.map(r => [r.s.id, r]));
   const scored = [];
+  const covS = new Map();
   for (const t of DATA.titles) {
     const k = key(t);
     if (c.gone.has(k)) continue;
     const sc = score(t), inList = c.list.has(k), cov = coveredBy(t, c);
-    if (sc !== null) scored.push([sc, t]);
+    if (sc !== null) scored.push([sc, t]), covS.set(t, cov);
+    if (inList) for (const sid of t.s) { const r = idx[sid]; if (r && (r.s.free || r.owned || !cov)) r.listed++; }
+  }
+  scored.sort((a, b) => b[0] - a[0]);
+  for (const [, t] of scored) {
+    if (!typed(t)) continue;
+    const cov = covS.get(t);
     for (const sid of t.s) {
       const r = idx[sid]; if (!r) continue;
       const earns = r.s.free || r.owned || !cov;
-      if (inList && earns) r.listed++;
-      if (sc !== null && typed(t)) {
-        r.match.push([sc, t]);
-        if (earns) r.fresh.push([sc, t]);
-        if ((DATA.sample || t.r >= 7) && earns) r.good++;
-      }
+      r.match.push(t);
+      if (earns) { r.fresh.push(t); if (DATA.sample || t.r >= 7) r.good++; }
     }
   }
-  for (const r of per) { r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]); r.fresh = r.fresh.sort((a, b) => b[0] - a[0]).map(x => x[1]); }
-  scored.sort((a, b) => b[0] - a[0]);
   const weight = r => r.listed * 5 + r.good;
   const rank = (a, b) => weight(b) - weight(a);
-  // Subscribed to this month's pick already? Then this month is sorted and the plan starts next month.
-  const thisM = GAME.month(GAME.today());
-  const done = S.profiles.map(p => p.monthPick).find(x => x && x.m === thisM && c.owned.has(x.id) && DATA.svc[x.id]) || null;
-  const pl = plan(c), months = pl.map(m => ({...m, mo: m.m + (done ? 1 : 0)}));
+  // The service you're on for this stretch (the last pick you subscribed to) lasts until its renewal, even if
+  // cancelled already; the plan starts in the month you switch.
+  const done = activePick(c);
+  const from = done ? Math.max(0, monthsAhead(done.until)) : 0;
+  const pl = plan(c, 3, 1, from), months = pl.map(m => ({...m, mo: m.m + from}));
   months.cands = pl.cands;
   const toAdd = per.filter(r => !r.s.free && !r.owned).sort(rank);
   const pickR = months[0] ? toAdd.find(r => r.s === months[0].s) : null;
@@ -477,25 +513,44 @@ function compute() {
     game: GAME.summary(me(), DATA, {others: os}), others: os};
 }
 
+const monthsAhead = d => { const x = new Date(d + "T12:00"), n = new Date(GAME.today() + "T12:00"); return (x.getFullYear() - n.getFullYear()) * 12 + x.getMonth() - n.getMonth(); };
+// The pick you're on now: the newest one subscribed to, while it's paid up (owned and renewing, or cancelled
+// but not yet run out).
+function activePick(c) {
+  const x = S.profiles.map(p => p.monthPick).filter(Boolean).sort((a, b) => (b.d || b.m).localeCompare(a.d || a.m))[0];
+  if (!x || !DATA.svc[x.id]) return null;
+  if (c.owned.has(x.id)) {
+    const owner = S.profiles.find(o => o.owned.includes(x.id) && o.subs.some(y => y.id === x.id && !y.b)) || S.profiles.find(o => o.owned.includes(x.id));
+    const r = nextRenewal(owner, x.id);
+    return r ? {id: x.id, until: r, owner, live: true} : null;
+  }
+  const end = S.profiles.map(o => o.ended?.[x.id]).filter(Boolean).sort((a, b) => b.d.localeCompare(a.d))[0];
+  return end?.until && end.until > GAME.today() ? {id: x.id, until: end.until, live: false} : null;
+}
+
 // Greedy month-by-month plan: each month, the service with the most unwatched value you can't get elsewhere.
 // A new season of a show you've watched or listed counts big in the month it premieres, so the plan times
 // a service to its returning shows.
-function plan(c, n = 3, k = 1) {
+function plan(c, n = 3, k = 1, from = 0) {
+  // `from`: how many months ahead the first planned month is (1 when this month is already sorted).
   const sc = scorer(c), pool = new Map();
-  const going = new Set(c.ps.flatMap(p => Object.entries(p.log).filter(([, e]) => e.s === "p").map(([k]) => k)));
+  const goingBy = new Map();
+  for (const p of c.ps) for (const [k, e] of Object.entries(p.log)) if (e.s === "p") goingBy.set(k, [...(goingBy.get(k) || []), p]);
   for (const t of DATA.titles) {
     const k = key(t);
     if (coveredBy(t, c) || !okForGroup(t)) continue;
-    if (going.has(k)) pool.set(k, {t, w: 25, kind: "going"});
+    const q = t.ir || t.r || 0;
+    if (goingBy.has(k)) pool.set(k, {t, kind: "going", q});
     else if (c.gone.has(k)) continue;
-    else if (c.list.has(k)) pool.set(k, {t, w: 25, kind: "listed"});
-    else if (sc(t) !== null && (t.ir || t.r) >= 7) pool.set(k, {t, w: 1, kind: "more"});
+    else if (c.list.has(k)) pool.set(k, {t, kind: "listed", q});
+    else if (sc(t) !== null && q >= 7) pool.set(k, {t, kind: "more", q});
   }
-  const now = new Date(), mIdx = d => { const x = new Date(d + "T12:00"); return (x.getFullYear() - now.getFullYear()) * 12 + x.getMonth() - now.getMonth(); };
-  const followed = new Set(c.ps.flatMap(p => [...Object.entries(p.log).filter(([, e]) => e.s === "p" || (e.s === "w" && e.r !== 1 && e.r !== 2)).map(([k]) => k), ...p.list]));
-  const back = DATA.titles.filter(t => t.t === "s" && t.nx && t.nxe === 1 && followed.has(key(t)) && !coveredBy(t, c) && okForGroup(t) && mIdx(t.nx) >= 0 && mIdx(t.nx) < n)
-    .map(t => ({t, m: mIdx(t.nx)}));
-  const fan = t => Math.max(0, ...c.ps.map(p => p.log[key(t)]?.r || (p.list.includes(key(t)) ? 3 : 0)));
+  const mIdx = d => monthsAhead(d) - from;
+  // Shows you're watching, rated 4 or 5, or listed: a new season counts in the month after it starts (enough out to binge).
+  const followed = new Set(c.ps.flatMap(p => [...Object.entries(p.log).filter(([, e]) => e.s === "p" || e.r >= 4).map(([k]) => k), ...p.list]));
+  const back = DATA.titles.filter(t => t.t === "s" && t.nx && t.nxe === 1 && followed.has(key(t)) && !coveredBy(t, c) && okForGroup(t))
+    .map(t => ({t, m: mIdx(t.nx) + 1})).filter(b => b.m >= 0 && b.m < n);
+  const fan = t => c.ps.some(p => p.log[key(t)]?.s === "p" || p.log[key(t)]?.r === 5) ? 100 : 70;
   const price = s => Math.max(5, s.from || 12);
   const out = [];
   const options = DATA.paid.filter(s => !c.owned.has(s.id));
@@ -504,19 +559,25 @@ function plan(c, n = 3, k = 1) {
     for (const s of options) {
       const ret = back.filter(b => b.m === m && b.t.s.includes(s.id)).sort((a, b) => fan(b.t) - fan(a.t) || b.t.pop - a.t.pop);
       if (out.some(o => o.s === s && o.m === m)) continue;
-      if (out.some(o => o.s === s) && !ret.length) continue;
-      let w = 0, listed = 0, more = 0, goingN = 0;
-      for (const x of pool.values()) if (x.t.s.includes(s.id)) { w += x.w; x.kind === "going" ? goingN++ : x.kind === "listed" ? listed++ : more++; }
-      w += ret.reduce((a, b) => a + 1000 * (1 + fan(b.t)), 0);
-      // Weighed against price, gently: a $35 service needs about twice the reasons of a $10 one.
-      if (w) cands.push({s, w, listed, more, going: goingN, back: ret.map(b => b.t), m, val: w / Math.sqrt(price(s) / 10)});
+      if (!ret.length && out.some(o => o.s === s && m - o.m <= 2)) continue;          // a gap before a service comes round again
+      const goingHere = [];
+      let listed = 0, more = 0;
+      for (const x of pool.values()) if (x.t.s.includes(s.id)) { if (x.kind === "going") goingHere.push(x.t); else if (x.kind === "listed") listed++; else more++; }
+      if (c.held.has(s.id) && !ret.length && !goingHere.length) continue;              // just had it: not straight back
+      // Your lists and shows in progress decide it; the rest of the catalogue counts with diminishing returns,
+      // so a huge library can't outvote five titles you actually want.
+      const w = 25 * (listed + goingHere.length) + 8 * Math.sqrt(more) + ret.reduce((a, b) => a + fan(b.t), 0);
+      if (w) cands.push({s, w, listed, more, going: goingHere.length, goingT: goingHere, back: ret.map(b => b.t), m, val: w / Math.sqrt(price(s) / 10)});
     }
     cands.sort((a, b) => b.val - a.val);
-    if (!cands.length) break;
+    if (!cands.length || (m > 0 && cands[0].w < 30)) break;                            // nothing worth paying for: stop
     if (m === 0 && j === 0) out.cands = cands;
     const best = cands[0];
     out.push(best);
-    for (const [key_, x] of pool) if (x.t.s.includes(best.s.id)) pool.delete(key_);
+    // Remove what that month covers: your titles on it and about a month's worth of the rest (the best 40).
+    const here = [...pool].filter(([, x]) => x.t.s.includes(best.s.id));
+    for (const [key_, x] of here) if (x.kind !== "more") pool.delete(key_);
+    here.filter(([, x]) => x.kind === "more").sort((a, b) => b[1].q - a[1].q).slice(0, 40).forEach(([key_]) => pool.delete(key_));
   }
   return out;
 }
@@ -524,8 +585,16 @@ function plan(c, n = 3, k = 1) {
 // "2 you're part-way through, 3 on your watchlist and 140 more well-rated titles you can't get on what you have now"
 function reasons(m, long) {
   const c = C?.c, lists = c?.together ? "your watchlists" : "your watchlist";
-  const parts = [m.going ? `<b>${m.going}</b> you're part-way through` : "", m.listed ? `<b>${m.listed}</b> on ${lists}` : ""].filter(Boolean);
-  const more = m.more ? `<b>${fmt(m.more)}</b> ${parts.length ? "more " : ""}well-rated title${m.more === 1 ? "" : "s"} for your taste` : "";
+  const goingTxt = () => {
+    if (!m.going) return "";
+    if (!c?.together) return `<b>${m.going}</b> you're part-way through`;
+    const names = [...new Set((m.goingT || []).flatMap(t => c.ps.filter(p => p.log[key(t)]?.s === "p").map(p => p === me() ? "you" : p.name)))];
+    const t0 = m.goingT?.[0];
+    return names.length === 1 && names[0] !== "you" ? `${esc(names[0])} is part-way through <b>${esc(t0?.n || "")}</b>${m.going > 1 ? ` and ${m.going - 1} more` : ""}` : `<b>${m.going}</b> ${names.length > 1 ? "you're both" : "you're"} part-way through`;
+  };
+  const parts = [goingTxt(), m.listed ? `<b>${m.listed}</b> on ${lists}` : ""].filter(Boolean);
+  const taste = c?.liked?.size ? " for your taste" : "";
+  const more = m.more ? `<b>${fmt(m.more)}</b> ${parts.length ? "more " : ""}well-rated title${m.more === 1 ? "" : "s"}${taste}` : "";
   if (!long) return [...parts, more].filter(Boolean).join(", ").replace(/<\/?b>/g, "");
   return (parts.length && more ? parts.join(", ") + " and " + more : parts.join(" and ") || more) + " you can't get on what you have now";
 }
@@ -536,6 +605,7 @@ function snapshot() { const s = GAME.summary(me(), DATA, {others: others()}); re
 // During Quick rate they are held in `session` and shown once when the deck closes.
 let session = null;
 function act(fn, label, undo) {
+  if (undoEl) { undoEl.remove(); undoEl = null; }
   const before = snapshot();
   const saved = undo ? JSON.stringify(me()) : null;
   fn(me());
@@ -598,7 +668,7 @@ function shell() {
 let C;
 const railKey = r => { const sec = r.closest("section,.sbody,.together,[id]"); return (sec?.id || sec?.querySelector("h2,h3")?.textContent || "") + "|" + [...(sec || document).querySelectorAll(".rail")].indexOf(r); };
 function renderView(keepScroll) {
-  const y = scrollY;
+  const y = scrollY, fk = keepScroll && app.contains(document.activeElement) ? focusKey(document.activeElement) : null;
   const rails = keepScroll ? new Map([...document.querySelectorAll("#view .rail")].filter(r => r.scrollLeft).map(r => [railKey(r), r.scrollLeft])) : null;
   C = compute();
   const p = me(), g = C.game;
@@ -606,7 +676,7 @@ function renderView(keepScroll) {
   $("#bar").innerHTML = `${brand()}
     <span class="bar-r">
       <button class="bell${unread ? " on" : ""}" type="button" data-act="updates" aria-label="Updates${unread ? `, ${unread} new` : ""}">${icon("bell")}${unread ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</button>
-      ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}" aria-label="${S.together ? "Planning for both of you. Tap to plan just for you" : "Planning just for you. Tap to plan for both of you"}">${icon(S.together ? "users" : "user")}<span>${S.together ? "For both" : "Just me"}</span></button>` : ""}
+      ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}">${icon(S.together ? "users" : "user")}<span>For both</span></button>` : ""}
       <button class="avbtn" type="button" data-act="profile" aria-label="${esc(p.name)}'s profile">${avatar(p, "sm")}</button>
     </span>`;
   $("#tabs").innerHTML = TABS.map(([id, label, ic]) => `<a href="#${id}" class="${V.tab === id ? "on" : ""}" ${V.tab === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "shelf" && p.list.length ? `<i class="dot">${p.list.length > 99 ? "99+" : p.list.length}</i>` : ""}</a>`).join("");
@@ -624,6 +694,7 @@ function renderView(keepScroll) {
     if (V.tab === "shelf") $("#upcal")?.addEventListener("click", upcomingCalendar);
   }
   if (keepScroll) {
+    refocus(app, fk);
     scrollTo(0, y);
     if (rails.size) $$("#view .rail").forEach(r => { const x = rails.get(railKey(r)); if (x) r.scrollLeft = x; });
   } else view.classList.remove("enter"), void view.offsetWidth, view.classList.add("enter");
@@ -652,7 +723,7 @@ function quickActions(k) {
       ["watched", "check", e?.s === "w" ? "Watched" : "I've seen it", e?.s === "w"], ["hidden", "x", hid ? "Hidden" : "Not for me", hid]];
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="qa-head">${t.p ? img(POSTER_SM + t.p, "", true) : ""}<div><b>${esc(t.n)}</b><span class="muted">${[t.y, t.t === "s" ? "Series" : "Film", t.s[0] ? DATA.svc[t.s[0]]?.name : "Not streaming"].filter(Boolean).join(" · ")}</span></div></div>
-      ${e?.s === "w" || e?.s === "p" ? `<div class="qa-stars" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}" aria-pressed="${(e.r || 0) >= n}">${icon("star")}</button>`).join("")}</div>` : ""}
+      ${e?.s === "w" || e?.s === "p" ? `<div class="qa-stars" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}" aria-pressed="${(e.r || 0) === n}">${icon("star")}</button>`).join("")}</div>` : ""}
       ${e?.s === "p" && upNext(t, e) ? (nx => `<button class="btn primary qa-ep" type="button" data-qep>${icon("check")}Watched S${nx.se} E${nx.ep}</button>`)(upNext(t, e)) : ""}
       <div class="qa-list">${sts.map(([st, ic, label, onNow]) => `<button type="button" data-st="${st}" aria-pressed="${!!onNow}">${icon(ic)}<span>${label}</span>${onNow ? icon("check", "tick") : ""}</button>`).join("")}
         <button type="button" data-more>${icon(t.t === "s" ? "tv" : "film")}<span>Open details</span>${icon("chev")}</button></div>`, "mini");
@@ -684,18 +755,30 @@ function globalClick(e) {
   if (!a) return;
   const arg = a.dataset.arg;
   switch (a.dataset.act) {
-    case "together": S.together = !S.together; save(); V.expanded = null; renderView(); break;
+    case "together": S.together = !S.together; save(); V.expanded = null; renderView(true); note(S.together ? "Planning for both of you" : "Planning just for you", ""); break;
     case "profile": profileSheet(); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
     case "why": whySheet(); break;
-    case "subscribed": { const p = me(); setOwned(p, arg, true); p.monthPick = {id: arg, m: GAME.month(GAME.today())}; save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "You're set for " + monthName()); break; }
+    case "subscribed": {
+      const sv = DATA.svc[arg], hadIt = S.profiles.some(o => o.subs.some(x => x.id === arg));
+      act(p => { setOwned(p, arg, true); p.monthPick = {id: arg, m: GAME.month(GAME.today()), d: GAME.today()}; }, null, `${sv.name} is on your bill`);
+      renderView(); scrollTo(0, 0);
+      if (sv.trial && !hadIt) trialSheet(arg); else nudgePartner(`You're on ${sv.name}`);
+      break; }
+    case "trial": { const [id, days] = arg.split("|"); const p = me(); const d = new Date(GAME.today() + "T12:00"); d.setDate(d.getDate() + Number(days));
+      if (Number(days)) { p.renew[id] = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; (p.trials ||= {})[id] = p.renew[id]; }
+      save(); sheet.close(); refresh(); nudgePartner(Number(days) ? `Free until ${shortDate(p.renew[id])}` : `You're on ${DATA.svc[id].name}`); break; }
+    case "tellpartner": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.focus(); }, 60); break;
     case "compare": compareSheet(arg || null); break;
+    case "nextep": { const t = DATA.byKey.get(arg), nx = upNext(t, me().log[arg]);
+      act(p2 => bumpEpisode(p2, arg, t, 1), t.n, nx ? `${t.n}: S${nx.se} E${nx.ep} watched` : null); break; }
     case "keep": { const [id, r] = arg.split("|"); act(p => { p.keep[id] = r; }, null, `Keeping ${DATA.svc[id].name}`); break; }
     case "remind": remindCancel(me(), arg); break;
-    case "hww": { const [k, r] = arg.split("|"); const n = Number(r);
-      for (const q of group()) { if (q.tonight?.k === k) delete q.tonight; if (n) { q.log[k] = {s: "w", r: q === me() ? n : q.log[k]?.r || 0, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } }
-      save(); renderView(true); if (n) note("Thanks", group().length > 1 ? "Marked watched for you both" : "Marked watched"); break; }
+    case "hww": { const [k, r] = arg.split("|"); const n = Number(r), t = DATA.byKey.get(k);
+      for (const q of group()) if (q !== me()) { if (q.tonight?.k === k) delete q.tonight; if (n && !q.log[k]) { q.log[k] = {s: "w", r: 0, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } }
+      act(q => { delete q.tonight; if (n) { q.log[k] = {...(q.log[k] || {}), s: "w", r: n, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } }, t?.n, n ? `Rated ${t?.n || "it"}` : "Skipped");
+      break; }
     case "startdone": me().startDone = 1; save(); renderView(true); break;
     case "toprow": document.querySelector("#toppicks")?.scrollIntoView({behavior: "smooth", block: "start"}); break;
     case "sendpicks": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.classList.add("glow"); }, 60); break;
@@ -706,8 +789,8 @@ function globalClick(e) {
     case "install": installEvt?.prompt(); installEvt = null; break;
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
     case "quick": quickRate(true); break;
-    case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") { V.scrolls[V.tab] = scrollY; V.tab = "home"; history.pushState(null, "", "#home"); } renderView(); scrollTo(0, 0); break;
-    case "back": { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); break; }
+    case "all": history.pushState({svc: arg}, ""); V.expanded = arg; V.shown = 60; if (V.tab !== "home") { V.scrolls[V.tab] = scrollY; V.tab = "home"; history.pushState(null, "", "#home"); } renderView(); scrollTo(0, 0); break;
+    case "back": { if (history.state?.svc) history.back(); else { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); } break; }
     case "more": V.shown += 60; renderView(true); break;
     case "type": V.type = arg; V.shown = 60; renderView(true); break;
     case "shelf": V.shelf = arg; renderView(true); break;
@@ -719,28 +802,32 @@ function globalClick(e) {
 /* ============================== cards and rows ============================== */
 function card(t, o = {}) {
   const k = key(t), p = me(), e = p.log[k];
-  const first = DATA.svc[t.s.find(id => p.owned.includes(id)) || t.s[0]];
-  const flag = e?.s === "w" ? `<span class="flag done">${icon("check")}</span>` : p.list.includes(k) ? `<span class="flag">${icon("bookmark")}</span>` : isNew(t) ? `<span class="flag new">New</span>` : "";
+  const own = id => (C?.c?.owned || new Set(p.owned)).has(id);
+  const first = DATA.svc[t.s.find(own) || t.s.find(id => DATA.svc[id]?.free) || t.s[0]];
+  const flag = e?.s === "w" ? `<span class="flag done">${icon("check")}<span class="sr">Watched. </span></span>` : p.list.includes(k) ? `<span class="flag">${icon("bookmark")}<span class="sr">On watchlist. </span></span>` : isNew(t) ? `<span class="flag new">New</span>` : "";
   const pr = e?.s === "p" ? progressOf(t, e) : null;
   const prog = e?.s === "p" ? `<span class="prog"><i style="width:${pr ? Math.max(3, pr.pct * 100) : t.ss ? Math.min(100, ((e.se || 1) - .5) / t.ss * 100) : 50}%"></i></span>` : "";
   const nx = e?.s === "p" ? upNext(t, e) : null;
   const air = o.air !== false ? airing(t) : null;
-  const sub = o.note ? `<span class="cm note">${esc(o.note)}</span>` : e?.r ? stars(e.r, "sm") : e?.s === "p" ? (air && air.n <= 7 ? `<span class="cm note">${esc(air.short)}</span>` : null) ||  `<span class="cm">${nx ? `Up next S${nx.se} E${nx.ep}` : pr ? "All caught up" : `Season ${e.se || 1}${t.ss ? ` of ${t.ss}` : ""}`}</span>`
-    : `<span class="cm">${t.y || ""}${t.ir ? `<span class="dotsep"></span><span class="imdb">IMDb</span>${t.ir.toFixed(1)}` : t.r ? `<span class="dotsep"></span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>`;
-  const where = o.services === false ? "" : first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>`
+  const sub = o.note ? `<span class="cm note">${esc(o.note)}</span>` : e?.r ? stars(e.r, "sm") : e?.s === "p" ? (air && air.n <= 7 ? `<span class="cm note">${esc(air.short)}</span>` : null) ||  `<span class="cm">${nx ? `Up next S${nx.se} E${nx.ep}` : pr ? (air ? `Caught up · ${esc(air.short)}` : "All caught up") : `Season ${e.se || 1}${t.ss ? ` of ${t.ss}` : ""}`}</span>`
+    : `<span class="cm">${t.y || ""}${t.ir ? `<span class="dotsep"></span><span class="imdb">IMDb</span>${t.ir.toFixed(1)}` : t.r ? `<span class="dotsep"></span><span class="star" aria-hidden="true">★</span><span class="sr">TMDB </span>${t.r.toFixed(1)}` : ""}</span>`;
+  const where = o.services === false ? "" : o.next && first && !own(first.id) && !first.free ? `<span class="on1 off">Not on your services</span>`
+    : first ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>`
     : `<span class="on1 off">${t.rb ? "Rent or buy only" : "Not streaming"}</span>`;
   return `<button class="card" type="button" data-open="${k}">
-    <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${o.rank ? `<span class="rank">${o.rank}</span>` : ""}${flag}${prog}</span>
-    <span class="cn">${esc(t.n)}</span>${sub}${where}
+    <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${o.rank ? `<span class="rank"><span class="sr">Number </span>${o.rank}</span>` : ""}${flag}${prog}</span>
+    <span class="cn">${esc(t.n)}${t.oc === "AU" && DATA.dupName?.(nm(t)) ? ` <small class="au">Australian</small>` : ""}</span>${sub}${where}
   </button>`;
 }
-function row({id, eyebrow, gold, title, sub, items, all, allLabel, sw, big, services, rank, note}) {
+function row({id, eyebrow, gold, title, sub, items, all, allLabel, sw, big, services, rank, note, next}) {
   if (!items.length) return "";
   return `<section class="row"${id ? ` id="${id}"` : ""}>
     <div class="rh"><div>${eyebrow ? `<span class="eyebrow${gold ? " gold" : ""}">${eyebrow}</span>` : ""}<h2>${sw ? `<span class="sw" style="--c:${sw}"></span>` : ""}${title}</h2></div>
       ${all ? `<button class="textlink" type="button" data-act="all" data-arg="${all}">${allLabel || "See all"}${icon("chev")}</button>` : ""}</div>
     ${sub ? `<p class="rsub">${sub}</p>` : ""}
-    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: Array.isArray(rank) ? rank[i] : rank ? i + 1 : 0, note: note ? note(t) : null})).join("")}</div>
+    <div class="rail${big ? " big" : ""}">${items.map((t, i) => { const c_ = card(t, {services, rank: Array.isArray(rank) ? rank[i] : rank ? i + 1 : 0, note: note ? note(t) : null, next});
+      const e = next && me().log[key(t)], nx = e && t.t === "s" ? upNext(t, e) : null;
+      return nx ? `<div class="cw">${c_}<button class="cw-next" type="button" data-act="nextep" data-arg="${key(t)}" aria-label="Mark ${esc(t.n)} season ${nx.se} episode ${nx.ep} watched">${icon("check")}S${nx.se} E${nx.ep}</button></div>` : c_; }).join("")}</div>
   </section>`;
 }
 const typeSeg = () => `<div class="seg" role="group" aria-label="Show">${[["all", "All"], ["m", "Films"], ["s", "Series"]].map(([v, l]) => `<button type="button" data-act="type" data-arg="${v}" aria-pressed="${V.type === v}">${l}</button>`).join("")}</div>`;
@@ -756,34 +843,36 @@ function vHome() {
 
   // The household's monthly bill: every paid service anyone here pays for, once.
   const hhBill = [...c.owned].filter(id => DATA.svc[id] && !DATA.svc[id].free).reduce((t, id) => t + GAME.priceOf(S.profiles.find(x => x.owned.includes(id)) || p, DATA, id), 0);
-  const nextList = ms => ms.length ? `<ol class="next">${ms.map(m => `<li style="--c:${m.s.color}"><span>${m.mo === 0 ? "This month" : "Then in " + monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : reasons(m)}</span></li>`).join("")}</ol>` : "";
+  const nextList = ms => ms.length ? `<ol class="next">${ms.map(m => `<li style="--c:${m.s.color}"><span>${m.mo === 0 ? "This month" : "Then in " + monthName(m.mo)}</span><b>${esc(m.s.name)}</b><span>${m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} (from ${shortDate(m.back[0].nx)})` : reasons(m)}</span></li>`).join("")}</ol>` : "";
   let hero;
   const doneS = C.done && DATA.svc[C.done.id];
   if (doneS) {
-    const owner = S.profiles.find(x => x.owned.includes(doneS.id)) || p, r = nextRenewal(owner, doneS.id);
+    const until = C.done.until, n = daysTo(until), next = months[0];
     const bdT = C.per.find(x => x.s === doneS)?.match.find(t => t.b);
-    hero = `<article class="rec" style="--c:${doneS.color}">
+    hero = `<article class="rec compact" style="--c:${doneS.color}">
       <div class="rec-art">${bdT ? backdrop(bdT.b, "bd") : ""}${bdT ? `<span class="rec-cap">${esc(bdT.n)}</span>` : ""}</div>
       <div class="rec-body">
-        <span class="eyebrow gold">${monthName()} is sorted ${icon("check")}</span>
-        <h1 class="rec-name">${esc(doneS.name)}</h1>
-        <p class="rec-why">You're on ${esc(doneS.name)} this month.${r ? ` It renews ${shortDate(r)}: cancel before then${months[0] ? ` and switch to <b>${esc(months[0].s.name)}</b>` : ""}.` : months[0] ? ` Next month: <b>${esc(months[0].s.name)}</b>.` : ""}</p>
-        <div class="rec-row"><button class="btn primary" type="button" data-act="all" data-arg="${doneS.id}">See what's on${icon("chev")}</button></div>
-        ${nextList(months)}
+        <span class="eyebrow gold">Sorted ${icon("check")} you're on</span>
+        <h1 class="rec-name"><span class="sr">This month's service: </span>${esc(doneS.name)}</h1>
+        <p class="rec-why">${!C.done.live ? `Cancelled: you keep it until ${shortDate(until)}.` : C.done.owner?.trials?.[doneS.id] === until ? `Free trial until ${shortDate(until)}: cancel before then to pay nothing.` : `Until ${shortDate(until)}, when it renews.`}${next ? ` Then switch to <b>${esc(next.s.name)}</b>: ${reasons(next, true)}.` : ""}${next ? ` <button class="why" type="button" data-act="why">Why ${esc(next.s.name)}?</button>` : ""}</p>
+        <div class="rec-row"><button class="btn primary" type="button" data-act="all" data-arg="${doneS.id}">See what's on ${esc(doneS.name)}${icon("chev")}</button></div>
+        ${next && n <= 5 ? `<button class="rec-sub" type="button" data-act="subscribed" data-arg="${next.s.id}">${icon("check")}I've switched to ${esc(next.s.name)}</button>` : ""}
+        ${nextList(months.slice(1))}
       </div></article>`;
   } else if (pickR && months[0]) {
     const m0 = months[0], s = m0.s, bd = pickR.fresh.find(t => t.b), art = pickR.fresh.filter(t => t.p);
     const total = months.reduce((a, m) => a + (m.s.from || 0), 0);
+    const hadIt = S.profiles.some(o => o.subs.some(x => x.id === s.id));
     hero = `<article class="rec" style="--c:${s.color}">
       <div class="rec-art">${bd ? backdrop(bd.b, "bd") : `<div class="fan">${art.slice(0, 3).map(t => img(POSTER + t.p, "", true)).join("")}</div>`}
         ${bd ? `<span class="rec-cap">${esc(bd.n)}</span>` : ""}</div>
       <div class="rec-body">
         <span class="eyebrow gold">This month's service${c.together ? `, for ${who}` : ""}</span>
-        <h1 class="rec-name">${esc(s.name)}</h1>
-        <p class="rec-why">${reasons(m0, true)}.${m0.back?.length ? ` Plus <b>${esc(m0.back[0].n)}</b> season ${m0.back[0].nxs} starts ${shortDate(m0.back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
-        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.plans?.[0]?.n && /ads/i.test(s.plans[0].n) ? " with ads" : ""}${s.trial ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
+        <h1 class="rec-name"><span class="sr">This month's service: </span>${esc(s.name)}</h1>
+        <p class="rec-why">${reasons(m0, true)}.${m0.back?.length ? ` Plus <b>${esc(m0.back[0].n)}</b> season ${m0.back[0].nxs}, which started ${shortDate(m0.back[0].nx)}.` : ""} <button class="why" type="button" data-act="why">Why ${esc(s.name)}?</button></p>
+        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month${s.plans?.[0]?.n && /ads/i.test(s.plans[0].n) ? " with ads" : ""}${s.trial && !hadIt ? ` · ${s.trial}-day free trial` : ""}</small></span><button class="btn primary" type="button" data-act="all" data-arg="${s.id}">See what's on${icon("chev")}</button></div>
         <button class="rec-sub" type="button" data-act="subscribed" data-arg="${s.id}">${icon("check")}I've subscribed to ${esc(s.name)}</button>
-        ${months.length > 1 ? nextList(months.slice(1)) + `<p class="rec-foot">${money(total)} over ${months.length} months, one service at a time${hhBill ? `, on top of the ${money(hhBill)} a month you already pay` : ""}.</p>` : ""}
+        ${months.length > 1 ? nextList(months.slice(1)) + `<p class="rec-foot">${money(total)} over ${months.length} months, one service at a time${hhBill ? `, on top of the ${money(hhBill)} a month ${S.profiles.length > 1 ? "you both" : "you"} already pay` : ""}.</p>` : ""}
       </div></article>`;
   } else {
     hero = `<article class="rec solo"><div class="rec-body"><span class="eyebrow gold">This month</span><h1 class="rec-name" style="--c:var(--ink)">${toAdd.length ? "Nothing yet" : "You're covered"}</h1>
@@ -800,7 +889,11 @@ function vHome() {
   const mine = k => group().some(x => x.list.includes(k) || (x.log[k] && x.log[k].r !== 1 && x.log[k].r !== 2));
   const comingBack = DATA.titles.filter(t => { const a = airing(t); return okForGroup(t) && a && a.premiere && a.n >= -6 && a.n <= 60 && typed(t) && (mine(key(t)) || (t.v >= 150 && C.score(t) !== null)); })
     .sort((a, b) => (mine(key(b)) - mine(key(a))) || a.nx.localeCompare(b.nx)).slice(0, 24);
-  const watching = Object.entries(p.log).filter(([, e]) => e.s === "p").sort((a, b) => b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(Boolean);
+  // Shows you can watch now with an episode waiting come first, then caught-up ones, then ones not on your services.
+  const canWatch = t => t.s.some(id => c.owned.has(id) || DATA.svc[id]?.free);
+  const watching = Object.entries(p.log).filter(([, e]) => e.s === "p").map(([k, e]) => ({t: DATA.byKey.get(k), e})).filter(x => x.t)
+    .map(x => ({...x, rank: (canWatch(x.t) ? 0 : 2) + (x.t.t === "s" && !upNext(x.t, x.e) ? 1 : 0)}))
+    .sort((a, b) => a.rank - b.rank || b.e.d.localeCompare(a.e.d)).map(x => x.t);
 
   const loved = Object.entries(p.log).filter(([, e]) => e.r >= 4).sort((a, b) => b[1].r - a[1].r || b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(t => t && !t.lite).slice(0, 1);
   const because = loved.map(x => {
@@ -823,18 +916,18 @@ function vHome() {
   const bill = billOf(p);
   const tiles = [
     {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services side by side"},
-    {href: "#spend", ic: "wallet", c: "var(--good)", t: bill.total ? money(bill.total) + "/mo" : "Spend", s: bill.total ? "Your bill" : "Plan the year"},
+    {href: "#spend", ic: "wallet", c: "var(--good)", t: hhBillAll() ? money(hhBillAll()) + "/mo" : "Spend", s: hhBillAll() ? (S.profiles.length > 1 ? "Household bill" : "Your bill") : "Plan the year"},
   ].filter(Boolean);
   const quick = `<nav class="quick" aria-label="Shortcuts">${tiles.map(x => `${x.href ? `<a href="${x.href}"` : `<button type="button" data-act="${x.act}"`} class="qk" style="--c:${x.c}">
       <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
     ${install}
     ${howWasIt()}
-    ${C.done ? `${tonight}${row({title: "Continue watching", items: watching})}` : ""}
-    <section class="hero-wrap">${hero}${freeNote}</section>
+    ${row({title: "Continue watching", items: watching, next: true})}
+    ${tonight}
     ${keepOrCancel()}
+    <section class="hero-wrap">${hero}${freeNote}</section>
     ${startHere()}
-    ${C.done ? "" : `${tonight}${row({title: "Continue watching", items: watching})}`}
     ${quick}
     <div class="filterbar">${typeSeg()}</div>
     ${(() => { const o = others(); if (!o.length) return ""; const both = p.list.filter(k => o.some(x => x.list.includes(k))).map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
@@ -851,6 +944,26 @@ function vHome() {
     ${row({eyebrow: "Under the radar", gold: true, title: "Hidden gems", sub: "Rated highly by the people who've seen them, but few have",
       items: best(t => t.ir >= 7.5 && (t.r || 0) >= 7.3 && t.iv >= 2000 && t.iv < 25000 && fresh(t))})}
     ${servicesGrid()}`;
+}
+
+// Free trial? The first charge comes when the trial ends, so that's the renewal to plan around.
+function trialSheet(id) {
+  const sv = DATA.svc[id];
+  openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+    <div class="sbody plain"><div><span class="eyebrow gold">${esc(sv.name)}</span><h2 class="sh2">Started a free trial?</h2></div>
+      <p>${esc(sv.name)} offers ${sv.trial} days free to new members. If you're on the trial, the first payment comes when it ends, and that's when to switch.</p>
+      <div class="row-btns"><button class="btn primary" type="button" data-act="trial" data-arg="${id}|${sv.trial}">Yes, ${sv.trial} days free</button><button class="btn" type="button" data-act="trial" data-arg="${id}|0">No, I'm paying now</button></div>
+    </div>`, "mini");
+}
+// After a change the partner's phone should know about: a toast with a button to send them an update.
+function nudgePartner(text) {
+  const o = others()[0];
+  if (!o) return note(text, "");
+  const el = document.createElement("div");
+  el.className = "toast plain undo";
+  el.innerHTML = `<b>${esc(text)}</b><button type="button" data-act="tellpartner">Tell ${esc(o.name)}</button>`;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); }, 8000);
 }
 
 // The film started from Tonight, asked about once a couple of hours have passed (or the next day).
@@ -872,8 +985,8 @@ function startHere() {
   const steps = [
     {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
     {done: p.list.length >= 3, act: "toprow", t: "Save three to your watchlist", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then Watchlist"},
-    {done: !!(p.owned.length || p.seenSpend), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
-    {done: !!(others().length || p.sentOn), act: "sendpicks", t: S.profiles.length > 1 ? "Plan together" : "Share with your partner", s: S.profiles.length > 1 ? "Done: the guide plans for you both" : "Optional: send a link and plan together"},
+    {done: !!(p.owned.length || p.seenSpend || others().some(o => o.owned.length)), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
+    {done: !!p.sentOn, act: "sendpicks", t: others().length ? `Send ${esc(others()[0].name)} your picks back` : "Share with your partner", s: others().length ? "So both phones give the same answer" : "Optional: send a link and plan together"},
   ];
   const n = steps.filter(x => x.done).length;
   if (n === steps.length) return "";
@@ -902,8 +1015,12 @@ function keepOrCancel() {
   const h = Math.max(1, Math.round(mins / 60)), n = daysTo(due.r), price = p.yearly[due.id] || GAME.priceOf(p, DATA, due.id);
   const when = n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
   const next = C.months?.[0]?.s;
+  // Cancelling only to pick it again next month helps nobody: check the plan without it.
+  const without = new Set([...C.c.owned].filter(id => id !== due.id));
+  const back = plan({...C.c, owned: without, held: new Set()}, 2).some(m => m.s.id === due.id);
   const wait = listed.length ? ` ${plural(listed.length, "title")} on your watchlist can wait: it will come round again.` : "";
-  const verdict = !going.length ? `Nobody's part-way through anything that's only on ${esc(s.name)}. Cancel before ${shortDate(due.r)} and save ${money(price)}${next && next !== s ? `, then switch to <b>${esc(next.name)}</b>` : ""}.${wait}`
+  const verdict = back && !going.length ? `It would be the pick again within a month for what's on your watchlists, so keeping it is simpler than cancelling and rejoining.`
+    : !going.length ? `Nobody's part-way through anything that's only on ${esc(s.name)}. Cancel before ${shortDate(due.r)} and save ${money(price)}${next && next !== s ? `, then switch to <b>${esc(next.name)}</b>` : ""}.${wait}`
     : h <= Math.max(3, n * 2) ? `${plural(going.length, "show")} in progress only here, about ${plural(h, "hour")} left. Finish by ${shortDate(due.r)}, then cancel.${wait}`
     : `${plural(going.length, "show")} in progress only here, about ${plural(h, "hour")} left. Worth another month.`;
   const items = [...going.map(x => x.t), ...listed];
@@ -912,10 +1029,11 @@ function keepOrCancel() {
     <p>${verdict}</p>
     ${items.length ? `<div class="koc-thumbs">${items.slice(0, 7).map(t => `<button type="button" data-open="${key(t)}" aria-label="${esc(t.n)}">${t.p ? img(POSTER_SM + t.p) : `<span>${esc(t.n)}</span>`}</button>`).join("")}${items.length > 7 ? `<span class="more">+${items.length - 7}</span>` : ""}</div>` : ""}
     <div class="koc-btns">
-      <button class="btn sm" type="button" data-act="keep" data-arg="${due.id}|${due.r}">Keep it</button>
+      <button class="btn sm${back && !going.length ? " primary" : ""}" type="button" data-act="keep" data-arg="${due.id}|${due.r}">Keep it</button>
       ${n > 1 ? `<button class="btn sm" type="button" data-act="remind" data-arg="${due.id}">${icon("calendar")}Remind me</button>` : ""}
-      <button class="btn sm${going.length ? "" : " primary"}" type="button" data-act="cancelled" data-arg="${due.id}">I've cancelled it</button>
-    </div></section>`;
+      <button class="btn sm${going.length || back ? "" : " primary"}" type="button" data-act="cancelled" data-arg="${due.id}">I've cancelled it</button>
+    </div>
+    ${s.cancel ? `<a class="textlink koc-how" href="${esc(s.cancel)}" target="_blank" rel="noopener">How to cancel ${esc(s.name)}${s.keeps ? ": you keep it until " + shortDate(due.r) : ""}${icon("chev")}</a>` : ""}</section>`;
 }
 const upNextDone = (t, e) => { const pr = progressOf(t, e); return pr && pr.pct >= 1; };
 
@@ -941,7 +1059,7 @@ function top10Rows() {
   const wk = new Date(T.week + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"});
   return ["s", "m"].map(kind => {
     const hits = T.top.filter(x => x.cat === kind && x.k && DATA.byKey.get(x.k) && okForGroup(DATA.byKey.get(x.k)));
-    return hits.length ? row({eyebrow: `Netflix Australia · week of ${wk}`, title: kind === "s" ? "Top 10 series" : "Top 10 films", items: hits.map(x => DATA.byKey.get(x.k)), rank: hits.map(x => x.rank), services: false}) : "";
+    return hits.length ? row({eyebrow: `Netflix Australia · week to ${wk}`, title: kind === "s" ? "Top 10 series" : "Top 10 films", items: hits.map(x => DATA.byKey.get(x.k)), rank: hits.map(x => x.rank), services: false}) : "";
   }).join("");
 }
 
@@ -1026,7 +1144,7 @@ function bindSearch() {
     if (V.q && (V.mood || V.genre !== null)) { V.mood = null; V.genre = null; }
     clearTimeout(qt); qt = setTimeout(() => { drawResults(); updateSearchMeta(); }, 120);   // don't redraw on every keystroke
   };
-  q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); q.blur(); } if (e.key === "Escape" && V.q) { e.preventDefault(); qx.click(); } };
+  q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); const a = $(".answer"); if (a) { e.preventDefault(); a.click(); } else q.blur(); } if (e.key === "Escape" && V.q) { e.preventDefault(); qx.click(); } };
   qx.onclick = () => { V.q = ""; q.value = ""; qx.hidden = true; drawResults(); updateSearchMeta(); q.focus(); };
   $("#fopen").onclick = filtersSheet;
   q.addEventListener("change", () => rememberSearch(V.q));
@@ -1036,13 +1154,13 @@ function bindSearch() {
 }
 function updateSearchMeta() {
   const g = $("#gchip"); if (!g) return;
-  g.innerHTML = (V.mood ? `<button class="chip sm" type="button" id="mx" aria-pressed="true">${esc(VIBES.find(m => m[0] === V.mood)[1])}${icon("x")}</button>` : "")
-    + (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-pressed="true">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
-    + (V.person ? `<button class="chip sm" type="button" id="px" aria-pressed="true">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
-    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-pressed="true">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("")
-    + V.svcs.map(id => `<button class="chip sm" type="button" data-sx="${id}" aria-pressed="true" style="--c:${DATA.svc[id].color}">${esc(DATA.svc[id].name)}${icon("x")}</button>`).join("")
-    + (V.order !== "you" ? `<button class="chip sm" type="button" data-ox aria-pressed="true">${esc(ORDERS.find(o => o[0] === V.order)[1])}${icon("x")}</button>` : "")
-    + (!V.hideSeen ? `<button class="chip sm" type="button" data-hx aria-pressed="true">Including seen${icon("x")}</button>` : "");
+  g.innerHTML = (V.mood ? `<button class="chip sm" type="button" id="mx" aria-label="Remove mood ${esc(VIBES.find(m => m[0] === V.mood)[1])}">${esc(VIBES.find(m => m[0] === V.mood)[1])}${icon("x")}</button>` : "")
+    + (V.genre !== null ? `<button class="chip sm" type="button" id="gx" aria-label="Remove genre ${esc(DATA.genres[V.genre])}">${esc(DATA.genres[V.genre])}${icon("x")}</button>` : "")
+    + (V.person ? `<button class="chip sm" type="button" id="px" aria-label="Remove person ${esc(V.person)}">${icon("users")}${esc(V.person)}${icon("x")}</button>` : "")
+    + activeFilters().map(([k, , opts]) => `<button class="chip sm" type="button" data-fx="${k}" aria-label="Remove filter">${k === "min" ? `${V.f.src === "imdb" ? "IMDb" : "TMDB"} ${V.f.min}+` : esc(opts.find(o => String(o[0]) === String(V.f[k]))[1])}${icon("x")}</button>`).join("")
+    + V.svcs.map(id => `<button class="chip sm" type="button" data-sx="${id}" aria-label="Remove ${esc(DATA.svc[id].name)}" style="--c:${DATA.svc[id].color}">${esc(DATA.svc[id].name)}${icon("x")}</button>`).join("")
+    + (V.order !== "you" ? `<button class="chip sm" type="button" data-ox aria-label="Back to best for you first">${esc(ORDERS.find(o => o[0] === V.order)[1])}${icon("x")}</button>` : "")
+    + (!V.hideSeen ? `<button class="chip sm" type="button" data-hx aria-label="Hide what you have seen again">Including seen${icon("x")}</button>` : "");
   g.hidden = !g.innerHTML;
   const fb = $("#fopen"); if (fb) { const n = filterCount(); fb.classList.toggle("on", !!n); fb.innerHTML = `${icon("sliders")}Filter and sort${n ? `<i>${n}</i>` : ""}`; }
   $$("[data-fx]", g).forEach(b => b.addEventListener("click", () => { V.f[b.dataset.fx] = F0[b.dataset.fx]; renderView(true); }));
@@ -1092,18 +1210,23 @@ function drawResults() {
     pop: (a, b) => b.pop - a.pop,
   };
   if (ql) {
-    hits = hits.filter(t => norm(t.n).includes(ql));
+    const qa = ALIAS[ql] || ql, qs = squash(qa), words = qa.split(" ").filter(w => w.length > 1);
+    const short = qa.length <= 3;     // "up", "it": match the start of a word, not the middle of "Supernatural"
+    const match = n => short ? (" " + n).includes(" " + qa) : n.includes(qa) || (qs.length >= 3 && squash(n).includes(qs)) || (words.length > 1 && words.every(w => n.includes(w)));
+    hits = hits.filter(t => match(nm(t)));
     // Titles beyond the catalogue: only when no catalogue-only filter is on (they have no genres or ratings).
     if (ALL && V.genre === null && !V.person && !activeFilters().some(([k]) => !["avail", "era"].includes(k))) {
       const inCat = new Set(hits);
       const f = filterFn();
-      for (const x of ALL) if (x.t.lite && x.n.includes(ql) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
+      for (const x of ALL) if (x.t.lite && match(x.n) && !inCat.has(x.t) && (V.type === "all" || x.t.t === V.type)
         && (!V.svcs.length || x.t.s.some(id => V.svcs.includes(id))) && !hide(key(x.t)) && f(x.t)) hits.push(x.t);
     }
-    const bare = n => norm(n).replace(/^(the|a|an) /, "");
-    const rq = t => norm(t.n) === ql || bare(t.n) === ql ? 0 : norm(t.n).startsWith(ql) || bare(t.n).startsWith(ql) ? 1 : 2;
-    const fame = t => Math.log10(t.v + 10) + (t.lite ? 0 : 0.5 + t.pop / 100);  // catalogue titles are the better-known ones
-    hits.sort(V.order === "you" ? (a, b) => rq(a) - rq(b) || fame(b) - fame(a) : orders[V.order]);
+    const rq = t => { const n = nm(t), b = n.replace(/^(the|a|an) /, ""); return n === qa ? 0 : b === qa || squash(n) === qs ? 1 : n.startsWith(qa) || b.startsWith(qa) || squash(n).startsWith(qs) ? 2 : 3; };
+    // Fame decides among close matches, so "lord of the rings" finds Fellowship, not the 1978 cartoon; an exact name
+    // only wins when it's about as well known. Australian versions and what the household can watch get a nudge.
+    const fame = t => Math.log10(t.v + 10) + (t.lite ? 0 : 0.5 + Math.min(1, t.pop / 100)) + (t.oc === "AU" ? 0.6 : 0) + (t.s.some(id => C.c.owned.has(id) || DATA.svc[id]?.free) ? 0.3 : 0);
+    if (V.order === "you") { const R = new Map(hits.map(t => [t, -(fame(t) + [2.5, 1.5, 0.8, 0][rq(t)])])); hits.sort((a, b) => R.get(a) - R.get(b)); }
+    else hits.sort(orders[V.order]);
   } else if (V.order !== "you") hits.sort(orders[V.order]);
   else {
     const can = t => t.s.some(id => DATA.svc[id]?.free || C.c.owned.has(id)) ? 1.2 : 0;
@@ -1114,15 +1237,21 @@ function drawResults() {
   const pplHtml = ppl.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">Cast and crew</span><h2>People</h2></div></div>
       <div class="chips people">${ppl.map(x => `<button class="chip" type="button" data-person="${esc(x.name)}">${icon("users")}${esc(x.name)}<small>${x.keys.length}</small></button>`).join("")}</div></section>` : "";
   const lead = n => norm(n).replace(/^(the|a|an) /, "");
-  const top = ql.length >= 3 && hits[0] && (norm(hits[0].n).startsWith(ql) || lead(hits[0].n).startsWith(ql.replace(/^(the|a|an) /, ""))) ? hits[0] : null;
+  // Typing a person's full name shows their titles straight away.
+  const exactP = ql && ppl[0] && ppl[0].n === ql ? ppl[0] : null;
+  const personRow = exactP ? row({eyebrow: "With", title: esc(exactP.name), items: exactP.keys.map(k => DATA.byKey.get(k)).filter(t => t && okForGroup(t)).sort((a, b) => b.v - a.v).slice(0, 24)}) : "";
+  const qa_ = ALIAS[ql] || ql, h0 = hits[0];
+  const top = h0 && ((ql.length >= 3 && (norm(h0.n).startsWith(qa_) || lead(h0.n).startsWith(qa_.replace(/^(the|a|an) /, "")) || squash(norm(h0.n)).startsWith(squash(qa_)))) || norm(h0.n) === qa_) ? h0 : null;
   const ans = top ? (() => { const w = whereLine(top); return `<button class="answer${w.yes ? " yes" : " no"}" type="button" data-open="${key(top)}">
       <span class="poster">${top.p ? img(POSTER_SM + top.p, "", true) : `<span class="ph">${esc(top.n)}</span>`}</span>
       <span class="an-txt"><span class="eyebrow">${top.t === "m" ? "Film" : "Series"}${top.y ? ` · ${top.y}` : ""}</span><b>${esc(top.n)}</b>
         <span class="an-where">${icon(w.yes ? "check" : "x")}${esc(w.text)}</span>
         ${w.yes ? `<span class="an-svcs">${w.on.map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || money(s.from) + "/mo"}</small></span>`).join("")}</span>` : ""}</span>
       ${icon("chev")}</button>`; })() : "";
-  const live = $("#srlive"); if (live) live.textContent = ql ? (hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : "No results") : "";
-  box.innerHTML = ans + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
+  const live = $("#srlive"); if (live) { clearTimeout(drawResults.t); const msg = !ql ? "" : hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : !ALL && !allFailed ? "Searching" : allFailed ? "Couldn't search everything just now" : "No results";
+    drawResults.t = setTimeout(() => { live.textContent = msg; }, 600); }
+  const dmLine = ql && !top && hits.length && !exactP ? (dm => dm && !hits.slice(0, 3).includes(dm) ? `<p class="none dym">Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>` : "")(didYouMean(ql)) : "";
+  box.innerHTML = dmLine + ans + personRow + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
     : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql ? didYouMean(ql) : null;
@@ -1140,13 +1269,21 @@ function didYouMean(q) {
   const r = dymFind(q); dymMemo.set(q + !!ALL, r); return r;
 }
 function dymFind(q) {
+  q = ALIAS[q] || q;
   const max = q.length <= 5 ? 1 : q.length <= 10 ? 2 : 3;
-  const dist = (a, b) => { if (Math.abs(a.length - b.length) > max) return 99; let prev = Array.from({length: b.length + 1}, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) { const cur = [i]; let low = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]); } if (low > max) return 99; prev = cur; }
+  let PP = new Uint16Array(256), P = new Uint16Array(256), Q = new Uint16Array(256);
+  // Optimal string alignment distance: insert, delete, substitute, or swap two neighbouring letters, each one edit.
+  const dist = (a, b) => { if (Math.abs(a.length - b.length) > max || b.length > 250) return 99; let pp = PP, prev = P, cur = Q; for (let j = 0; j <= b.length; j++) prev[j] = j;
+    for (let i = 1; i <= a.length; i++) { cur[0] = i; let low = i; const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= b.length; j++) { let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca === b.charCodeAt(j - 1) ? 0 : 1));
+        if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) v = Math.min(v, pp[j - 2] + 1);
+        cur[j] = v; if (v < low) low = v; }
+      if (low > max) return 99; const x = pp; pp = prev; prev = cur; cur = x; }
     return prev[b.length]; };
+  const ok = t => (V.type === "all" || t.t === V.type) && (!V.svcs.length || t.s.some(id => V.svcs.includes(id))) && okForGroup(t);
   let best = null, bd = max + 1;
   const pool = ALL ? DATA.titles.concat(ALL.filter(x => x.t.lite).map(x => x.t)) : DATA.titles;
-  for (const t of pool) { const n = norm(t.n), d = dist(q, n); if (d < bd || d === bd && best && t.v > best.v) { best = t; bd = d; } }
+  for (const t of pool) { if (!ok(t)) continue; const n = nm(t), d = Math.min(dist(q, n), dist(squash(q), squash(n))); if (d < bd || d === bd && best && t.v > best.v) { best = t; bd = d; } }
   return bd <= max ? best : null;
 }
 
@@ -1161,7 +1298,7 @@ function vShelf() {
     hidden: p.hidden.map(k => DATA.byKey.get(k)).filter(Boolean),
   };
   const upcoming = upcomingFor(p);
-  const tabs = [["list", "Watchlist", lists.list.length], ["watching", "Watching", lists.watching.length], ["upcoming", "Upcoming", upcoming.length], ["watched", "Watched", lists.watched.length], ["hidden", "Hidden", lists.hidden.length]];
+  const tabs = [["list", "Watchlist", lists.list.length], ["watching", "Watching", lists.watching.length], ["upcoming", "Upcoming", upcoming.length], ["watched", "Watched", lists.watched.length]];
   const n = g.counts;
   const head = `<section class="shelf-head">
       <div class="shstats">
@@ -1178,15 +1315,15 @@ function vShelf() {
       <span class="tm-txt"><b>${m.pct !== null ? `You and ${esc(o.name)} agree ${m.pct}% of the time` : `How often you and ${esc(o.name)} agree`}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
       ${m.pct !== null ? `<span class="tm-ring">${ring(m.pct / 100, 56, 5, m.pct >= 80 ? "var(--good)" : "var(--gold)")}<b>${m.pct}</b></span>` : ""}</div>`; }).join("")}</section>
     ${C.others.map(o => row({eyebrow: `${esc(o.name)} wants to watch`, title: "Their list", items: o.list.map(k => DATA.byKey.get(k)).filter(t => t && !p.log[key(t)])})).join("")}` : "";
-  const seg = `<div class="seg wide shelf-tabs" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
+  const seg = `<div class="seg wide shelf-tabs" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id || (id === "watched" && V.shelf === "hidden")}">${l}<i>${c}</i></button>`).join("")}</div>`;
   const empty = (title, txt, quick) => `<div class="emptystate">${icon(quick ? "bolt" : "bookmark", "big")}<b>${title}</b><p>${txt}</p>${quick ? `<button class="btn primary" type="button" data-act="quick">Quick rate</button>` : `<a class="btn primary" href="#home">Discover</a>`}</div>`;
   let body = "";
   if (V.shelf === "list") body = lists.list.length ? listByService(p, lists.list) : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
   if (V.shelf === "upcoming") body = upcoming.length ? upcomingView(upcoming) : empty("Nothing scheduled", "New episodes and seasons of shows you watch, are watching or have listed show up here with their dates.");
-  if (V.shelf === "hidden") body = lists.hidden.length ? `<div class="grid">${lists.hidden.map(t => card(t)).join("")}</div>` : empty("Nothing hidden", "Titles you mark Not for me disappear from your picks and wait here.");
+  if (V.shelf === "hidden") body = `<button class="textlink" type="button" data-act="shelf" data-arg="watched">${icon("back")}Back to Watched</button>` + (lists.hidden.length ? `<div class="grid">${lists.hidden.map(t => card(t)).join("")}</div>` : empty("Nothing hidden", "Titles you mark Not for me disappear from your picks and wait here."));
   if (V.shelf === "watching") body = lists.watching.length ? `<div class="grid">${lists.watching.map(x => card(x.t)).join("")}</div>` : empty("Nothing in progress", "Mark a series as Watching to track your season and find it here.");
   if (V.shelf === "watched") {
-    if (!lists.watched.length) body = empty("Nothing watched yet", "Rate shows you've already seen and start levelling up.", true);
+    if (!lists.watched.length) body = empty("Nothing watched yet", "Rate shows you've already seen: your suggestions get better.", true);
     else {
       const sorts = `<div class="seg sm">${[["recent", "Recent"], ["rating", "Top rated"]].map(([v, l]) => `<button type="button" data-act="sort" data-arg="${v}" aria-pressed="${V.sort === v}">${l}</button>`).join("")}</div>`;
       if (V.sort === "rating") body = sorts + `<div class="grid">${[...lists.watched].sort((a, b) => b.e.r - a.e.r || b.e.d.localeCompare(a.e.d)).map(x => card(x.t)).join("")}</div>`;
@@ -1201,6 +1338,7 @@ function vShelf() {
         }).join("") + (back.length ? `<div class="mhead"><b>Seen before</b><span>${plural(back.length, "title")} from Quick rate</span></div><div class="grid">${back.map(x => card(x.t)).join("")}</div>` : "");
       }
     }
+    body += lists.hidden.length ? `<p class="center"><button class="textlink" type="button" data-act="shelf" data-arg="hidden">${plural(lists.hidden.length, "hidden title")}${icon("chev")}</button></p>` : "";
   }
   return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">My shows</h1></div>${seg}<div class="shelf-body">${body}</div>${together}${head}`;
 }
@@ -1245,7 +1383,13 @@ function yearlyFor(s, monthly) {
   const ys = (s.plans || []).filter(x => x.y);
   if (!ys.length) return null;
   const pl = ys.find(x => near(x.p, monthly)) || ys[0];
-  return {...pl, save: pl.p * 12 - pl.y, pct: Math.round((1 - pl.y / (pl.p * 12)) * 100)};
+  return {...pl, save: pl.p * 12 - pl.y, pct: Math.round((1 - pl.y / (pl.p * 12)) * 100), upgrade: pl.y > monthly * 12 + .5};
+}
+// Every paid service anyone in the household pays for, counted once.
+function hhBillAll() {
+  const seen = new Set(); let t = 0;
+  for (const o of [me(), ...others()]) for (const id of o.owned) if (DATA.svc[id] && !DATA.svc[id].free && !seen.has(id)) { seen.add(id); t += GAME.priceOf(o, DATA, id); }
+  return t;
 }
 function billOf(p) {
   const subs = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({s: DATA.svc[id], price: GAME.priceOf(p, DATA, id)}))
@@ -1256,7 +1400,8 @@ function vSpend() {
   const p = me(), {subs, total} = billOf(p), m = GAME.month(GAME.today());
   const val = Object.fromEntries(GAME.value(p, DATA, C.pick).map(v => [v.s.id, v]));
   const watchedN = subs.reduce((a, x) => a + (val[x.s.id]?.n || 0), 0);
-  const last = Object.fromEntries(subs.map(x => [x.s.id, GAME.lastUsed(p, DATA, x.s.id, C.pick)]));
+  const since = id => p.subs.find(x => x.id === id && !x.b)?.a || "0000";
+  const last = Object.fromEntries(subs.map(x => { const d = GAME.lastUsed(p, DATA, x.s.id, C.pick); return [x.s.id, d && d >= since(x.s.id) ? d : null]; }));
   const renews = Object.fromEntries(subs.map(x => [x.s.id, nextRenewal(p, x.s.id)]));
   const soon = subs.filter(x => renews[x.s.id] && daysTo(renews[x.s.id]) <= 7).sort((a, b) => renews[a.s.id].localeCompare(renews[b.s.id]));
   const ago = d => { const n = GAME.daysSince(d); return n === null ? "Not used yet" : n === 0 ? "Used today" : n === 1 ? "Used yesterday" : `Used ${n} days ago`; };
@@ -1267,7 +1412,8 @@ function vSpend() {
   const hero = subs.length ? `<section class="bill">
       <div class="bill-top"><div><span class="eyebrow gold">${esc(p.name)}'s streaming bill</span>
         <div class="bill-num">${money(total)}<small>/month</small></div>
-        <p class="muted">${money(total * 12)} a year · ${plural(subs.length, "subscription")}</p></div>
+        <p class="muted">${money(total * 12)} a year · ${plural(subs.length, "subscription")}</p>
+        ${S.profiles.length > 1 ? `<p class="muted small">Household: ${money(hhBillAll())} a month, with ${esc(listJoin(others().map(o => `${o.name} ${money(billOf(o).total)}`)))}${others().some(o => o.shared) ? " (as of their last link)" : ""}.</p>` : ""}</div>
         <div class="bill-stats">
           <div><b>${watchedN}</b><span>Watched in ${monthName()}</span></div>
           <div><b>${watchedN ? money(total / watchedN) : "–"}</b><span>Per title</span></div>
@@ -1284,7 +1430,7 @@ function vSpend() {
   const fresh = id => { const o = p.subs.find(x => x.id === id && !x.b); return o && GAME.daysSince(o.a) < 30; };
   const verdict = (x, v) => {
     const n = v?.n || 0, each = n ? x.price / n : null, d = GAME.daysSince(last[x.s.id]);
-    if (fresh(x.s.id) && !n) return ["ok", "New this month"];
+    if (fresh(x.s.id)) return ["ok", `Added ${shortDate(since(x.s.id))}`];
     if (!n && (d === null || d > 30) && !inUse(x.s.id)) return ["bad", "Not earning its keep"];
     if (!n) return ["ok", "Nothing this month yet"];
     return each <= 3 ? ["good", "Great value"] : each <= 6 ? ["ok", "Fair value"] : ["bad", "Pricey so far"];
@@ -1310,7 +1456,7 @@ function vSpend() {
       tips.push({ic: "down", svc: x.s.id, c: x.s.color, save: x.price - cheapest.p, html: `<b>Drop ${esc(x.s.name)} to ${esc(cheapest.n)}.</b> ${money(cheapest.p)} instead of ${money(x.price)}.`, act: x.s.id});
   }
   for (const x of subs) {
-    if (p.yearly[x.s.id]) continue;
+    if (p.yearly[x.s.id] || S.profiles.some(o => o.monthPick?.id === x.s.id || o.ended?.[x.s.id])) continue;   // rotated: no lock-in
     const yo = yearlyFor(x.s, x.price), d = GAME.daysSince(last[x.s.id]);
     if (yo && near(yo.p, x.price) && yo.save > 5 && (val[x.s.id]?.n || (d !== null && d <= 45) || inUse(x.s.id)))
       tips.push({ic: "calendar", svc: x.s.id, c: x.s.color, save: yo.save / 12, act: x.s.id,
@@ -1342,7 +1488,7 @@ function vSpend() {
     <div class="panel hist">
       <div class="hbars">${hist.map(h => `<div class="hcol${h.m === m ? " now" : ""}"><span class="hv">${h.items.length ? money(h.total) : ""}</span>
         <span class="hstack" style="height:${h.total / hmax * 100}%">${h.items.map(x => `<i style="--c:${DATA.svc[x.id].color};flex:${x.price}"></i>`).join("")}</span>
-        <span class="hm">${new Date(h.m + "-15").toLocaleString("en-AU", {month: "short"})}</span></div>`).join("")}</div>
+        <span class="hm">${new Date(h.m + "-15").toLocaleString("en-AU", {month: "short"}).slice(0, 3)}</span></div>`).join("")}</div>
       <p class="muted small">${tracked.length ? `${money(sinceTotal)} over ${plural(tracked.length, "month")} since you started tracking here. ` : ""}Counted from the day you add or cancel each service in this app, at your current prices.</p>
     </div></section>`;
 
@@ -1353,7 +1499,7 @@ function vSpend() {
   // Six months, one service at a time, against keeping today's bill.
   const N = V.planN || 6, K = V.planK || 1;
   const six = longPlan(N, K), sixCost = six.reduce((a, m) => a + GAME.priceOf(p, DATA, m.s.id), 0);
-  const months = Math.max(1, ...six.map(x => x.m + 1));
+  const months = Math.max(1, six.length);
   const planner = six.length >= 2 ? `<section class="row"><div class="rh"><div><span class="eyebrow gold">${K === 1 ? "One service at a time" : "Two services at a time"}</span><h2>Your next ${N === 12 ? "twelve" : "six"} months</h2></div>
       <button class="textlink" type="button" id="plancal">${icon("calendar")}Add to calendar</button></div>
     <div class="plan-opts"><div class="seg sm" role="group" aria-label="How far ahead">${[[6, "6 months"], [12, "12 months"]].map(([v, l]) => `<button type="button" data-pn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>
@@ -1361,9 +1507,10 @@ function vSpend() {
     <p class="rsub">The same plan as Discover, further ahead: the best order for ${C.c.together ? "you both" : "you"}, timed to new seasons of shows you follow. Join on the 1st, cancel before the next.</p>
     <ol class="months">${six.map(m => { const i = m.mo, d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1);
       const why = m.done ? "You're on it" : m.back?.length ? `${esc(m.back[0].n)} season ${m.back[0].nxs} starts ${shortDate(m.back[0].nx)}` : esc(reasons(m));
-      return `<li style="--c:${m.s.color}"><span class="mo"><b>${i === 0 ? "Now" : d.toLocaleString("en-AU", {month: "short"})}</b><small>${i === 0 ? d.toLocaleString("en-AU", {month: "short"}) : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
+      return `<li style="--c:${m.s.color}"><span class="mo"><b>${i === 0 ? "Now" : d.toLocaleString("en-AU", {month: "short"}).slice(0, 3)}</b><small>${i === 0 ? d.toLocaleString("en-AU", {month: "short"}).slice(0, 3) : d.getMonth() === 0 ? d.getFullYear() : ""}</small></span>
         <span class="mi"><span class="sw"></span><span><b>${esc(m.s.name)}</b><small>${why}</small></span></span><span class="mp">${money(GAME.priceOf(p, DATA, m.s.id))}</span></li>`; }).join("")}</ol>
-    <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}, ${months} months</span><b>${money(sixCost)}</b></div>${total ? `<div><span>What you already pay</span><b>${money(total)}/mo</b></div>` : ""}</div></section>` : "";
+    <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}, ${months} months</span><b>${money(sixCost)}</b></div>${hhBillAll() ? `<div><span>${S.profiles.length > 1 ? "What you both already pay" : "What you already pay"}</span><b>${money(hhBillAll())}/mo</b></div>` : ""}</div>
+    ${six.length < N ? `<p class="muted small">After ${monthName(six[six.length - 1].mo)}, nothing stands out enough to pay for. Skip a month and save.</p>` : ""}</section>` : "";
 
   // Current deals (expired ones drop off by themselves) and the yearly-plan table.
   const dealsFresh = !DATA.deals?.checked || GAME.daysSince(DATA.deals.checked) <= 60;
@@ -1377,7 +1524,7 @@ function vSpend() {
     return `<li style="--c:${s.color}" class="${mine ? "mine" : ""}${yo ? "" : " none"}"><span class="yn"><span class="sw"></span><span><b>${esc(s.name)}</b><small>${yo ? esc(yo.n) : "Monthly only"}${!mine ? "" : p.yearly[s.id] ? " · you pay yearly" : yo && !near(yo.p, monthly) ? ` · you're on ${esc(planName(p, s))}` : " · you have it"}</small></span></span>
       <span class="ym">${yo ? `${money(yo.p * 12)}<small>monthly × 12</small>` : `${money(s.from)}<small>a month</small>`}</span>
       <span class="yy">${yo ? `${money(yo.y)}<small>${money(yo.y / 12)} a month</small>` : `<small>No yearly plan</small>`}</span>
-      <span class="ys">${yo ? `<b>${money(yo.save)}</b><small>${yo.pct}% off</small>` : ""}</span>
+      <span class="ys">${yo ? mine && yo.upgrade ? `<small>An upgrade from ${esc(planName(p, s))}: ${money(yo.y - monthly * 12)} more a year</small>` : `<b>${money(yo.save)}</b><small>${yo.pct}% off</small>` : ""}</span>
       <span class="yt">${s.trial ? `${s.trial}-day free trial` : ""}</span></li>`; };
   const checked = DATA.deals?.checked ? new Date(DATA.deals.checked + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}) : "December 2026";
   const deals = `<section class="row"><div class="rh"><div><span class="eyebrow gold">Checked ${checked}</span><h2>Deals and yearly plans</h2></div></div>
@@ -1452,7 +1599,7 @@ function subSheet(id) {
     const setPrice = n => {
       if (!(n >= 0 && n < (cyc === "y" ? 5000 : 500))) return;
       const p = me();
-      if (cyc === "y") { p.yearly[id] = Math.round(n * 100) / 100; p.price[id] = p.yearly[id] / 12; }
+      if (cyc === "y") { if (!p.yearly[id]) p.renew[id] = (d => { d.setFullYear(d.getFullYear() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })(new Date(GAME.today() + "T12:00")); p.yearly[id] = Math.round(n * 100) / 100; p.price[id] = p.yearly[id] / 12; }
       else { delete p.yearly[id]; if (near(n, s.from || 0)) delete p.price[id]; else p.price[id] = Math.round(n * 100) / 100; }
       save(); paint(); refresh();
     };
@@ -1474,7 +1621,8 @@ function subSheet(id) {
 
 // Release calendar: the next episode or season of every show you follow, by date.
 function upcomingFor(p) {
-  const fan = k => p.list.includes(k) || p.log[k]?.s === "p" || (p.log[k]?.s === "w" && p.log[k].r !== 1 && p.log[k].r !== 2);
+  const listS = new Set(p.list);
+  const fan = k => listS.has(k) || p.log[k]?.s === "p" || (p.log[k]?.s === "w" && p.log[k].r !== 1 && p.log[k].r !== 2);
   return DATA.titles.filter(t => t.t === "s" && t.nx && fan(key(t)) && daysTo(t.nx) >= -3 && daysTo(t.nx) <= 120).sort((a, b) => a.nx.localeCompare(b.nx));
 }
 function upcomingView(ts) {
@@ -1495,15 +1643,17 @@ function upcomingCalendar() {
 
 // Watchlist by where you can watch it: what's ready now, then the fewest paid services that cover the rest.
 function listByService(p, list) {
-  const owned = new Set(p.owned), ready = id => owned.has(id) || DATA.svc[id]?.free;
+  const owned = C.c.owned, ready = id => owned.has(id) || DATA.svc[id]?.free;
   const now = {}, later = [];
   for (const t of list) {
     const id = t.s.find(i => owned.has(i)) || t.s.find(i => DATA.svc[i]?.free);
     if (id) (now[id] ||= []).push(t); else later.push(t);
   }
   const cover = [], left = [...later];
+  const order = new Map(C.months.map((m, i) => [m.s.id, i]));      // Discover's plan order first, then most titles
   while (left.length) {
-    const best = DATA.paid.filter(s => !owned.has(s.id)).map(s => ({s, ts: left.filter(t => t.s.includes(s.id))})).sort((a, b) => b.ts.length - a.ts.length || a.s.from - b.s.from)[0];
+    const best = DATA.paid.filter(s => !owned.has(s.id)).map(s => ({s, ts: left.filter(t => t.s.includes(s.id))})).filter(x => x.ts.length)
+      .sort((a, b) => (order.get(a.s.id) ?? 99) - (order.get(b.s.id) ?? 99) || b.ts.length - a.ts.length || a.s.from - b.s.from)[0];
     if (!best || !best.ts.length) break;
     cover.push(best); best.ts.forEach(t => left.splice(left.indexOf(t), 1));
   }
@@ -1514,9 +1664,9 @@ function listByService(p, list) {
   return `<div class="lsum">
       <div><b>${nowN}</b><span>ready to watch now</span></div>
       ${cover.length ? `<div><b>${later.length - left.length}</b><span>need another service</span></div><div><b>${money(cost)}</b><span>to watch them all</span></div>
-      <p class="lsum-plan">${cover.map(c => `<span style="--c:${c.s.color}"><i></i>${esc(c.s.name)}</span>`).join(icon("chev"))}<small>${cover.length > 1 ? "one month each" : "for one month"}</small></p>` : ""}
+` : ""}
     </div>
-    ${Object.entries(now).sort((a, b) => b[1].length - a[1].length).map(([id, ts]) => group(DATA.svc[id], ts, DATA.svc[id].free ? "Free" : "You have it")).join("")}
+    ${Object.entries(now).sort((a, b) => b[1].length - a[1].length).map(([id, ts]) => group(DATA.svc[id], ts, DATA.svc[id].free ? "Free" : hasLabel(id) || "You have it")).join("")}
     ${cover.map((c, i) => group(c.s, c.ts, `${i === 0 ? "Next" : "Then"} · ${money(GAME.priceOf(p, DATA, c.s.id))}/month`)).join("")}
     ${left.length ? `<section class="lgroup"><div class="lg-h"><b>Not streaming in Australia right now</b><span class="lg-n">${plural(left.length, "title")}</span></div><div class="grid">${left.map(t => card(t)).join("")}</div></section>` : ""}`;
 }
@@ -1652,19 +1802,28 @@ function vTrophies() {
 // them down. Opening one adds a history entry; closing it by hand takes that entry away again, unless
 // the close was part of going somewhere else.
 let ignorePop = false, lastFocus = null;
+// A key for the focused control (its id or data-* attributes), so focus can return to its replacement after a repaint.
+const focusKey = el => { if (!el || el === document.body) return null; if (el.id) return "#" + CSS.escape(el.id);
+  const a = [...el.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
+  return a ? el.tagName.toLowerCase() + a : null; };
+const refocus = (root, k) => { if (!k) return; const el = $(k, root); if (el) el.focus({preventScroll: true}); };
 function openSheet(html, cls = "") {
   const tb = document.getElementById("toasts"), cur = sheet.open && $(".sheet", sheet);
-  if (cur) { cur.className = `sheet ${cls}`; cur.innerHTML = html; cur.style.transform = ""; }
+  const fk = cur && cur.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+  if (cur) { cur.className = `sheet ${cls}`; cur.innerHTML = html; cur.style.transform = ""; refocus(cur, fk); }
   else { sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`; dragToClose($(".sheet", sheet)); }
   sheet.appendChild(tb);
   const xb = $(".sheet > .x", sheet); if (xb) xb.parentNode.prepend(xb);   // first, so it sticks to the top from the start
-  if (!sheet.open) { lastFocus = document.activeElement; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
+  sheet.setAttribute("aria-label", ($(".sheet h2, .sheet .qa-head b, .sheet h1", sheet)?.textContent || "Details").trim());
+  if (!sheet.open) { lastFocus = document.activeElement; lastFocusKey = focusKey(lastFocus); lastFocusIdx = lastFocusKey ? $$(lastFocusKey).indexOf(lastFocus) : -1; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
 }
+let lastFocusKey = null, lastFocusIdx = -1;
 sheet.addEventListener("close", () => {
   document.body.appendChild(document.getElementById("toasts"));
   if (behindDirty) { behindDirty = false; if (app.dataset.mode === "shell") renderView(true); }
-  const extra = detailStack.length; detailStack = []; detailK = null;
+  if (lastFocus && !lastFocus.isConnected && lastFocusKey) lastFocus = $$(lastFocusKey)[Math.max(0, lastFocusIdx)] || null;   // the opener was redrawn
+  const extra = detailStack.length + (returnTo ? 1 : 0); detailStack = []; detailK = null; returnTo = null;
   if (extra) { ignorePop = true; history.go(-extra); }
   document.body.classList.remove("locked"); refreshers = [];
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
@@ -1673,10 +1832,13 @@ sheet.addEventListener("close", () => {
   setTimeout(() => { if (location.href === at && history.state?.sheet) { ignorePop = true; history.back(); } }, 0);
 });
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+document.addEventListener("click", e => { if (e.target.closest("[data-sback]")) history.back(); });
 addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; return; }
   if (sheet.open && detailStack.length) return openDetail(detailStack.pop(), true);
+  if (sheet.open && returnTo) { const r = returnTo; returnTo = null; return r.f(); }
   if (sheet.open) sheet.close();
+  else if (V.expanded && app.dataset.mode === "shell") { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); }
 });
 function dragToClose(el) {
   if (!el || matchMedia("(min-width:901px)").matches) return;
@@ -1701,6 +1863,23 @@ function dragToClose(el) {
 }
 
 let detailStack = [], detailK = null;
+// Pick the season and episode you're up to in one go (aired episodes only).
+function episodePicker(k) {
+  const t = DATA.byKey.get(k), eps = epsOf(t) || [], e = me().log[k] || {};
+  let se = Math.min(e.se || 1, Math.max(1, eps.length));
+  const paint = () => openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+    <div class="sbody plain"><div><span class="eyebrow gold">${esc(t.n)}</span><h2 class="sh2">Where are you up to?</h2></div>
+      <div class="chips" role="group" aria-label="Season">${eps.map((n, i) => `<button class="chip sm" type="button" data-ps="${i + 1}" aria-pressed="${se === i + 1}">Season ${i + 1}</button>`).join("")}</div>
+      <p class="muted small">Tap the last episode you watched.</p>
+      <div class="epgrid">${Array.from({length: eps[se - 1] || 0}, (_, i) => `<button type="button" data-pe="${i + 1}" aria-pressed="${se === e.se && i + 1 === e.ep}">${i + 1}</button>`).join("")}</div>
+    </div>`, "mini");
+  paint();
+  $(".sheet", sheet).onclick = ev => {
+    const a = ev.target.closest("[data-ps]"), b = ev.target.closest("[data-pe]");
+    if (a) { se = Number(a.dataset.ps); paint(); }
+    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); }
+  };
+}
 function openDetail(k, back) {
   const t = DATA.byKey.get(k); if (!t) return;
   if (!back && sheet.open && detailK && detailK !== k && $(`.sbody[data-k="${detailK}"]`, sheet)) { detailStack.push(detailK); history.pushState({sheet: 1}, ""); }
@@ -1721,20 +1900,19 @@ function openDetail(k, back) {
       <div class="art">${t.b ? backdrop(t.b) : t.p ? img(POSTER + t.p, "blur", true) : ""}
         ${ex?.tr ? `<a class="trailer" href="https://www.youtube.com/watch?v=${encodeURIComponent(ex.tr)}" target="_blank" rel="noopener"><span>${icon("play")}</span>Trailer</a>` : ""}</div>
       <button class="x" type="button" aria-label="Close">${icon("x")}</button>
+      ${detailStack.length || returnTo ? `<button class="sback" type="button" data-sback>${icon("back")}${esc(detailStack.length ? DATA.byKey.get(detailStack[detailStack.length - 1])?.n || "Back" : returnTo.label)}</button>` : ""}
       <div class="sbody" data-k="${k}">
         <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
           <div><h2>${esc(t.n)}</h2>
             <div class="meta">${[t.c ? `<span class="cert">${esc(t.c)}</span>` : "", t.t === "m" ? "Film" : "Series", t.y].filter(Boolean).join('<span class="dotsep"></span>')}</div>
             <div class="scores">${t.ir ? `<a class="score imdb-s" href="https://www.imdb.com/title/${esc(t.im)}/" target="_blank" rel="noopener"><span class="imdb">IMDb</span><b>${t.ir.toFixed(1)}</b><small>${t.iv >= 1000 ? fmt(t.iv / 1000) + "k" : fmt(t.iv)}</small></a>` : ""}${t.r ? `<span class="score"><span class="star">★</span><b>${t.r.toFixed(1)}</b><small>TMDB</small></span>` : ""}</div>
-            ${runtime(t) ? `<div class="meta">${esc(runtime(t))}</div>` : ""}
-            <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
+            <div class="meta">${esc([runtime(t), t.g.map(g => DATA.genres[g]).join(" · ")].filter(Boolean).join(" · "))}</div></div></div>
         ${air ? `<p class="airing${air.n <= 7 ? " soon" : ""}">${icon(air.premiere ? "spark" : "tv")}<span>${esc(air.long)}</span></p>` : ""}
         ${recentlyLeft(t).length ? `<p class="airing gone">${icon("x")}<span>Left ${esc(recentlyLeft(t).map(([id, d]) => `${DATA.svc[id].name} on ${shortDate(d)}`).join(" and "))}</span></p>` : ""}
         ${isNew(t) ? `<p class="airing new">${icon("bolt")}<span>Just added to ${esc(Object.entries(addedTo(t)).filter(([, d]) => GAME.daysSince(d) <= 21).map(([id]) => DATA.svc[id]?.name).filter(Boolean).join(" and "))}</span></p>` : ""}
         ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
-        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
-          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || (s.from ? "from " + money(s.from) + "/month" : "price unknown")}</small></div>`).join("")}</div>
+        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${whereRows(t)}${t.mn ? `<p class="muted small">Checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}</div>
         ${e ? `<div class="rate">
             <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
             <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
@@ -1743,25 +1921,25 @@ function openDetail(k, back) {
                 ${pr ? `<span class="ep-pct">${Math.round(pr.pct * 100)}%<small>${fmt(pr.done)} of ${fmt(pr.total)} episodes</small></span>` : ""}</div>
               ${pr ? `<div class="ep-bar">${epsOf(t).map((n, i) => `<i style="flex:${n}" class="${i + 1 < pr.se ? "done" : i + 1 === pr.se ? "now" : ""}"><b style="width:${i + 1 < pr.se ? 100 : i + 1 === pr.se ? Math.min(100, (e.ep || 0) / n * 100) : 0}%"></b></i>`).join("")}</div>` : ""}
               <div class="ep-btns"><button class="btn sm" type="button" data-epd="-1" aria-label="Back one episode">${icon("minus")}</button>
-                ${nx ? `<button class="btn primary" type="button" data-epd="1">${icon("check")}Watched S${nx.se} E${nx.ep}</button>` : `<button class="btn primary" type="button" data-st="watched">${icon("check")}Finished the series</button>`}
-                <button class="btn sm" type="button" data-se="1" aria-label="Skip to next season">Next season</button></div>
+                ${nx ? `<button class="btn primary" type="button" data-epd="1">${icon("check")}Mark S${nx.se} E${nx.ep} watched</button>` : `<button class="btn primary" type="button" data-st="watched">${icon("check")}Finished the series</button>`}
+                <button class="btn sm" type="button" data-pick aria-label="Choose the episode you're up to">Up to…</button></div>
             </div>`; })() : ""}
           </div>` : `<p class="hint">${icon("star")}<span>Tap <b>Watched</b> to rate it.</span></p>`}
         ${ex?.tg ? `<p class="tagline">${esc(ex.tg)}</p>` : ""}
-        ${ov ? `<p class="ov">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
-        ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
+        ${ov ? `<p class="ov clamp" tabindex="0" role="button" aria-label="Show the full description" onclick="this.classList.remove('clamp');this.removeAttribute('role');this.removeAttribute('aria-label')">${esc(ov)}</p>` : ex === undefined ? `<p class="ov skel" aria-hidden="true"><i></i><i></i><i></i></p>` : ""}
+        ${ex?.cast?.length || ex?.by?.length ? `<dl class="credits">${ex.by?.length ? `<div><dt>${t.t === "m" ? "Directed by" : "Created by"}</dt><dd>${ex.by.map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}${ex.cast?.length ? `<div><dt>Starring</dt><dd>${ex.cast.slice(0, 8).map(n => `<button type="button" class="pn" data-person="${esc(n)}">${esc(n)}</button>`).join(", ")}</dd></div>` : ""}</dl>` : ""}
         ${(() => { const recs = (ex?.rec || []).map(r => DATA.byKey.get(r)).filter(r => r && r.p && !p.hidden.includes(key(r)))
             .sort((a, b) => (b.s.length ? 1 : 0) - (a.s.length ? 1 : 0)).slice(0, 12);
           return recs.length ? `<div class="mlt"><span class="eyebrow">More like this</span><div class="rail">${recs.map(r => card(r)).join("")}</div></div>` : ""; })()}
         <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
-        <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
+        <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" target="_blank" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
-        ${t.mn ? `<p class="muted small">Where to watch was checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}
         <a class="textlink" href="https://www.justwatch.com/au/search?q=${encodeURIComponent(t.n)}" target="_blank" rel="noopener">Check JustWatch for rentals and prices${icon("chev")}</a>
       </div>`);
     $(".sheet", sheet).scrollTop = scrollTop;
     $("#tshare")?.addEventListener("click", () => shareTitle(t));
     $(".sbody", sheet).onclick = ev => {
+      if (ev.target.closest("[data-pick]")) return episodePicker(k);
       const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]"), pn = ev.target.closest("[data-person]"), epd = ev.target.closest("[data-epd]");
       if (pn) showPerson(pn.dataset.person);
       else if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n, undoText(k, s.dataset.st));
@@ -1779,7 +1957,7 @@ function undoText(k, st) {
   const p = me(), e = p.log[k];
   if (st === "hidden") return p.hidden.includes(k) ? null : "Hidden from your picks";
   if (st === "want") return p.list.includes(k) ? "Removed from your list" : null;
-  if (st === "watched") return e?.s === "w" ? `No longer marked watched${e.r ? ", rating removed" : ""}` : e?.s === "p" && e.ep ? "Marked watched" : null;
+  if (st === "watched") return e?.s === "w" ? `No longer marked watched${e.r ? ", rating removed" : ""}` : e?.s === "p" && e.ep ? "Marked watched" : p.list.includes(k) ? "Marked watched, off your watchlist" : null;
   if (st === "watching") return e?.s === "p" ? "Progress cleared" : e?.s === "w" && e.r ? "Moved back to watching" : null;
   return null;
 }
@@ -1941,7 +2119,7 @@ let ALL = null, allLoading = null;
 let allFailed = false;
 function loadAll() {
   allFailed = false;
-  allLoading ||= fetch("data/all.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
+  allLoading ||= fetch(dataUrl("data/all.json", "all"), {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
     ALL = [];
     for (let j = 0; j < x.id.length; j++) {
       const id = x.id[j], k = (id < 0 ? "s" : "m") + Math.abs(id), m = x.m[j];
@@ -1952,13 +2130,23 @@ function loadAll() {
         DATA.byKey.set(k, t);
       }
       if (m & (1 << 30)) t.rb = 1;
-      ALL.push({t, n: norm(t.n)});
+      ALL.push({t, n: nm(t)});
     }
     if (V.tab === "search") drawResults();
   }).catch(() => { allLoading = null; allFailed = true; if (V.tab === "search") drawResults(); });
   return allLoading;
 }
 // The one-line answer: where it's streaming, or that it isn't.
+// Where-to-watch rows, best first; a row is a link to the service when it has a search link (services.json `open`).
+function whereRows(t) {
+  const rank = s => me().owned.includes(s.id) ? 0 : hhHas(s.id) ? 1 : s.free ? 2 : 3 + (s.from || 99) / 1000;
+  return t.s.map(id => DATA.svc[id]).filter(Boolean).sort((a, b) => rank(a) - rank(b)).map(s => {
+    const label = s.free ? "Free" : hasLabel(s.id) || (s.from ? "from " + money(s.from) + "/month" : "price unknown");
+    const url = s.open ? s.open.replace("{q}", encodeURIComponent(t.n)) : null;
+    return url ? `<a style="--c:${s.color}" href="${esc(url)}" target="_blank" rel="noopener"><span class="sw"></span>Open in ${esc(s.name)}<small>${label}</small>${icon("chev")}</a>`
+      : `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${label}</small></div>`;
+  }).join("");
+}
 // Who in the household pays for a service: "You have it", "Sam has it".
 const hhHas = id => S.profiles.some(o => o.owned.includes(id));
 const hasLabel = id => me().owned.includes(id) ? "You have it" : (o => o ? `${o.name} has it` : null)(S.profiles.find(o => o.owned.includes(id)));
@@ -1966,7 +2154,7 @@ function whereLine(t, p = me()) {
   const on = t.s.map(id => DATA.svc[id]).filter(Boolean);
   if (!on.length) return {yes: false, text: `Not streaming on any service in Australia${t.rb ? ". You can rent or buy it." : "."}`};
   const have = on.filter(s => s.free || hhHas(s.id));
-  return {yes: true, on, have, text: have.length ? `You can watch it now on ${have.map(s => s.name).join(" and ")}${have.some(s => s.free) && have.every(s => s.free) ? ", free" : ""}`
+  return {yes: true, on, have, text: have.length ? `You can watch it now on ${listJoin(have.map(s => s.name))}${have.some(s => s.free) && have.every(s => s.free) ? ", free" : ""}`
     : `On ${on.map(s => s.name).join(", ").replace(/, ([^,]*)$/, " and $1")}`};
 }
 
@@ -1974,7 +2162,7 @@ function whereLine(t, p = me()) {
 // Cast, directors and creators, loaded the first time someone searches.
 let PEOPLE = null, peopleLoading = null;
 function loadPeople() {
-  peopleLoading ||= fetch("data/people.json", {cache: "no-cache"}).then(r => r.json()).then(x => {
+  peopleLoading ||= fetch(dataUrl("data/people.json", "people"), {cache: "no-cache"}).then(r => r.json()).then(x => {
     PEOPLE = x.map(([name, keys]) => ({name, keys, n: norm(name)}));
     if (V.tab === "search") drawResults();
   }).catch(() => { PEOPLE = []; });
@@ -1998,9 +2186,10 @@ function showPerson(name) {
 // landed somewhere you can watch, bills about to renew and deals about to end. Each has a stable id so the
 // bell counts only what's new.
 function updates() {
-  const p = me(), out = [], owned = new Set(p.owned);
+  const p = me(), out = [], owned = C.c.owned;
   const canWatch = id => owned.has(id) || DATA.svc[id]?.free;
-  const fan = k => p.list.includes(k) || p.log[k]?.s === "p" || (p.log[k]?.s === "w" && p.log[k].r !== 1 && p.log[k].r !== 2);
+  const listS = new Set(p.list);
+  const fan = k => listS.has(k) || p.log[k]?.s === "p" || (p.log[k]?.s === "w" && p.log[k].r !== 1 && p.log[k].r !== 2);
   for (const t of DATA.titles) {
     const k = key(t);
     if (fan(k)) {
@@ -2012,7 +2201,7 @@ function updates() {
       } else if (a && !a.premiere && p.log[k]?.s === "p" && a.n >= -3 && a.n <= 7)
         out.push({id: `ep:${k}:${t.nx}`, k, icon: "tv", d: t.nx, sort: a.n, html: `New <b>${esc(t.n)}</b> episode ${a.n < 0 ? "is out" : a.n <= 1 ? (a.n ? "tomorrow" : "today") : shortDate(t.nx)} (S${t.nxs} E${t.nxe})`});
     }
-    if (p.list.includes(k) && addedTo(t)) for (const [id, d] of Object.entries(addedTo(t))) if (GAME.daysSince(d) <= 21)
+    if (listS.has(k) && addedTo(t)) for (const [id, d] of Object.entries(addedTo(t))) if (GAME.daysSince(d) <= 21)
       out.push({id: `add:${k}:${id}`, k, icon: "bolt", d, sort: -GAME.daysSince(d) - 30,
         html: `<b>${esc(t.n)}</b> from your list just landed on ${esc(DATA.svc[id]?.name || id)}${canWatch(id) ? `<em>${DATA.svc[id]?.free ? "Free to watch" : "You have it"}</em>` : ""}`});
   }
@@ -2039,7 +2228,7 @@ function updatesSheet() {
     <div class="sbody plain"><div><span class="eyebrow gold">For ${esc(p.name)}</span><h2 class="sh2">Updates</h2></div>
       ${ups.length ? `<ul class="upd">${ups.map(u => `<li class="${seen.has(u.id) ? "" : "unread"}"><button type="button" ${u.k ? `data-open="${u.k}"` : u.sub ? `data-act="sub" data-arg="${u.sub}"` : `data-go="spend"`}>
           <span class="ui">${icon(u.icon)}</span><span class="ut">${u.html}</span>${icon("chev")}</button></li>`).join("")}</ul>`
-        : `<div class="emptystate">${icon("bell", "big")}<b>All quiet</b><p>New seasons of your shows, list titles landing on your services and bills about to renew show up here.</p></div>`}
+        : `<div class="emptystate">${icon("bell", "big")}<b>All quiet</b><p>New seasons of your shows, watchlist titles landing on your services and deals about to end show up here.</p></div>`}
       <p class="muted small">Follows the shows you've watched, are watching or have on your list. Checked weekly.</p>
     </div>`);
   $(".upd", sheet)?.addEventListener("click", e => { if (e.target.closest("[data-go]")) { sheet.close(); V.jumpTop = true; location.hash = "#spend"; } });
@@ -2099,8 +2288,9 @@ const MOODS = [["Laugh", ["Comedy"]], ["Edge of my seat", ["Thriller", "Mystery"
 function tonightPool(n, o = TONIGHT) {
   const c = C.c, score = C.score, ps = c.ps;
   const can = t => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id));
-  const seen = k => ps.some(p => p.log[k] || p.hidden.includes(k));
-  const moodG = o.mood !== null ? MOODS[o.mood][1].map(g => DATA.genres.indexOf(g)) : null;
+  const lists = ps.map(p => new Set(p.list)), hid = ps.map(p => new Set(p.hidden));
+  const seen = k => ps.some((p, i) => p.log[k] || hid[i].has(k));
+  const moodG = o.mood !== null ? MOODS[o.mood][1].map(g => DATA.genres.indexOf(g)) : null, firstOnly = o.mood !== null && MOODS[o.mood][0] === "Laugh";
   const fits = t => o.time === "any" ? true
     : o.time === "short" ? (t.t === "m" ? t.rt && t.rt <= 105 : t.er && t.er <= 35)
     : o.time === "film" ? t.t === "m" && (!t.rt || t.rt <= 160)
@@ -2111,8 +2301,8 @@ function tonightPool(n, o = TONIGHT) {
   for (const t of DATA.titles) {
     const k = key(t);
     if (!t.p || !can(t) || seen(k) || !fits(t) || (t.r && t.r < 6.3) || !okForGroup(t)) continue;
-    if (moodG && !t.g.some(g => moodG.includes(g))) continue;
-    const listed = ps.filter(p => p.list.includes(k));
+    if (moodG && !(firstOnly ? moodG.includes(t.g[0]) : t.g.some(g => moodG.includes(g)))) continue;
+    const listed = ps.filter((p, i) => lists[i].has(k));
     const sc = score(t);
     if (sc === null && !listed.length && !moodG) continue;          // picking a mood overrides your usual genres
     out.push({t, listed, w: (sc || 8) + listed.length * 4 + (t.r || 6.5) * .4 + rand() * 3});
@@ -2131,21 +2321,29 @@ function watchTonight(t, both) {
   const where = whereLine(t);
   note(`Enjoy ${t.n}`, where.have?.length ? `On ${where.have.map(s => s.name).join(" and ")}` : both ? "You both picked it" : t.t === "s" ? "It's in Continue watching" : "");
 }
-function tonightSheet() {
-  let i = 0, picks = [];
-  const reshuffle = () => { picks = tonightPool(0); i = 0; };
-  TONIGHT.seed = Date.now() % 1000; reshuffle();
+let returnTo = null;          // a sheet to come back to with Back (Tonight → More about it → Back)
+function tonightSheet(resume) {
+  let picks = [];
+  const reshuffle = () => { picks = tonightPool(0); TONIGHT.i = 0; };
+  TONIGHT.seed ||= Date.now() % 1000; reshuffle();
+  if (resume && TONIGHT.at) TONIGHT.i = Math.min(TONIGHT.at, Math.max(0, picks.length - 1));
+  let i = TONIGHT.i || 0;
+  // The most recent show someone here is part-way through, with an aired episode waiting, on a service you have.
+  const carry = (() => { const c = C.c; for (const p of c.ps) for (const [k, e] of Object.entries(p.log).filter(([, e]) => e.s === "p").sort((a, b) => b[1].d.localeCompare(a[1].d))) {
+    const t = DATA.byKey.get(k), nx = t && upNext(t, e); if (nx && t.s.some(id => c.owned.has(id) || DATA.svc[id]?.free)) return {t, nx}; } return null; })();
   const paint = () => {
+    TONIGHT.at = i;
     const x = picks[i], t = x?.t, c = C.c;
     const svc = t && DATA.svc[t.s.find(id => c.owned.has(id)) || t.s.find(id => DATA.svc[id]?.free)];
     const why = t ? [x.listed.length ? `On ${x.listed.map(p => p === me() ? "your" : esc(p.name) + "'s").join(" and ")} list` : null,
       t.g.slice(0, 2).map(g => DATA.genres[g]).join(" · "), runtime(t)].filter(Boolean) : [];
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="sbody plain tonight">
-        <div><span class="eyebrow gold">Tonight${c.together ? `, for ${esc(groupName())}` : ""}</span><h2>What should we watch?</h2></div>
-        <div class="seg wide" role="group" aria-label="Time">${[["any", "Anything"], ["short", "Quick one"], ["film", "A film"], ["series", "New series"]].map(([v, l]) =>
+        <div><span class="eyebrow gold">Tonight${c.together ? `, for ${esc(groupName())}` : ""}</span><h2>${c.together ? "What should we watch?" : "What should I watch?"}</h2></div>
+        ${carry ? `<button class="tn-carry" type="button" data-open="${key(carry.t)}"><span class="poster">${carry.t.p ? img(POSTER_SM + carry.t.p, "", true) : ""}</span><span><small>Or carry on</small><b>${esc(carry.t.n)}</b><span>S${carry.nx.se} E${carry.nx.ep} is next</span></span>${icon("chev")}</button>` : ""}
+        <div class="seg wide" role="group" aria-label="Time">${[["any", "Anything"], ["short", "Quick one"], ["film", "A film"], ["series", "Start a series"]].map(([v, l]) =>
           `<button type="button" data-time="${v}" aria-pressed="${TONIGHT.time === v}">${l}</button>`).join("")}</div>
-        <div class="chips moods">${MOODS.map(([l], j) => `<button class="chip sm" type="button" data-mood="${j}" aria-pressed="${TONIGHT.mood === j}">${l}</button>`).join("")}</div>
+        <div class="chips moods">${MOODS.map(([l], j) => TONIGHT.time === "series" && l === "Scare me" ? "" : `<button class="chip sm" type="button" data-mood="${j}" aria-pressed="${TONIGHT.mood === j}">${l}</button>`).join("")}</div>
         ${t ? `<div class="tn-pick" style="--c:${svc?.color || "var(--gold)"}">
             <div class="tn-art">${t.b ? backdrop(t.b) : img(POSTER + t.p, "blur", true)}<span class="tn-count">${i + 1} of ${picks.length}</span></div>
             <div class="tn-body"><span class="poster">${img(POSTER + t.p, "", true)}</span>
@@ -2153,7 +2351,7 @@ function tonightSheet() {
                 <span class="tn-why">${why.join(" · ")}</span>
                 ${svc ? `<span class="on1" style="--c:${svc.color}">${esc(svc.name)}${svc.free ? " · free" : ""}</span>` : ""}</div></div>
           </div>
-          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Can't agree? Each swipe, and see what you both picked${icon("chev")}</button>
+          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Can't agree? Take turns swiping${icon("chev")}</button>
           <div class="tn-btns"><button class="btn" type="button" id="tnno">${icon("x")}Show another</button><button class="btn" type="button" id="tnmore">More about it</button><button class="btn primary" type="button" id="tnyes">${icon("play")}Watch this</button></div>`
         : `<div class="emptystate">${icon("tv", "big")}<b>Nothing fits</b><p>Try another mood or time, or add services you pay for in Spend.</p></div>`}
       </div>`);
@@ -2161,7 +2359,7 @@ function tonightSheet() {
     $(".moods", sheet).onclick = e => { const b = e.target.closest("[data-mood]"); if (b) { const m = Number(b.dataset.mood); TONIGHT.mood = TONIGHT.mood === m ? null : m; reshuffle(); paint(); } };
     $("#tnno")?.addEventListener("click", () => { i = (i + 1) % picks.length; paint(); });
     $("#tntg")?.addEventListener("click", togetherSheet);
-    $("#tnmore")?.addEventListener("click", () => openDetail(key(t)));
+    $("#tnmore")?.addEventListener("click", () => { returnTo = {f: () => tonightSheet(true), label: "Tonight"}; history.pushState({sheet: 1}, ""); openDetail(key(t)); });
     $("#tnyes")?.addEventListener("click", () => { watchTonight(t); sheet.close(); });
   };
   refreshers = [];
@@ -2172,18 +2370,22 @@ function tonightSheet() {
 // Pass-the-phone: each person swipes the same 12 picks; the ones you both say yes to are your matches.
 function togetherSheet() {
   const names = S.profiles.length > 1 ? [me().name, others()[0].name] : [me().name, "Your partner"];
-  const deck = tonightPool(0).slice(0, 12).map(x => x.t);
+  const wasTogether = S.together;
+  if (S.profiles.length > 1 && !wasTogether) { S.together = true; C = compute(); }
+  const deck = tonightPool(0).slice(0, 8).map(x => x.t);
+  if (S.profiles.length > 1 && !wasTogether) { S.together = false; C = compute(); }
+  const filt = [TONIGHT.time !== "any" ? {short: "Quick one", film: "A film", series: "Start a series"}[TONIGHT.time] : "", TONIGHT.mood !== null ? MOODS[TONIGHT.mood][0] : ""].filter(Boolean).join(" · ");
   const votes = [[], []];
   let who = 0, i = 0, phase = deck.length ? "intro" : "empty";
   const paint = () => {
     let body = "";
     if (phase === "empty") body = `<div class="emptystate">${icon("tv", "big")}<b>Nothing to pick from</b><p>Try another mood or time in Tonight first.</p></div>`;
     else if (phase === "intro" || phase === "pass") body = `<div class="tg-pass">${icon("users", "big")}<b>${phase === "intro" ? `${esc(names[0])} first` : `Pass to ${esc(names[1])}`}</b>
-        <p>${phase === "intro" ? `Swipe through ${deck.length} picks. Yes or nope, no peeking at the other person's answers.` : `${esc(names[0])} is done. ${esc(names[1])}, it's your turn on the same ${deck.length}.`}</p>
+        <p>${phase === "intro" ? `Swipe through ${deck.length} picks${filt ? ` (${esc(filt)})` : ""}, none either of you has seen. Yes or nope, no peeking at the other person's answers.` : `${esc(names[0])} is done. ${esc(names[1])}, it's your turn on the same ${deck.length}.`}</p>
         <button class="btn primary big" type="button" id="tggo">I'm ${esc(names[who])}, start</button></div>`;
     else if (phase === "swipe") { const t = deck[i], sv = DATA.svc[t.s.find(id => C.c.owned.has(id)) || t.s.find(id => DATA.svc[id]?.free) || t.s[0]];
       body = `<div class="tg-top"><b>${esc(names[who])}</b><span>${i + 1} of ${deck.length}</span></div>
-        <div class="tg-card" id="tgc">${img(POSTER + t.p, "in", true)}<span class="dlabel left">Nope</span><span class="dlabel right">Yes</span>
+        <div class="tg-card" id="tgc">${img(POSTER + t.p, "in", true)}<span class="dlabel left" aria-hidden="true">Nope</span><span class="dlabel right" aria-hidden="true">Yes</span>
           <div class="dinfo"><b>${esc(t.n)}</b><span>${[t.t === "m" ? "Film" : "Series", t.y, runtime(t), sv?.name].filter(Boolean).join(" · ")}</span></div></div>
         <div class="tg-btns"><button class="btn big" type="button" data-v="0">${icon("x")}Nope</button><button class="btn primary big" type="button" data-v="1">${icon("heart")}Yes</button></div>`; }
     else { const both = deck.filter((t, j) => votes[0][j] && votes[1][j]), one = deck.filter((t, j) => votes[0][j] !== votes[1][j] && (votes[0][j] || votes[1][j]));
@@ -2217,20 +2419,28 @@ function togetherSheet() {
 const EXTRA = {};
 function extra(t) {
   const n = t.i % 100;
-  EXTRA[n] ||= fetch(`data/t/${n}.json`, {cache: "no-cache"}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  EXTRA[n] ||= fetch(dataUrl(`data/t/${n}.json`, "t"), {cache: "no-cache"}).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => { delete EXTRA[n]; return {}; });
   return EXTRA[n].then(x => x[key(t)] || null);
 }
+let MANIFEST = null;
+const dataUrl = (u, k) => MANIFEST?.[k] ? `${u}?h=${MANIFEST[k]}` : u;
 const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const shortDate = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {weekday: daysTo(d) < 7 ? "short" : undefined, day: "numeric", month: "short"});
 const daysTo = d => Math.round((new Date(d + "T12:00") - new Date(GAME.today() + "T12:00")) / 864e5);
 // What's next for a series: a season premiere or the next episode, if TMDB knows the date.
+let AIR = new Map(), airDay = "";
 function airing(t) {
   if (t.t !== "s" || !t.nx) return null;
+  const today = GAME.today(); if (today !== airDay) { AIR = new Map(); airDay = today; }
+  if (AIR.has(t) && AIR.get(t).nx === t.nx) return AIR.get(t).a;
+  const a = airing0(t); AIR.set(t, {nx: t.nx, a}); return a;
+}
+function airing0(t) {
   const n = daysTo(t.nx);
   if (n < -6) return null;
   const premiere = t.nxe === 1;
   const when = n < 0 ? "out now" : n === 0 ? "today" : n === 1 ? "tomorrow" : shortDate(t.nx);
-  return {n, premiere, short: premiere ? `Season ${t.nxs} ${n < 0 ? "out now" : when}` : `New episode ${when}`,
+  return {n, premiere, short: premiere ? `S${t.nxs} · ${n < 0 ? "out now" : when}` : `New episode ${when}`,
     long: premiere ? `Season ${t.nxs} ${n < 0 ? "is out now" : "starts " + (n <= 1 ? when : shortDate(t.nx))}` : `New episode ${n < 0 ? "out now" : (n <= 1 ? when : shortDate(t.nx))} (S${t.nxs} E${t.nxe})`};
 }
 // Arrivals and departures come from the weekly full-index comparison (data/changes.json).
@@ -2253,8 +2463,9 @@ function quickRate(intro) {
   const c = context(), score = scorer(c);
   const seen = new Set([...Object.keys(p.log), ...p.hidden, ...p.list, ...p.skip]);
   // Famous titles first (you're most likely to have seen them), nudged towards your taste.
+  const picked = new Set(group().flatMap(q => q.genres));
   const pool = DATA.byVotes.slice(0, 1500).filter(t => t.p && !seen.has(key(t)) && okForGroup(t))
-    .map(t => [Math.log10(t.v + 10) * 2 + (score(t) !== null ? 1.2 : 0) + Math.random() * 0.8, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+    .map(t => [Math.log10(t.v + 10) * 2 + (score(t) !== null ? 1.2 : 0) + (t.g.some(g => picked.has(g)) ? 4 : 0) + Math.random() * 0.8, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   let i = 0, done = 0, xpRun = 0;
   const history = [];
   refreshers = [];
@@ -2262,18 +2473,18 @@ function quickRate(intro) {
   sheet.addEventListener("close", () => {
     const s = session; session = null;
     if (s && done) note(`${plural(done, "rating")} saved`, "Your suggestions are sharper now");
-    else if (s && s.xp > 0) toast(`+${fmt(s.xp)} XP`, `Quick rate · ${plural(done, "rating")}`);
+
   }, {once: true});
   const paint = () => {
     const t = pool[i], nxt = pool.slice(i + 1, i + 3);
     if (!t) { openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain center"><h2>That's the lot</h2><p class="muted">You've been through every famous title. Impressive.</p></div>`, "qr"); return; }
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
-      <div class="qr-top"><span class="eyebrow gold">Quick rate${(() => { const r = Object.values(me().log).filter(e => e.r).length; return r < 15 ? ` · ${r} of 15` : ""; })()}</span><b>${intro && !done ? "Seen any of these?" : `${plural(done, "rated", "rated")} · +${fmt(xpRun)} XP`}</b>
+      <div class="qr-top"><span class="eyebrow gold">Rate what you've seen</span><b>${intro && !done ? "Seen any of these?" : `${plural(done, "rated", "rated")}`}</b>
         <button class="btn sm quiet" type="button" id="qundo" ${history.length ? "" : "disabled"}>${icon("undo")}Undo</button></div>
       <div class="deck">
         ${nxt.map((n, j) => `<div class="dcard behind b${j + 1}">${img(POSTER + n.p, "in", true)}</div>`).reverse().join("")}
         <div class="dcard" id="dcard">${img(POSTER + t.p, "in", true)}
-          <span class="dlabel left">Haven't seen</span><span class="dlabel right">Want to watch</span>
+          <span class="dlabel left" aria-hidden="true">Haven't seen</span><span class="dlabel right" aria-hidden="true">Want to watch</span>
           <div class="dinfo"><b>${esc(t.n)}</b><span>${t.t === "m" ? "Film" : "Series"}${t.y ? ` · ${t.y}` : ""}${t.r ? ` · ★ ${t.r.toFixed(1)}` : ""}</span></div></div>
       </div>
       <p class="qr-q">Seen it? Tap the stars.</p>
@@ -2296,7 +2507,7 @@ function quickRate(intro) {
         history.push({snap, gained, rated: kind === "rate"});
         if (kind === "rate") done++;
         xpRun += Math.max(0, gained);
-        i++; paint();
+        i++; if (sheet.open) paint();          // closed mid-animation: don't reopen it
       }, 230);
     };
     $$(".rate-s button", sheet).forEach(b => b.onclick = () => { $$(".rate-s button", sheet).forEach((x, j) => x.classList.toggle("on", j < Number(b.dataset.r))); go("rate", Number(b.dataset.r)); });
@@ -2326,6 +2537,7 @@ function profileSheet() {
     <div class="sbody plain">
       <div class="shead mid">${avatar(p, "lg")}<div><h2>${esc(p.name)}</h2><div class="meta">${plural(Object.values(p.log).filter(e => e.r).length, "rating")} · ${plural(p.list.length, "title")} on the watchlist</div>
         <div class="meta">${p.genres.length ? esc(p.genres.map(x => DATA.genres[x]).join(" · ")) : "No genres picked"}</div></div></div>
+      ${others().filter(o => o.shared).length ? `<div class="panel"><span class="eyebrow gold">Shared with you</span>${others().filter(o => o.shared).map(o => `<div class="partner-row">${avatar(o, "sm")}<span><b>${esc(o.name)}</b><small>Last update ${new Date((o.updatedOn || o.sharedOn) + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</small></span><button class="btn sm quiet" type="button" data-rmpartner="${o.id}">Remove</button></div>`).join("")}</div>` : ""}
       <div class="panel"><span class="eyebrow gold">Share with your partner</span>
         <p>Send your watchlist and ratings. When they open the link and add you, the guide plans for you both. Send it again whenever you've watched more.</p>
         <div class="row-btns"><button class="btn primary" type="button" id="share">${icon("share")}Send my watchlist and ratings</button></div>
@@ -2339,12 +2551,12 @@ function profileSheet() {
       </div>
       <div class="panel import"><span class="eyebrow">Bring your history</span>
         <p>Import ratings and watched films from <b>IMDb</b> (Your Ratings, export as CSV) or <b>Letterboxd</b> (Settings, Data, Export: ratings.csv, diary.csv, watched.csv or watchlist.csv).</p>
-        <div class="row-btns"><label class="btn" for="imp">${icon("upload")}Choose a CSV file</label><input type="file" id="imp" accept=".csv,text/csv" hidden></div>
+        <div class="row-btns"><button class="btn" type="button" onclick="document.getElementById('imp').click()">${icon("upload")}Choose a CSV file</button><input type="file" id="imp" accept=".csv,text/csv" hidden></div>
         <div id="impnote" aria-live="polite"></div></div>
       <div class="panel backup"><span class="eyebrow">Keep it safe</span>
         <p>Your ratings, lists and bills live on this ${/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "device"} only. ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? "Safari can clear them if you don't open the site for a week, unless it's on your Home Screen. " : ""}A backup file brings everything back, here or on a new phone.</p>
         <div class="row-btns"><button class="btn" type="button" id="bk">${icon("download")}Save a backup</button>
-          <label class="btn" for="rs">${icon("upload")}Restore</label><input type="file" id="rs" accept=".json,application/json" hidden></div>
+          <button class="btn" type="button" onclick="document.getElementById('rs').click()">${icon("upload")}Restore</button><input type="file" id="rs" accept=".json,application/json" hidden></div>
         <div id="bknote" aria-live="polite">${S.backedUp ? `<p class="muted small">Last backup ${new Date(S.backedUp + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long"})}.</p>` : ""}</div></div>
       <div class="panel reset"><span class="eyebrow">Reset</span>
         <div class="resetrow"><div><b>Bring back hidden titles</b><p class="muted small">Everything you marked Not for me shows up again.</p></div>
@@ -2399,6 +2611,11 @@ function profileSheet() {
     if (what === "log") { p.log = {}; p.list = []; p.skip = []; save(); sheet.close(); refresh(); }
     if (what === "all") { S = {profiles: [], current: null, together: false}; save(); sheet.close(); route(); }
   };
+  $$("[data-rmpartner]", sheet).forEach(b => b.onclick = () => {
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Tap again"; return; }
+    S.profiles = S.profiles.filter(o => o.id !== b.dataset.rmpartner); if (S.profiles.length < 2) S.together = false;
+    save(); sheet.close(); refresh(); note("Removed", "Their picks are gone from this device");
+  });
   $("#pasteform").onsubmit = e => {
     e.preventDefault();
     const m = $("#pastelink").value.match(/#share=([A-Za-z0-9_-]+)/);
@@ -2423,15 +2640,21 @@ let toastEl = null, toastXp = 0, toastTimer = null;
 let undoEl = null;
 function undoToast(text, saved) {
   undoEl?.remove();
+  const pid = S.current;
   const el = undoEl = document.createElement("div");
   el.className = "toast plain undo";
+  el.setAttribute("role", "status");
   el.innerHTML = `<b>${esc(text)}</b><button type="button">Undo</button>`;
   el.querySelector("button").onclick = () => {
-    const p = me(); for (const k of Object.keys(p)) delete p[k];
-    Object.assign(p, JSON.parse(saved)); save(); el.remove(); refresh();
+    const p = S.profiles.find(x => x.id === pid); if (!p) return el.remove();
+    for (const k of Object.keys(p)) delete p[k];
+    Object.assign(p, JSON.parse(saved)); save(); el.remove(); undoEl = null; refresh(); note("Undone", "");
   };
-  document.getElementById("toasts").appendChild(el);
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); }, 5000);
+  document.getElementById("toasts").prepend(el);
+  let t = setTimeout(() => go(), 10000);
+  const go = () => { el.classList.add("out"); setTimeout(() => el.remove(), 450); if (undoEl === el) undoEl = null; };
+  el.addEventListener("focusin", () => clearTimeout(t));
+  el.addEventListener("focusout", () => { t = setTimeout(go, 4000); });
 }
 // Plain message pill, for things that aren't XP.
 function note(big, small) {

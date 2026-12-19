@@ -23,7 +23,20 @@ function leftOf(t, e, minutes) {
   return Math.max(0, whole - minutes(t, e));
 }
 
-const epsOf = t => t.eps?.length ? t.eps : t.ss && t.ep ? Array.from({length: t.ss}, () => Math.max(1, Math.round(t.ep / t.ss))) : null;
+// Episodes per season that have AIRED. TMDB counts announced episodes and empty future seasons, so trailing empty
+// seasons are dropped and a season still airing stops before its next episode (when that date is in the future).
+function epsOf(t) {
+  let eps = t.eps?.length ? [...t.eps] : t.ss && t.ep ? Array.from({length: t.ss}, () => Math.max(1, Math.round(t.ep / t.ss))) : null;
+  if (!eps) return null;
+  while (eps.length > 1 && !eps[eps.length - 1]) eps.pop();
+  const today = typeof GAME !== "undefined" ? GAME.today() : new Date().toISOString().slice(0, 10);
+  if (t.nx && t.nxs && t.nx > today && t.nxs <= eps.length) {
+    eps = eps.slice(0, t.nxs);
+    eps[t.nxs - 1] = Math.max(0, (t.nxe || 1) - 1);
+    if (!eps[eps.length - 1] && eps.length > 1) eps.pop();
+  }
+  return eps.length && eps.some(Boolean) ? eps : null;
+}
 
 function progressOf(t, e) {
   const eps = epsOf(t); if (!eps) return null;
