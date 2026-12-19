@@ -1,12 +1,16 @@
 // Which one this month? Profiles, lists and marks live in this browser only (localStorage).
 // A profile can be sent to another phone with a share link (#share=...), which carries
 // the name, genres, services and list; nothing goes to a server.
-const IMG = "https://image.tmdb.org/t/p/w342";
+const POSTER = "https://image.tmdb.org/t/p/w342";
+const POSTER_SM = "https://image.tmdb.org/t/p/w185";
+const BD = "https://image.tmdb.org/t/p/";
+const backdrop = (path, cls) => `<img decoding="async" class="${cls}" src="${BD}w780${path}" srcset="${BD}w780${path} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt="">`;
 const STORE = "sg-v1";
 const AVATARS = ["#ff4d4d", "#5b8cff", "#2fd6c5", "#b48cff", "#ff9a3d", "#ffd84a"];
 const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const THIS_YEAR = new Date().getFullYear();
+const SEARCH_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
 
 let DATA, S = load(), q = "", type = "all", expanded = null, shown = 60, pendingShare = null;
 
@@ -26,14 +30,15 @@ const group = () => (S.together && S.profiles.length > 1) ? S.profiles : [me()];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const key = t => t.t + t.i;
 const money = n => "$" + n.toFixed(2).replace(/\.00$/, "");
-const priceShort = s => s.free ? "Free" : s.from ? "from " + money(s.from) : "price to check";
 const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const avatar = (p, small) => `<span class="av${small ? " sm" : ""}" style="--c:${AVATARS[p.colour % AVATARS.length]}" aria-hidden="true">${esc(p.name[0] || "?")}</span>`;
 const monthName = offset => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleString("en-AU", {month: "long"});
 const typed = t => type === "all" || t.t === type;
 const groupName = () => S.profiles.length === 2 ? "both of you" : `all ${S.profiles.length} of you`;
+const plural = (n, w) => `${n.toLocaleString("en-AU")} ${w}${n === 1 ? "" : "s"}`;
 const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/")))));
+const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${cls}" src="${src}" alt="" onload="this.classList.add('in')">`;
 
 /* ---------- start ---------- */
 init();
@@ -45,7 +50,7 @@ async function init() {
   try {
     DATA = await (await fetch("data/catalogue.json", {cache: "no-cache"})).json();
   } catch (e) {
-    app.innerHTML = `<p class="none">The catalogue didn't load. Check your connection and reload the page.</p>`;
+    app.innerHTML = `<div class="gate"><h1>Can't load <em>the guide</em></h1><p class="lede">Check your connection, then try again.</p><div><button class="btn primary" type="button" onclick="location.reload()">Try again</button></div></div>`;
     return;
   }
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
@@ -59,11 +64,16 @@ async function init() {
 }
 function route() {
   window.scrollTo(0, 0);
+  app.onclick = null;
   if (pendingShare) return importScreen();
   const p = me();
   if (!p) return who();
   if (!p.setup) return setup();
   home();
+}
+function wall() {
+  const posters = DATA.titles.filter(t => t.p).slice(0, 48);
+  return `<div class="wall" aria-hidden="true">${posters.map(t => `<img src="${POSTER_SM}${t.p}" alt="">`).join("")}</div>`;
 }
 
 /* ---------- a shared profile arrives ---------- */
@@ -72,11 +82,12 @@ function importScreen() {
   const ok = x && x.v === 1 && typeof x.n === "string" && Array.isArray(x.g);
   if (!ok) { pendingShare = null; return route(); }
   const listed = (x.l || []).filter(k => DATA.byKey.has(k)).length;
-  app.innerHTML = `<section class="gate">
-    <h1><em>${esc(x.n)}</em> shared their picks</h1>
-    <p class="lede">${listed} title${listed === 1 ? "" : "s"} on their list, and ${x.g.length} favourite genre${x.g.length === 1 ? "" : "s"}${x.g.length ? `: ${esc(x.g.map(g => DATA.genres[g]).filter(Boolean).join(", "))}` : ""}.
-      Add them to this phone and switch on <strong>Together</strong> to see which service suits you both.</p>
-    <div class="actions"><button class="primary" type="button" id="yes">Add ${esc(x.n)}</button><button class="ghost" type="button" id="no">No thanks</button></div>
+  const genres = x.g.map(g => DATA.genres[g]).filter(Boolean);
+  app.innerHTML = `<section class="gate">${wall()}
+    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
+    <h1><em>${esc(x.n)}</em> sent you their picks</h1>
+    <p class="lede">${plural(listed, "title")} on their list${genres.length ? `, and they like ${esc(genres.join(", "))}` : ""}. Add them, then switch on <b>Together</b> to see which service suits you both.</p>
+    <div class="quietrow"><button class="btn primary" type="button" id="yes">Add ${esc(x.n)}</button><button class="btn quiet" type="button" id="no">No thanks</button></div>
   </section>`;
   app.querySelector("#yes").onclick = () => {
     let p = S.profiles.find(y => y.id === x.id);
@@ -91,16 +102,19 @@ function importScreen() {
 
 /* ---------- who's watching ---------- */
 function who() {
-  app.innerHTML = `<section class="gate">
-    <h1>Who's <em>watching?</em></h1>
+  const n = DATA.titles.length.toLocaleString("en-AU");
+  app.innerHTML = `<section class="gate">${wall()}
+    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
+    <h1>${S.profiles.length ? "Who's <em>watching?</em>" : "Pay for one. <em>Watch more.</em>"}</h1>
     ${S.profiles.length ? `<div class="people">${S.profiles.map(p =>
-      `<button class="person" type="button" data-id="${p.id}">${avatar(p)}<span>${esc(p.name)}</span>${p.shared ? `<small>shared with you</small>` : ""}</button>`).join("")}</div>` : ""}
+      `<button class="person" type="button" data-id="${p.id}">${avatar(p)}<span>${esc(p.name)}</span>${p.shared ? `<small>Shared with you</small>` : ""}</button>`).join("")}</div>`
+      : `<p class="lede">${n} shows and films across ${DATA.services.length} Australian streaming services, matched to what you like. Find out which one is worth paying for this month.</p>`}
     <form id="add">
-      <label for="name">${S.profiles.length ? "Add someone else" : "Start with your first name"}</label>
+      <label class="step" for="name">${S.profiles.length ? "Add someone" : "What's your first name?"}</label>
       <div class="addrow"><input class="field" id="name" maxlength="20" placeholder="First name" autocomplete="given-name" required>
-      <button class="primary" type="submit">Add</button></div>
+      <button class="btn primary" type="submit">${S.profiles.length ? "Add" : "Start"}</button></div>
     </form>
-    <p class="muted">No password or sign-up. Profiles stay on this phone or computer, and you can send yours to someone else's phone with a link.</p>
+    <p class="muted small">No password or sign-up. Your profile stays on this device.</p>
   </section>`;
   app.querySelector(".people")?.addEventListener("click", e => {
     const b = e.target.closest(".person"); if (!b) return;
@@ -118,29 +132,29 @@ function who() {
 /* ---------- genres and services ---------- */
 function setup() {
   const p = me();
-  const chip = (attr, val, on, label) => `<button class="chip" type="button" ${attr}="${val}" aria-pressed="${on}">${esc(label)}</button>`;
-  app.innerHTML = `<section class="gate">
+  app.innerHTML = `<section class="gate setup">
+    <span class="brand"><span class="logo"><i></i><i></i><i></i></span>Which one</span>
     <h1>What do you <em>like,</em> ${esc(p.name)}?</h1>
-    <div><p class="step">Genres you enjoy <span class="muted">· pick as many as you want</span></p>
-    <div class="chips" id="genres">${DATA.genres.map((g, i) => chip("data-g", i, p.genres.includes(i), g)).join("")}</div></div>
-    <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add, not what you have</span></p>
-    <div class="chips" id="owned">${DATA.paid.map(s => chip("data-s", s.id, p.owned.includes(s.id), s.name)).join("")}</div></div>
-    <div class="actions">
-      <button class="primary" type="button" id="go">Show me what's on</button>
-      <button class="ghost" type="button" id="switch">Switch person</button>
-      <button class="ghost" type="button" id="remove">Remove this profile</button>
-    </div>
-  </section>`;
+    <div><p class="step">Genres you enjoy <span class="muted">· pick as many as you like</span></p>
+      <div class="chips" id="genres">${DATA.genres.map((g, i) => `<button class="chip" type="button" data-g="${i}" aria-pressed="${p.genres.includes(i)}">${esc(g)}</button>`).join("")}</div></div>
+    <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add</span></p>
+      <div class="chips" id="owned">${DATA.paid.map(s => `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div></div>
+    <div class="quietrow"><button class="btn quiet" type="button" id="switch">Switch person</button><button class="btn quiet" type="button" id="remove">Remove profile</button></div>
+  </section>
+  <div class="cta"><button class="btn primary" type="button" id="go"></button></div>`;
+  const go = app.querySelector("#go");
+  const label = () => { go.textContent = p.genres.length ? `Show me what's on · ${p.genres.length} genre${p.genres.length > 1 ? "s" : ""}` : "Show me everything"; };
+  label();
   const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
   app.querySelector("#genres").addEventListener("click", e => {
     const b = e.target.closest(".chip"); if (!b) return;
-    p.genres = toggle(p.genres, Number(b.dataset.g)); b.setAttribute("aria-pressed", p.genres.includes(Number(b.dataset.g))); save();
+    const g = Number(b.dataset.g); p.genres = toggle(p.genres, g); b.setAttribute("aria-pressed", p.genres.includes(g)); save(); label();
   });
   app.querySelector("#owned").addEventListener("click", e => {
     const b = e.target.closest(".chip"); if (!b) return;
     p.owned = toggle(p.owned, b.dataset.s); b.setAttribute("aria-pressed", p.owned.includes(b.dataset.s)); save();
   });
-  app.querySelector("#go").onclick = () => { p.setup = true; save(); route(); };
+  go.onclick = () => { p.setup = true; save(); route(); };
   app.querySelector("#switch").onclick = () => { S.current = null; save(); route(); };
   const rm = app.querySelector("#remove");
   rm.onclick = () => {
@@ -150,7 +164,7 @@ function setup() {
 }
 
 /* ---------- scoring ---------- */
-// The viewing context: one person, or everyone on this phone when Together is on.
+// The viewing context: one person, or everyone on this device when Together is on.
 function context() {
   const ps = group();
   const all = k => ps.every(p => p.seen.includes(k) || p.hidden.includes(k));
@@ -163,7 +177,7 @@ const coveredBy = (t, c) => t.s.some(id => DATA.svc[id]?.free || c.owned.has(id)
 
 function stats() {
   const c = context();
-  const per = DATA.services.map(s => ({s, owned: c.owned.has(s.id), match: [], good: 0, listed: 0}));
+  const per = DATA.services.map(s => ({s, owned: c.owned.has(s.id), match: [], fresh: [], good: 0, listed: 0}));
   const idx = Object.fromEntries(per.map(r => [r.s.id, r]));
   const picks = [];
   for (const t of DATA.titles) {
@@ -180,11 +194,15 @@ function stats() {
       if (inList && earns) r.listed++;
       if (m && typed(t)) {
         r.match.push([score, t]);
+        if (earns) r.fresh.push([score, t]);
         if ((DATA.sample || t.r >= 7) && earns) r.good++;
       }
     }
   }
-  for (const r of per) r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  for (const r of per) {
+    r.match = r.match.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+    r.fresh = r.fresh.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  }
   const weight = r => r.listed * 5 + r.good;
   const rank = (a, b) => weight(b) - weight(a);
   return {c, per,
@@ -221,173 +239,201 @@ function plan(c) {
 }
 
 /* ---------- cards ---------- */
-function card(t, showServices) {
-  const k = key(t), c = DATA.svc[t.s[0]]?.color || "#93a0bd", p = me();
-  const flag = p.list.includes(k) ? `<span class="badge" title="On your list">✓</span>`
-    : p.seen.includes(k) ? `<span class="badge seen" title="Seen">Seen</span>` : "";
+function card(t, opts = {}) {
+  const k = key(t), p = me();
+  const first = DATA.svc[t.s[0]];
+  const flag = p.list.includes(k) ? `<span class="flag" title="On your list">✓</span>`
+    : p.seen.includes(k) ? `<span class="flag seen">Seen</span>` : "";
+  const where = opts.services !== false && first
+    ? `<span class="on1" style="--c:${first.color}">${esc(first.name)}${t.s.length > 1 ? ` +${t.s.length - 1}` : ""}</span>` : "";
   return `<button class="card" type="button" data-k="${k}">
-    <span class="poster" style="--c:${c}">${t.p ? `<img loading="lazy" src="${IMG}${t.p}" alt="">` : `<span class="ph">${esc(t.n)}</span>`}${flag}</span>
+    <span class="poster" style="--c:${first?.color || "#8b94a8"}">${t.p ? img(POSTER + t.p) : `<span class="ph">${esc(t.n)}</span>`}${opts.rank ? `<span class="rank">${opts.rank}</span>` : ""}${flag}</span>
     <span class="cn">${esc(t.n)}</span>
-    <span class="cm">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? "★ " + t.r.toFixed(1) : ""].filter(Boolean).join(" · ")}</span>
-    ${showServices ? `<span class="dots">${t.s.map(id => DATA.svc[id]).filter(Boolean).slice(0, 3).map(s => `<span class="dot" style="--c:${s.color}">${esc(s.name)}</span>`).join("")}${t.s.length > 3 ? `<span class="dot more">+${t.s.length - 3}</span>` : ""}</span>` : ""}
+    <span class="cm">${t.y || ""}${t.r ? `<span>·</span><span class="star">★</span>${t.r.toFixed(1)}` : ""}</span>
+    ${where}
   </button>`;
 }
+const row = ({id, eyebrow, title, sub, items, all, allLabel, sw, big, services, rank}) => items.length ? `
+  <section class="row"${id ? ` id="${id}"` : ""}>
+    <div class="rh"><div>${eyebrow ? `<span class="eyebrow${eyebrow.gold ? " gold" : ""}">${eyebrow.text}</span>` : ""}<h2>${sw ? `<span class="sw" style="--c:${sw}"></span>` : ""}${title}</h2></div>
+      ${all ? `<button class="textlink" type="button" data-all="${all}">${allLabel || "See all"} ›</button>` : ""}</div>
+    ${sub ? `<p class="rsub">${sub}</p>` : ""}
+    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: rank ? i + 1 : 0})).join("")}${all && allLabel ? `<button class="more" type="button" data-all="${all}"><b>›</b>${allLabel}</button>` : ""}</div>
+  </section>` : "";
 
 /* ---------- home ---------- */
 function home() {
   const p = me();
   app.innerHTML = `
-    <div class="top"><span class="brand"><i></i>Australia · ${DATA.sample ? "sample" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "short"}))}</span>
-      <span class="topr">${S.profiles.length > 1 ? `<button class="ghost tog" type="button" id="together" aria-pressed="${!!S.together}">Together</button>` : ""}
-      <button class="ghost who" type="button" id="me">${avatar(p, true)}<span>${esc(p.name)}</span></button></span></div>
-    <section class="hero">
-      <h1>Which one <em>this month?</em></h1>
-      <p class="verdict" id="verdict" aria-live="polite"></p>
-      <div class="plan" id="plan"></div>
-      <nav class="tiles" id="tiles" aria-label="Paid services, best match first"></nav>
-      <h3 class="sub">Free to watch, no subscription</h3>
-      <nav class="tiles free" id="free-tiles" aria-label="Free services"></nav>
-      <p class="muted small" id="basis"></p>
-    </section>
-    ${DATA.sample ? `<p class="banner"><strong>Sample data.</strong> The full Australian catalogue appears here once the data feed is switched on.</p>` : ""}
-    <div class="tools">
-      <input class="field" type="search" id="q" placeholder="Search ${DATA.titles.length.toLocaleString("en-AU")} shows and films" aria-label="Search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
-      <div class="pills" role="group" aria-label="Type">
-        <button class="pill" type="button" data-t="all">All</button><button class="pill" type="button" data-t="m">Films</button><button class="pill" type="button" data-t="s">Series</button>
-      </div>
+    <header class="bar">
+      <span class="brand"><span class="logo"><i></i><i></i><i></i></span><span>Which one<small>Australia · ${DATA.sample ? "sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "short"}))}</small></span></span>
+      <span class="bar-r">${S.profiles.length > 1 ? `<button class="btn tog" type="button" id="together" aria-pressed="${!!S.together}">${S.together ? "✓ " : ""}Together</button>` : ""}
+        <button class="avbtn" type="button" id="me" aria-label="${esc(p.name)}'s profile">${avatar(p, true)}</button></span>
+    </header>
+    <section id="hero"></section>
+    <p class="freenote" id="freenote"></p>
+    <section class="stack" id="stack"></section>
+    <div class="tools" id="tools">
+      <label class="search">${SEARCH_ICON}<input type="search" id="q" placeholder="Search titles" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>×</button></label>
+      <div class="seg" role="group" aria-label="Show"><button type="button" data-t="all">All</button><button type="button" data-t="m">Films</button><button type="button" data-t="s">Series</button></div>
     </div>
     <div id="content"></div>
     <footer>
-      <p>Prices are per month in AUD, checked December 2026, and change often. Check the service before you subscribe.</p>
-      <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>; streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p>Catalogue ${DATA.sample ? "is sample data" : "updated " + esc(new Date(DATA.updated).toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}))}, and refreshed every week. Prices are per month in AUD, checked December 2026, and change often. Check the service before you subscribe.</p>
+      <p>Covers the most popular and the all-time biggest titles on each service, not every title. Data from <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>, with streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </footer>`;
   app.querySelector("#me").onclick = profileSheet;
   app.querySelector("#together")?.addEventListener("click", () => { S.together = !S.together; save(); expanded = null; home(); });
-  const qEl = app.querySelector("#q");
-  qEl.value = q;
-  qEl.addEventListener("input", () => { q = qEl.value; draw(); });
+  const qEl = app.querySelector("#q"), qx = app.querySelector("#qx");
+  qEl.value = q; qx.hidden = !q;
+  qEl.addEventListener("input", () => { q = qEl.value; qx.hidden = !q; expanded = null; drawContent(); });
   qEl.addEventListener("keydown", e => { if (e.key === "Enter") qEl.blur(); });
-  app.querySelector(".pills").addEventListener("click", e => {
-    const b = e.target.closest(".pill"); if (!b) return;
+  qx.onclick = () => { q = ""; qEl.value = ""; qx.hidden = true; drawContent(); qEl.focus(); };
+  app.querySelector(".seg").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
     type = b.dataset.t; expanded = null; draw();
   });
-  app.querySelector("#content").addEventListener("click", e => {
+  app.onclick = e => {                        // one delegated handler, replaced on each home()
     const b = e.target.closest(".card"); if (b) return openDetail(b.dataset.k);
     const all = e.target.closest("[data-all]");
-    if (all) { expanded = all.dataset.all; shown = 60; draw(); app.querySelector(".tools").scrollIntoView(); return; }
-    if (e.target.closest("#back")) { const id = expanded; expanded = null; draw(); document.getElementById(id)?.scrollIntoView(); return; }
-    if (e.target.closest("#more")) { shown += 60; draw(); }
-  });
+    if (all) { expanded = all.dataset.all; shown = 60; q = ""; qEl.value = ""; qx.hidden = true; drawContent(); jump(); return; }
+    if (e.target.closest("#back")) { const id = expanded; expanded = null; drawContent(); document.getElementById(id)?.scrollIntoView(); return; }
+    if (e.target.closest("#showmore")) { shown += 60; drawContent(); }
+  };
+  const tools = app.querySelector("#tools");
+  new IntersectionObserver(([e]) => tools.classList.toggle("stuck", e.intersectionRatio < 1), {threshold: [1], rootMargin: "-1px 0px 0px 0px"}).observe(tools);
   draw();
 }
+const jump = () => { const t = app.querySelector("#tools"); window.scrollTo({top: t.getBoundingClientRect().top + scrollY - 1}); };
 
+let LAST;
 function draw() {
-  const {c, per, toAdd, have, free, picks} = stats();
-  const together = c.ps.length > 1;
-  const who = together ? groupName() : "you";
-  app.querySelectorAll(".pill").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === type));
-  const word = DATA.sample ? "titles" : "great titles";
-  const inGenres = c.genres.size ? (together ? "in your combined genres" : "in your genres") : "overall";
+  LAST = stats();
+  const {c, toAdd, have, free} = LAST;
+  const together = c.ps.length > 1, who = together ? groupName() : "you";
+  app.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === type));
   const months = plan(c);
-  const top = months[0] ? toAdd.find(r => r.s === months[0].s) : toAdd[0];
+  const topR = months[0] ? toAdd.find(r => r.s === months[0].s) : toAdd[0];
+  const inGenres = c.genres.size ? (together ? "in your combined genres" : "in your genres") : "";
+
+  // hero: this month's pick
+  const hero = app.querySelector("#hero");
+  if (topR && (topR.good || topR.listed)) {
+    const s = topR.s, art = topR.fresh.filter(t => t.p);
+    const bd = topR.fresh.find(t => t.b);
+    const total = months.reduce((a, m) => a + (m.s.from || 0), 0);
+    hero.innerHTML = `<article class="rec" style="--c:${s.color}">
+      <div class="rec-art">${bd ? backdrop(bd.b, "bd") : `<div class="fan">${art.slice(0, 3).map(t => img(POSTER + t.p, "", true)).join("")}</div>`}</div>
+      <div class="rec-body">
+        <span class="eyebrow gold">This month${together ? `, for ${who}` : ""}</span>
+        <h1 class="rec-name">${esc(s.name)}</h1>
+        <p class="rec-why">${topR.listed ? `<b>${topR.listed}</b> from ${together ? "your lists" : "your list"} and ` : ""}<b>${topR.good.toLocaleString("en-AU")}</b> great titles ${inGenres} you can't watch anywhere you already have.</p>
+        <div class="rec-row"><span class="price">${s.from ? money(s.from) : "?"}<small>/month</small></span><button class="btn primary" type="button" data-all="${s.id}">See what's on</button></div>
+        ${months.length > 1 ? `<ol class="next">${months.slice(1).map((m, i) => `<li style="--c:${m.s.color}"><span>Then in ${monthName(i + 1)}</span><b>${esc(m.s.name)}</b><span>${m.listed ? `${m.listed} from your list${together ? "s" : ""} · ` : ""}${plural(m.more, "more title")}</span></li>`).join("")}</ol>
+          <p class="rec-foot">${money(total)} for ${months.length} months, one service at a time, on the cheapest plans.</p>` : ""}
+      </div></article>`;
+  } else {
+    hero.innerHTML = `<article class="rec"><div class="rec-body" style="grid-column:1/-1;padding:32px"><span class="eyebrow gold">This month</span><h1 class="rec-name" style="color:var(--ink)">${toAdd.length ? "Nothing yet" : "You're covered"}</h1>
+      <p class="rec-why">${toAdd.length ? "Nothing matches your genres yet. Add a few more and we'll find you a service." : "You already have every paid service. Enjoy."}</p>
+      <div class="rec-row"><button class="btn primary" type="button" id="hero-edit">Change genres</button></div></div></article>`;
+    hero.querySelector("#hero-edit").onclick = () => { me().setup = false; save(); route(); };
+  }
   const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
-  let line = !top ? "You already have every paid service ticked." :
-    top.listed ? `Best for ${who}: ${top.s.name}. It has ${top.listed} of the ${c.list.size} on ${together ? "your lists" : "your list"} you can't already watch, plus ${top.good} ${word} ${inGenres}.`
-    : top.good ? `Best for ${who}: ${top.s.name}, with ${top.good} ${word} ${inGenres} you can't already watch${top.s.from ? `, from ${money(top.s.from)} a month` : ""}.`
-    : "Nothing matches yet. Try adding more genres.";
-  if (bestFree?.good) line += ` Free meanwhile: ${bestFree.s.name} has ${bestFree.good}.`;
-  app.querySelector("#verdict").textContent = line;
+  app.querySelector("#freenote").innerHTML = bestFree?.good ? `<span class="sw" style="--c:${bestFree.s.color}"></span><span>Free meanwhile: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span>` : "";
 
-  const total = months.reduce((a, m) => a + (m.s.from || 0), 0);
-  app.querySelector("#plan").innerHTML = months.length ? `<p class="step">A plan for ${who}: one service at a time, then switch</p><ol>${months.map((m, i) =>
-    `<li style="--c:${m.s.color}"><span class="when">${i === 0 ? "This month" : monthName(i)}</span><b>${esc(m.s.name)}</b>
-      <span>${m.listed ? `${m.listed} from your list · ` : ""}${m.more} more great title${m.more === 1 ? "" : "s"}</span>
-      <small>${m.s.from ? money(m.s.from) + " a month" : "price to check"}</small></li>`).join("")}</ol>
-      <p class="muted small">${total ? money(total) : "?"} over ${months.length} month${months.length > 1 ? "s" : ""} on the cheapest plans. Each month counts only what the months before didn't cover.</p>` : "";
+  // how they stack up
+  const max = Math.max(1, ...[...toAdd, ...have, ...free].map(r => r.good));
+  const bar = (r, cls) => `<li><a class="${cls}" href="#${r.s.id}" style="--c:${r.s.color}"><span class="sw"></span><span class="nm">${esc(r.s.name)}</span>
+      <span class="track"><i style="width:${r.good / max * 100}%"></i></span><span class="n">${r.good}</span><span class="pr">${r.s.free ? "Free" : r.owned ? "Have it" : r.s.from ? money(r.s.from) : "?"}</span></a></li>`;
+  app.querySelector("#stack").innerHTML = `<header><div><span class="eyebrow">Great titles ${inGenres || "overall"}</span><h2 class="h2">How they stack up</h2></div></header>
+    <ol class="bars"><li class="cap">Paid</li>${[...toAdd, ...have].map(r => bar(r, (r === topR ? "top" : "") + (r.owned ? " have" : ""))).join("")}</ol>
+    <ol class="bars"><li class="cap">Free</li>${free.map(r => bar(r, "")).join("")}</ol>
+    <p class="note">Rated 7 or more, and not already free or on a service you have.</p>`;
+  drawContent();
+}
 
-  const tile = (r, lead) => `<a class="tile${lead ? " lead" : ""}" href="#${r.s.id}" style="--c:${r.s.color}">
-      <span class="count">${r.good}</span><b>${esc(r.s.name)}</b>
-      <small>${r.owned ? "✓ You have it" : (r.listed ? `${r.listed} on list · ` : "") + priceShort(r.s)}</small></a>`;
-  app.querySelector("#tiles").innerHTML = [...toAdd, ...have].map(r => tile(r, r === top && (r.good || r.listed))).join("");
-  app.querySelector("#free-tiles").innerHTML = free.map(r => tile(r, false)).join("");
-  app.querySelector("#basis").textContent = DATA.sample ? "The number is how many listed titles match your genres."
-    : "The number is titles rated 7 or higher in your genres. A service gets no credit for anything you can already watch free or on a service you have.";
-
+function drawContent() {
+  const {c, per, toAdd, have, free, picks} = LAST;
+  const together = c.ps.length > 1;
   const content = app.querySelector("#content"), ql = norm(q);
   if (ql) {
     const hits = DATA.titles.filter(t => typed(t) && norm(t.n).includes(ql)).slice(0, 60);
-    content.innerHTML = hits.length ? `<div class="results">${hits.map(t => card(t, true)).join("")}</div>`
-      : `<p class="none">Nothing on these services matches “${esc(q.trim())}”. <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(q.trim())}" rel="noopener">Look it up on JustWatch</a> to see if it is anywhere else.</p>`;
+    content.innerHTML = hits.length ? `<section class="row"><div class="rh"><h2>${plural(hits.length, "result")}</h2></div><div class="grid">${hits.map(t => card(t)).join("")}</div></section>`
+      : `<p class="none">Nothing on these services matches “${esc(q.trim())}”. It may not be streaming in Australia, or it's outside the titles we track. <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(q.trim())}" rel="noopener">Check JustWatch ›</a></p>`;
     return;
   }
-  const slabPrice = r => r.s.free ? `<small>cost</small><b>Free</b>` : r.owned ? `<small>you</small><b>Have it</b>` : r.s.from ? `<small>from</small><b>${money(r.s.from)}</b>` : `<small>price</small><b>?</b>`;
   if (expanded) {
     const r = per.find(x => x.s.id === expanded);
     if (r) {
-      content.innerHTML = `<article class="ch" style="--c:${r.s.color}">
-        <div class="slab"><h2><span class="no">${r.match.length} ${inGenres.toUpperCase()} · BEST FIRST</span>${esc(r.s.name)}</h2><div class="from">${slabPrice(r)}</div></div>
-        <div class="meta"><div class="actions"><button class="ghost" type="button" id="back">← Back to everything</button></div></div>
-        <div class="results pad">${r.match.slice(0, shown).map(t => card(t, false)).join("")}</div>
-        ${r.match.length > shown ? `<div class="meta endpad"><button class="primary" type="button" id="more">Show more (${r.match.length - shown} left)</button></div>` : ""}
-      </article>`;
+      const list = r.match;
+      content.innerHTML = `<section class="row">
+        <div class="backrow"><button class="btn" type="button" id="back">‹ Back</button></div>
+        <div class="rh"><div><span class="eyebrow${r.owned || r.s.free ? "" : " gold"}">${r.s.free ? "Free to watch" : r.owned ? "You have this" : "From " + (r.s.from ? money(r.s.from) : "?") + " a month"}</span><h2><span class="sw" style="--c:${r.s.color}"></span>${esc(r.s.name)}</h2></div></div>
+        <p class="rsub">${plural(list.length, "title")} ${c.genres.size ? "in your genres" : ""}, best first · ${esc(r.s.tiers)}</p>
+        <div class="grid">${list.slice(0, shown).map(t => card(t, {services: false})).join("")}</div>
+        ${list.length > shown ? `<div><button class="btn" type="button" id="showmore">Show more · ${list.length - shown} left</button></div>` : ""}
+      </section>`;
       return;
     }
     expanded = null;
   }
   const notGone = t => typed(t) && !c.gone.has(key(t));
-  const feature = (label, title, list, sub) => {
-    const items = list.filter(notGone).slice(0, 40);
-    return items.length ? `<section class="feat"><h2><span class="no">${label}</span>${title}</h2>${sub ? `<p class="muted small">${sub}</p>` : ""}
-      <div class="rail">${items.map(t => card(t, true)).join("")}</div></section>` : "";
-  };
-  const lists = c.ps.flatMap(p => p.list).filter((k, i, a) => a.indexOf(k) === i).map(k => DATA.byKey.get(k)).filter(Boolean);
+  const take = l => l.filter(notGone).slice(0, 30);
+  const lists = [...new Set(c.ps.flatMap(p => p.list))].map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
   content.innerHTML =
-      (lists.length ? feature(together ? "SAVED BY " + groupName().toUpperCase() : "SAVED", together ? "Our list" : "My list", lists) : "")
-    + feature(together ? "FOR " + groupName().toUpperCase() : "FOR YOU", "Top picks", picks, c.genres.size ? "Best rated in your genres, across every service" : "Pick genres to tailor this")
-    + feature("ACROSS AUSTRALIA", "Trending now", DATA.titles)
-    + feature(`${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`, "New releases", DATA.newReleases)
-    + (type !== "m" ? feature("ALL-TIME", "The big series", DATA.bigSeries) : "")
-    + (type !== "s" ? feature("ALL-TIME", "Blockbuster films", DATA.blockbusters) : "")
-    + `<h2 class="divider">Service by service</h2>`
-    + [...toAdd, ...have, ...free].map((r, n) => `<article class="ch" id="${r.s.id}" style="--c:${r.s.color}">
-      <div class="slab"><h2><span class="no">${r.s.free ? "FREE TO WATCH" : r.owned ? "YOU HAVE THIS" : `NO. ${n + 1} TO ADD`}</span>${esc(r.s.name)}</h2><div class="from">${slabPrice(r)}</div></div>
-      <div class="meta"><p><strong>${r.match.length}</strong> ${r.match.length === 1 ? "match" : "matches"} ${inGenres}${DATA.sample ? "" : `, <strong>${r.good}</strong> great ones you can't watch elsewhere`}</p>
-        <p class="tiers">${esc(r.s.tiers)}</p></div>
-      ${r.match.length ? `<div class="rail">${r.match.slice(0, 30).map(t => card(t, false)).join("")}${r.match.length > 30 ? `<button class="seeall" type="button" data-all="${r.s.id}"><b>${r.match.length - 30}</b>more</button>` : ""}</div>
-        <div class="meta endpad"><button class="ghost" type="button" data-all="${r.s.id}">See all ${r.match.length} on ${esc(r.s.name)}</button></div>` : `<p class="empty">Nothing here in your genres.</p>`}
-    </article>`).join("");
+      row({eyebrow: {text: together ? "Saved by " + groupName() : "Saved", gold: true}, title: together ? "Our list" : "My list", items: lists})
+    + row({eyebrow: {text: together ? "For " + groupName() : "For you", gold: true}, title: "Top picks", sub: c.genres.size ? "The best-rated titles in your genres, on any service" : "", items: picks.slice(0, 30), big: true})
+    + row({eyebrow: {text: "Across Australia"}, title: "Trending now", items: take(DATA.titles), rank: true})
+    + row({eyebrow: {text: `${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`}, title: "New releases", items: take(DATA.newReleases)})
+    + (type !== "m" ? row({eyebrow: {text: "All-time"}, title: "The big series", items: take(DATA.bigSeries)}) : "")
+    + (type !== "s" ? row({eyebrow: {text: "All-time"}, title: "Blockbuster films", items: take(DATA.blockbusters)}) : "")
+    + `<p class="divider">Service by service</p>`
+    + [...toAdd, ...have, ...free].map((r, n) => row({id: r.s.id, sw: r.s.color, title: esc(r.s.name), services: false,
+        eyebrow: {text: r.s.free ? "Free to watch" : r.owned ? "You have this" : `No. ${n + 1} to add · ${r.s.from ? money(r.s.from) + "/month" : "price to check"}`},
+        sub: `${plural(r.match.length, "title")} ${c.genres.size ? "in your genres" : ""} · ${r.good.toLocaleString("en-AU")} great ones you can't watch elsewhere`,
+        items: r.match.slice(0, 20), all: r.s.id, allLabel: r.match.length > 20 ? `All ${r.match.length.toLocaleString("en-AU")}` : ""})).join("");
 }
 
-/* ---------- title details ---------- */
+/* ---------- sheets ---------- */
+function openSheet(html) {
+  sheet.innerHTML = `<div class="sheet" tabindex="-1" autofocus>${html}</div>`;
+  if (!sheet.open) { sheet.showModal(); document.body.classList.add("locked"); }
+  sheet.querySelector(".x")?.addEventListener("click", () => sheet.close());
+}
+sheet.addEventListener("close", () => document.body.classList.remove("locked"));
+sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+
 function openDetail(k) {
   const t = DATA.byKey.get(k); if (!t) return;
-  const p = me(), c = DATA.svc[t.s[0]]?.color || "#93a0bd";
+  const p = me(), c = DATA.svc[t.s[0]]?.color || "#8b94a8";
   const others = S.profiles.filter(x => x !== p && x.list.includes(k)).map(x => x.name);
   const paint = () => {
     const on = p.list.includes(k), seen = p.seen.includes(k), hidden = p.hidden.includes(k);
-    sheet.innerHTML = `<div class="sheet">
+    const scrollTop = sheet.querySelector(".sheet")?.scrollTop || 0;
+    openSheet(`
+      <div class="art">${t.b ? backdrop(t.b, "") : t.p ? img(POSTER + t.p, "blur in", true) : ""}</div>
       <button class="x" type="button" aria-label="Close">×</button>
-      <span class="poster" style="--c:${c}">${t.p ? `<img src="${IMG}${t.p}" alt="">` : `<span class="ph">${esc(t.n)}</span>`}</span>
-      <div class="body">
-        <h2>${esc(t.n)}</h2>
-        <p class="muted">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? "★ " + t.r.toFixed(1) : "", t.g.map(g => DATA.genres[g]).join(", ")].filter(Boolean).join(" · ")}</p>
-        ${others.length ? `<p class="also">Also on ${esc(others.join(" and "))}'s list</p>` : ""}
-        ${t.o ? `<p>${esc(t.o)}</p>` : ""}
-        <div class="on">${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
-          `<span style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + " a month" : "price to check"}</small></span>`).join("")}</div>
-        <div class="actions">
-          <button class="${on ? "ghost" : "primary"}" type="button" data-do="list">${on ? "✓ On my list" : "+ My list"}</button>
-          <button class="ghost" type="button" data-do="seen" aria-pressed="${seen}">${seen ? "✓ Seen it" : "Seen it"}</button>
-          <button class="ghost" type="button" data-do="hidden" aria-pressed="${hidden}">${hidden ? "✓ Not for me" : "Not for me"}</button>
+      <div class="sbody">
+        <div class="shead"><span class="poster" style="--c:${c}">${t.p ? img(POSTER + t.p, "in", true) : `<span class="ph">${esc(t.n)}</span>`}</span>
+          <div><h2>${esc(t.n)}</h2><div class="meta">${[t.t === "m" ? "Film" : "Series", t.y, t.r ? `<span class="star">★ ${t.r.toFixed(1)}</span>` : ""].filter(Boolean).join("<span>·</span>")}</div>
+          <div class="meta">${esc(t.g.map(g => DATA.genres[g]).join(" · "))}</div></div></div>
+        ${others.length ? `<span class="also">♥ On ${esc(others.join(" and "))}'s list too</span>` : ""}
+        ${t.o ? `<p class="ov">${esc(t.o)}</p>` : ""}
+        <div class="acts">
+          <button class="btn ${on ? "" : "primary"}" type="button" data-do="list">${on ? "✓ Listed" : "+ My list"}</button>
+          <button class="btn" type="button" data-do="seen" aria-pressed="${seen}">${seen ? "✓ Seen" : "Seen it"}</button>
+          <button class="btn" type="button" data-do="hidden" aria-pressed="${hidden}">${hidden ? "✓ Hidden" : "Not for me"}</button>
         </div>
-        <a class="link" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}/watch?locale=AU" rel="noopener">Trailer and full details on TMDB ↗</a>
-      </div></div>`;
-    sheet.querySelector(".x").onclick = () => sheet.close();
-    sheet.querySelector(".actions").onclick = e => {
+        <div class="where"><span class="eyebrow">Where to watch</span>${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
+          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : p.owned.includes(s.id) ? "You have it" : s.from ? "from " + money(s.from) + "/month" : "price to check"}</small></div>`).join("")}</div>
+        <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Trailer and full details ›</a>
+      </div>`);
+    sheet.querySelector(".sheet").scrollTop = scrollTop;
+    sheet.querySelector(".acts").onclick = e => {
       const b = e.target.closest("[data-do]"); if (!b) return;
       const f = b.dataset.do, was = p[f].includes(k);
       p[f] = was ? p[f].filter(x => x !== k) : [...p[f], k];
-      if (!was && f !== "list") p.list = p.list.filter(x => x !== k);           // seen or not-for-me leaves the list
+      if (!was && f !== "list") p.list = p.list.filter(x => x !== k);
       if (!was && f === "list") { p.seen = p.seen.filter(x => x !== k); p.hidden = p.hidden.filter(x => x !== k); }
       if (!was && f === "seen") p.hidden = p.hidden.filter(x => x !== k);
       if (!was && f === "hidden") p.seen = p.seen.filter(x => x !== k);
@@ -395,40 +441,34 @@ function openDetail(k) {
     };
   };
   paint();
-  sheet.showModal();
 }
 
-/* ---------- profile sheet ---------- */
 function profileSheet() {
   const p = me();
   const link = () => `${location.origin}${location.pathname}#share=${enc({v: 1, id: p.id, n: p.name, g: p.genres, o: p.owned, l: p.list})}`;
-  sheet.innerHTML = `<div class="sheet one">
-    <button class="x" type="button" aria-label="Close">×</button>
-    <div class="body">
-      <h2>${avatar(p, true)} ${esc(p.name)}</h2>
-      <p class="muted">${p.genres.length} genres · ${p.list.length} on your list · ${p.seen.length} seen · ${p.hidden.length} not for you</p>
-      <div class="block"><p class="step">Decide together</p>
-        <p>Send your picks to your partner's phone. When they open the link and add you, they can switch on <strong>Together</strong> to plan for both of you. Send it again after you change your list.</p>
-        <div class="actions"><button class="primary" type="button" id="share">Send my picks</button></div>
-        <p class="muted small" id="shared" aria-live="polite"></p></div>
-      <div class="actions">
-        <button class="ghost" type="button" id="edit">Genres and services</button>
-        <button class="ghost" type="button" id="switch">Switch person</button>
-        ${p.seen.length || p.hidden.length ? `<button class="ghost" type="button" id="reset">Bring back seen and hidden</button>` : ""}
+  openSheet(`<button class="x" type="button" aria-label="Close">×</button>
+    <div class="sbody plain">
+      <div class="shead" style="align-items:center">${avatar(p)}<div><h2>${esc(p.name)}</h2><div class="meta">${p.genres.length ? esc(p.genres.map(g => DATA.genres[g]).join(" · ")) : "No genres picked"}</div></div></div>
+      <div class="stats"><div><b>${p.list.length}</b><span>On my list</span></div><div><b>${p.seen.length}</b><span>Seen</span></div><div><b>${p.hidden.length}</b><span>Not for me</span></div><div><b>${p.owned.length}</b><span>Services I have</span></div></div>
+      <div class="panel"><span class="eyebrow gold">Decide together</span>
+        <p>Send your picks to your partner. When they open the link and add you, they can switch on <b>Together</b> to plan for you both. Send it again after you change your list.</p>
+        <div class="btnrow"><button class="btn primary" type="button" id="share">Send my picks</button></div>
+        <div id="shared" aria-live="polite"></div></div>
+      <div class="btnrow">
+        <button class="btn" type="button" id="edit">Genres and services</button>
+        <button class="btn" type="button" id="switch">Switch person</button>
+        ${p.seen.length || p.hidden.length ? `<button class="btn quiet" type="button" id="reset">Bring back seen and hidden</button>` : ""}
       </div>
-    </div></div>`;
-  sheet.querySelector(".x").onclick = () => sheet.close();
+    </div>`);
   sheet.querySelector("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
   sheet.querySelector("#switch").onclick = () => { sheet.close(); S.current = null; save(); route(); };
   sheet.querySelector("#reset")?.addEventListener("click", () => { p.seen = []; p.hidden = []; save(); sheet.close(); draw(); });
   sheet.querySelector("#share").onclick = async () => {
     const url = link(), note = sheet.querySelector("#shared");
     try {
-      if (navigator.share) { await navigator.share({title: "Which one this month?", text: `${p.name}'s streaming picks`, url}); note.textContent = "Sent."; return; }
+      if (navigator.share) { await navigator.share({title: "Which one this month?", text: `${p.name}'s streaming picks`, url}); note.innerHTML = `<p class="muted small">Sent.</p>`; return; }
     } catch (e) { if (e.name === "AbortError") return; }
-    try { await navigator.clipboard.writeText(url); note.textContent = "Link copied. Paste it into a message to your partner."; }
-    catch (e) { note.innerHTML = `Copy this link: <input class="field" readonly value="${esc(url)}" onclick="this.select()">`; }
+    try { await navigator.clipboard.writeText(url); note.innerHTML = `<p class="muted small">Link copied. Paste it into a message to your partner.</p>`; }
+    catch (e) { note.innerHTML = `<div class="copyline"><input readonly value="${esc(url)}" aria-label="Share link"></div>`; note.querySelector("input").select(); }
   };
-  sheet.showModal();
 }
-sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
