@@ -2780,7 +2780,7 @@ const impFile = () => `<input type="file" id="impf" accept="${IMPORT_ACCEPT}" mu
 function importSheet(fromProfile) {
   const p = me(); IMPS = {from: fromProfile ? "profile" : null};
   openSheet(`${impHead(`For ${esc(p.name)}`, "Bring in what you've watched", fromProfile ? "profile" : "")}
-      <p class="imp-lead">Bring in what you've watched and rated elsewhere, so the picks fit you from day one. You'll see everything before it's added.</p>
+      <p class="imp-lead">Shows and films you've watched and rated somewhere else make the picks fit you from day one. You'll see the list before anything is added.</p>
       <ul class="upd imp-src">${Object.entries(IMPORT_SRC).map(([id, x]) => `<li><button type="button" data-impsrc="${id}"><span class="ui">${icon(x.ic)}</span>
         <span class="ut"><b>${esc(IMP.HELP[id].name)}</b><em>${x.sub}</em></span>${icon("chev")}</button></li>`).join("")}</ul>
       <div class="imp-have"><p class="muted small">Already have the file?</p><button class="btn" type="button" data-impchoose>${icon("upload")}Choose the file</button>${impFile()}</div>
@@ -2806,7 +2806,7 @@ function importHow(id) {
 function impWire() {
   const f = $("#impf", sheet);
   $$("[data-impchoose]", sheet).forEach(b => b.onclick = () => f.click());
-  f.onchange = () => { const files = [...f.files]; f.value = ""; if (files.length) importRead(files); };
+  if (f) f.onchange = () => { const files = [...f.files]; f.value = ""; if (files.length) importRead(files); };
   $$("[data-impsrc]", sheet).forEach(b => b.onclick = () => importHow(b.dataset.impsrc));
   $$("[data-impback]", sheet).forEach(b => b.onclick = () => b.dataset.impback === "profile" ? profileSheet() : b.dataset.impback === "how" && IMPS?.src ? importHow(IMPS.src) : importSheet(IMPS?.from === "profile"));
 }
@@ -2889,7 +2889,7 @@ function importReview(repaint) {
       ${R.bad.length ? `<p class="muted small">Not used: ${esc(R.bad.join(", "))}.</p>` : ""}
       ${st.asked.size ? `<section class="panel imp-ask"><span class="eyebrow gold">Which one did you mean?</span>
         ${[...st.asked].map(([id, x]) => { const pk = R.picks.get(id); return `<div class="imp-q" role="group" aria-label="${esc(x.item.name)}"><b>${esc(x.item.name)}${x.item.year ? ` (${x.item.year})` : ""}</b>
-          <div class="imp-opts">${x.m.options.map(t => `<button class="chip sm" type="button" data-pick="${esc(id)}" data-pk="${esc(key(t))}" aria-pressed="${pk === t}">${esc(t.n)} · ${t.t === "s" ? "show" : "film"}${t.y ? ", " + t.y : ""}</button>`).join("")}
+          <div class="imp-opts">${x.m.options.map(t => `<button class="chip sm" type="button" data-pick="${esc(id)}" data-pk="${esc(key(t))}" aria-pressed="${pk === t}">${t.p ? `<img src="${POSTER_SM + esc(t.p)}" alt="" loading="lazy">` : ""}${esc(t.n)} · ${t.t === "s" ? "show" : "film"}${t.y ? ", " + t.y : ""}</button>`).join("")}
           <button class="chip sm" type="button" data-pick="${esc(id)}" data-pk="" aria-pressed="${pk === null}">Neither</button></div></div>`; }).join("")}</section>` : ""}
       ${groups.map(([g, label, ops]) => `<section class="imp-g" data-g="${g}">
         <label class="imp-gh"><input type="checkbox" data-gall="${g}"${ops.every(o => R.off.has(o.k)) ? "" : " checked"}><span><b>${label}</b><small data-gn="${g}"></small></span></label>
@@ -2898,7 +2898,8 @@ function importReview(repaint) {
       ${st.missing.size ? `<details class="imp-miss"><summary>${plural(st.missing.size, "title")} not found</summary>
         <p class="muted small">Not on any service in Australia that we know of, or called something different here. You can still find them in Search.</p>
         <ul>${[...st.missing.values()].slice(0, cap).map(it => `<li>${esc(it.name)}${it.year ? ` (${it.year})` : ""}</li>`).join("")}</ul></details>` : ""}
-      <div class="imp-foot"><button class="btn primary big" type="button" id="impadd"></button><button class="btn quiet" type="button" data-impback="start">Start again</button></div>
+      <button class="textlink" type="button" data-impback="how">Choose a different file</button>
+      <div class="imp-foot"><button class="btn primary big" type="button" id="impadd"></button></div>
     </div>`, "imps");
   impWire(); impCounts(st);
   $$("[data-pick]", sheet).forEach(b => b.onclick = () => {
@@ -2935,19 +2936,20 @@ function importAdd(st) {
   const from = R.srcs.map(s => IMP.HELP[s].name).join(" and "), before = JSON.stringify(S.profiles), pid = S.current;
   let n = 0;
   act(p => { n = IMP.apply(p, ops, GAME.today()); p.imported = GAME.today(); }, "Imported", `Added ${plural(ops.length, "title")} from ${from}`);
-  const going = ops.filter(o => o.kind === "going" || (o.kind === "rating" && o.show)).length, rated = ops.filter(o => o.r).length;
+  const count = f => ops.filter(f).length, going = count(o => o.kind === "going" || (o.kind === "rating" && o.show)), seen = count(o => o.kind === "watched" || o.kind === "finished");
+  const parts = [seen && `${fmt(seen)} marked as watched`, going && `${plural(going, "show")} in Watching`, count(o => o.r) && plural(count(o => o.r), "rating"), count(o => o.kind === "want") && `${fmt(count(o => o.kind === "want"))} on your watchlist`].filter(Boolean);
   openSheet(`${impHead(`From ${esc(from)}`, `Added ${fmt(n)}`)}
       <div class="imp-done">${icon("check", "big")}
-        <p>${[rated ? `${plural(rated, "rating")}` : "", going ? `${plural(going, "show")} in Continue watching` : "", ops.filter(o => o.kind === "want").length ? `${plural(ops.filter(o => o.kind === "want").length, "title")} on your watchlist` : ""].filter(Boolean).join(", ") || "Your history is in"}. The picks and the monthly plan now use them.</p></div>
-      <div class="row-btns imp-foot"><a class="btn primary big" href="#shelf" id="impshelf">See My shows</a><button class="btn" type="button" id="impundo">${icon("undo")}Undo this import</button></div>
+        <p>${parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "Your history is in"}. The picks and the monthly plan now use them.</p></div>
+      <div class="row-btns imp-foot"><button class="btn primary big" type="button" id="impshelf">See them in My shows</button><button class="btn" type="button" id="impundo">${icon("undo")}Undo this import</button></div>
       <button class="textlink" type="button" data-impback="start">Bring in another file</button>
     </div>`, "imps");
   impWire(); impFocus();
-  $("#impshelf").onclick = () => { sheet.close(); };
+  $("#impshelf").onclick = () => { V.shelf = going ? "watching" : seen || count(o => o.r) ? "watched" : "list"; sheet.close(); V.jumpTop = true; if (location.hash === "#shelf") renderView(true); else location.hash = "#shelf"; };
   $("#impundo").onclick = () => {
     S.profiles = JSON.parse(before); S.profiles.forEach(migrate); if (!S.profiles.some(x => x.id === S.current)) S.current = pid;
     save(); if (undoEl) { undoEl.remove(); undoEl = null; } refresh(); note("Undone", "Nothing was added"); importSheet(R.from === "profile");
   };
 }
 // A gentle line under Start here, until something has been brought in.
-const importNudge = () => me().imported ? "" : `<button class="textlink start-imp" type="button" data-act="imports">Watched a lot on Netflix, Letterboxd or IMDb? Bring it in${icon("chev")}</button>`;
+const importNudge = () => me().imported ? "" : `<button class="textlink start-imp" type="button" data-act="imports">Used Netflix, Letterboxd or IMDb? Bring in what you've watched${icon("chev")}</button>`;

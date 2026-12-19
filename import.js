@@ -12,7 +12,7 @@ const IMP = (() => {
     netflix: {
       name: "Netflix", what: "Every show and film watched on your Netflix profile, with the episodes.",
       steps: [
-        "Open Safari and go to netflix.com/account. Use Safari, not the Netflix app: the download is only on the website.",
+        "Open Safari (not the Netflix app) and go to netflix.com/account.",
         "Sign in if it asks. Tap Profiles, then tap your profile.",
         "Tap Watch history (it may say Viewing activity).",
         "Scroll to the very bottom and tap Download All. If Safari asks, tap Download.",
