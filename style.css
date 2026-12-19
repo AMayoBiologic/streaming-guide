@@ -1136,10 +1136,8 @@ footer a{color:var(--ink2)}
 .kidtag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:var(--good);color:#05140d;font-size:.62rem;font-weight:800;letter-spacing:.04em;margin-left:6px;vertical-align:middle}
 
 /* Tab change: the new view eases in. Re-renders after a tap don't animate. */
-#view.enter > *{animation:viewin .28s var(--ease) both}
-#view.enter > *:nth-child(2){animation-delay:.03s}
-#view.enter > *:nth-child(3){animation-delay:.06s}
-@keyframes viewin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#view.enter > *{animation:viewin .28s var(--ease)}
+@keyframes viewin{from{transform:translateY(8px)}to{transform:none}}
 @media (prefers-reduced-motion: reduce){#view.enter > *{animation:none}}
 
 /* Undo toast: the button is tappable even though the toast stack ignores taps. */
@@ -1219,7 +1217,7 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .ep-btns{flex-wrap:wrap}
 .ep-btns{grid-template-columns:auto 1fr}.ep-btns .btn.primary{grid-column:1 / -1;order:-1}
 /* The close button stays in reach on long sheets. */
-.sheet > .x{position:sticky;top:12px;float:right;margin:12px 12px -56px 0;z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.sheet > .x{position:sticky;top:12px;display:grid;margin:12px 12px -52px auto;z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 
 /* How was it? */
 .hww{display:flex;gap:14px;align-items:center;margin:0 0 20px;padding:14px 16px;border-radius:20px;background:var(--s1);border:1px solid var(--line)}

@@ -1657,6 +1657,7 @@ function openSheet(html, cls = "") {
   if (cur) { cur.className = `sheet ${cls}`; cur.innerHTML = html; cur.style.transform = ""; }
   else { sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`; dragToClose($(".sheet", sheet)); }
   sheet.appendChild(tb);
+  const xb = $(".sheet > .x", sheet); if (xb) xb.parentNode.prepend(xb);   // first, so it sticks to the top from the start
   if (!sheet.open) { lastFocus = document.activeElement; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
 }
