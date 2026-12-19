@@ -60,6 +60,7 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
           t = {i: x.id, t: kind, n: x.title || x.name, y: Number((x.release_date || x.first_air_date || "").slice(0, 4)) || null,
             g, r: x.vote_count >= 20 ? Math.round(x.vote_average * 10) / 10 : null, v: x.vote_count || 0,
             pop: Math.round(x.popularity * 10) / 10, p: x.poster_path || null, b: x.backdrop_path || null,
+            l: x.original_language || null,
             o: o.length > 180 ? o.slice(0, 177).replace(/\s+\S*$/, "") + "…" : o, s: []};
           titles.set(key, t);
         }
@@ -73,6 +74,32 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
 }
 
 if (titles.size < 200) { console.error(`Only ${titles.size} titles found; keeping the old catalogue.`); process.exit(1); }
+
+// Runtimes and episode counts, cached in data/details.json so each title is fetched once.
+// m: rt = runtime (min). s: ss = seasons, ep = episodes, er = minutes per episode, en = ended (1/0).
+const DETAILS = new URL("../data/details.json", import.meta.url);
+let cache = {};
+try { cache = JSON.parse(await fs.readFile(DETAILS, "utf8")); } catch {}
+const missing = [...titles.keys()].filter(k => !cache[k]);
+console.log(`Details: ${missing.length} to fetch, ${titles.size - missing.length} cached`);
+let done = 0;
+async function worker() {
+  while (missing.length) {
+    const k = missing.pop(), t = titles.get(k);
+    try {
+      const d = await api(`/${t.t === "m" ? "movie" : "tv"}/${t.i}`, {language: "en-AU"});
+      cache[k] = t.t === "m" ? {rt: d.runtime || 0}
+        : {ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
+           er: (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || 0,
+           en: /ended|canceled/i.test(d.status || "") ? 1 : 0};
+    } catch (e) { cache[k] = {x: 1}; }
+    if (++done % 500 === 0) console.log(`  ${done} details`);
+  }
+}
+await Promise.all(Array.from({length: 8}, worker));
+for (const [k, t] of titles) { const d = cache[k]; if (d && !d.x) Object.assign(t, d); }
+await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
+await fs.writeFile(DETAILS, JSON.stringify(cache));
 const out = {
   updated: new Date().toISOString().slice(0, 10), sample: false, region: REGION, genres: GENRES,
   services: services.map(({match, ...s}) => s),
