@@ -237,6 +237,7 @@ async function init() {
     MANIFEST = await (window.EARLY?.man || fetch("data/manifest.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null));
     const changes = fetch(dataUrl("data/changes.json", "changes"), {cache: dataCache("changes")}).then(r => r.json()).catch(() => ({added: {}, left: {}}));
     const top10 = fetch(dataUrl("data/top10.json", "top10"), {cache: dataCache("top10")}).then(r => r.json()).catch(() => null);
+    if (sportAnyone()) loadSport();        // in parallel with the catalogue, not after it
     DATA = await (window.EARLY?.cat?.catch(() => null) || Promise.resolve(null)) || await (await fetch(dataUrl("data/catalogue.json", "catalogue"), {cache: dataCache("catalogue")})).json();
     DATA.deals = await deals;
     DATA.changes = await changes;
@@ -253,7 +254,7 @@ async function init() {
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   DATA.paid = DATA.services.filter(s => !s.free);
   for (const p of S.profiles) { p.owned = p.owned.filter(id => DATA.svc[id]); p.subs = p.subs.filter(x => DATA.svc[x.id]); }
-  if (sportAnyone()) await loadSport();      // sport guide data, only for households that follow sport
+  if (sportAnyone() && await loadSport()) for (const s of Object.values(SPORT.svc)) DATA.svc[s.id] ||= s;      // sport guide data, only for households that follow sport
   DATA.byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
   DATA.bigSeries = DATA.byVotes.filter(t => t.t === "s");
   DATA.blockbusters = DATA.byVotes.filter(t => t.t === "m");
