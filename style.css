@@ -32,7 +32,7 @@ img{display:block}
 .eyebrow{display:block;font-family:var(--body);font-size:.7rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .eyebrow.gold{color:var(--gold)}
 .dotsep{display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6;margin:0 6px;vertical-align:middle}
-.sw{--c:#fff;width:12px;height:12px;border-radius:4px;background:var(--c);flex:none;display:inline-block}
+.sw{width:12px;height:12px;border-radius:4px;background:var(--c,#fff);flex:none;display:inline-block}
 
 #app{max-width:1280px;margin:0 auto;padding:0 calc(var(--g) + var(--sr)) calc(48px + var(--sb)) calc(var(--g) + var(--sl));display:flex;flex-direction:column;gap:36px}
 body.has-tabs #app{padding-bottom:calc(var(--tabh) + 40px + var(--sb))}
