@@ -1826,12 +1826,15 @@ sheet.addEventListener("close", () => {
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
   lastFocus = null;
   const at = location.href;
-  setTimeout(() => { if (location.href === at && (extra || history.state?.sheet)) { const n = extra + (ownEntry || history.state?.sheet ? 1 : 0); if (n) { ignorePop++; history.go(-n); } } }, 0);
+  setTimeout(() => { let n = 0; if (location.href === at && (extra || history.state?.sheet)) { n = extra + (ownEntry || history.state?.sheet ? 1 : 0); if (n) { ignorePop++; history.go(-n); } } if (!n) afterSheet(); }, 0);
 });
+// Something to do once a closing sheet has taken its history entries away (going to another tab from a sheet).
+let afterClose = null;
+const afterSheet = () => { const f = afterClose; afterClose = null; f?.(); };
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-sback]")) history.back(); });
 addEventListener("popstate", () => {
-  if (ignorePop > 0) { ignorePop--; return; }
+  if (ignorePop > 0) { ignorePop--; if (!ignorePop) afterSheet(); return; }
   if (sheet.open && detailStack.length) return openDetail(detailStack.pop(), true);
   if (sheet.open && returnTo) { const r = returnTo; returnTo = null; return r.f(); }
   if (sheet.open) sheet.close();
@@ -2197,8 +2200,10 @@ function peopleMatching(ql) {
 }
 function showPerson(name) {
   V.person = name; V.q = ""; V.genre = null; V.shown = 60;
-  if (sheet.open) sheet.close();
-  if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); }
+  const go = () => { if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); } };
+  // From a title page: close it first and let it take back its history entries, so Back from Search returns to
+  // where the page was opened (changing tab straight away left Back landing on Discover, or doing nothing).
+  if (sheet.open) { afterClose = go; sheet.close(); } else go();
 }
 
 /* ============================== Updates ============================== */
