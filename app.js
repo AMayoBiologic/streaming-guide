@@ -900,11 +900,6 @@ function vHome() {
   const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
   const freeNote = bestFree?.good ? `<p class="freenote"><span class="sw" style="--c:${bestFree.s.color}"></span><span>Also free: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span></p>` : "";
 
-  const mineOrFree = t => !c.owned.size || t.s.some(id => c.owned.has(id) || DATA.svc[id]?.free);
-  const mineIds = c.owned.size ? [...c.owned, ...DATA.services.filter(x => x.free).map(x => x.id)] : undefined;
-  const justAdded0 = DATA.titles.filter(t => isNew(t, mineIds) && typed(t) && okForGroup(t) && !c.gone.has(key(t)) && mineOrFree(t) && (!c.liked.size || C.score(t) !== null))
-    .sort((a, b) => Object.values(addedTo(b)).sort().pop().localeCompare(Object.values(addedTo(a)).sort().pop()) || b.pop - a.pop).slice(0, 24);
-  const justAdded = justAdded0.length >= 6 ? justAdded0 : [];
   const mine = k => group().some(x => x.list.includes(k) || (x.log[k] && x.log[k].r !== 1 && x.log[k].r !== 2));
   const comingBack = DATA.titles.filter(t => { const a = airing(t); return okForGroup(t) && a && a.premiere && a.n >= -6 && a.n <= 60 && typed(t) && (mine(key(t)) || (t.v >= 150 && C.score(t) !== null)); })
     .sort((a, b) => (mine(key(b)) - mine(key(a))) || a.nx.localeCompare(b.nx)).slice(0, 24);
@@ -953,8 +948,7 @@ function vHome() {
       return row({eyebrow: `You and ${esc(o.filter(x => both.some(t => x.list.includes(key(t)))).map(x => x.name).join(" and ") || o[0].name)}`, gold: true, title: "You both want to watch", items: both}); })()}
     ${row({id: "toppicks", eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
     ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
-    ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
-      note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !mineIds || mineIds.includes(id)).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
+    ${newRow()}
     ${top10Rows()}
     ${because}
     ${(() => { const w = watching.find(t => !t.lite); if (!w) return "";
@@ -1149,6 +1143,7 @@ function moodFn(id) {
   return t => m[3]((...names) => names.some(n => t.g.includes(gi[n])), t);
 }
 function vSearch() {
+  if (V.list) return vList();
   return `<div class="searchbar" id="sbar">
       <label class="search">${icon("search")}<input type="search" id="q" placeholder="Search any film or show" aria-label="Search shows and films" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="clear" type="button" id="qx" aria-label="Clear search" hidden>${icon("x")}</button></label>
     </div>
@@ -1157,6 +1152,7 @@ function vSearch() {
     <div id="results"></div>`;
 }
 function bindSearch() {
+  if (V.list) return bindList();
   const q = $("#q"), qx = $("#qx");
   q.value = V.q; qx.hidden = !V.q;
   let qt = null;
@@ -1203,6 +1199,7 @@ function drawResults() {
       <div class="chips">${rec.map(q => `<button class="chip sm" type="button" data-rq="${esc(q)}">${icon("search")}${esc(q)}</button>`).join("")}</div></section>` : "")
       + `<section class="row"><div class="rh"><div><span class="eyebrow">In the mood for</span><h2>Moods</h2></div></div>
       <div class="moods scrollx">${VIBES.map(([id, n, c]) => `<button class="mood" type="button" data-mood="${id}" style="--c:${c}">${esc(n)}</button>`).join("")}</div></section>`
+      + listsBrowse()
       + `<section class="row"><div class="rh"><div><span class="eyebrow">Browse</span><h2>Genres</h2></div></div>
       <div class="gtiles">${DATA.genres.map((g, i) => {
         const pickT = C.ranked.concat(DATA.byVotes).find(t => t.g.includes(i) && t.b && !used.has(t));
@@ -3379,3 +3376,218 @@ function importAdd(st) {
 }
 // A gentle line under Start here, until something has been brought in.
 const importNudge = () => me().imported ? "" : `<button class="textlink start-imp" type="button" data-act="imports">Used Netflix, Letterboxd or IMDb? Bring in what you've watched${icon("chev")}</button>`;
+
+/* ============================== Lists: new on your services, award winners, computed lists ============================== */
+// Search's browse area has a Lists row; each list opens as a page inside Search (V.list), with the Films/Series,
+// where-to-watch and seen filters. Discover's "New on your services" row and page come from the weekly changes
+// (data/changes.json). Hand-made lists live in data/lists.json, each with its sources and the date they were checked.
+// The logic with no screen is in lists.js (LISTS), tested in tests/lists.test.mjs.
+const LV = {shown: 60, where: {}, seen: {}, fromY: 0, more: {}};
+let LISTDATA = null, listsLoading = null;
+function loadLists() {
+  listsLoading ||= fetch(dataUrl("data/lists.json", "lists"), {cache: dataCache("lists")}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(x => { LISTDATA = {lists: Array.isArray(x?.lists) ? x.lists.filter(l => l && typeof l.id === "string" && Array.isArray(l.items)) : []};
+      if (app.dataset.mode === "shell" && V.tab === "search") { if (V.list) renderView(true); else redrawListsRow(); } })
+    .catch(() => { listsLoading = null; });
+  return listsLoading;
+}
+const freeIds = () => new Set(DATA.services.filter(s => s.free).map(s => s.id));
+const ourIds = () => new Set([...C.c.owned, ...freeIds()]);
+const weWord = () => S.profiles.length > 1 ? "we" : "I";
+const checkedOn = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "") ? new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"}) : "";
+const safeUrl = u => /^https:\/\/[^\s"<>]+$/.test(u || "") ? u : null;
+// Titles for computed lists: never anime, cartoons, kids' TV or reality for a household that doesn't watch them.
+let poolOf = null, poolV = null;
+const listPool = () => poolOf === C ? poolV : (poolOf = C, poolV = DATA.titles.filter(t => okForGroup(t) && (kidsMode() || !niche(t, C.c))));
+// The two years "Best of" covers: this year and last, or last two while this year is too young to have a list.
+function bestYears() {
+  const pool = listPool(), n = LISTS.COMPUTED.year(pool, {year: THIS_YEAR, thisYear: THIS_YEAR}).length;
+  return n >= 12 ? [THIS_YEAR, THIS_YEAR - 1] : [THIS_YEAR - 1, THIS_YEAR - 2];
+}
+// Every list: id, words, default filters and a function giving its items ({t, note} or, for an unknown title, {t: null, n, note}).
+function listDefs() {
+  const c = C.c, ours = c.owned.size ? "your services" : "streaming services";
+  const yrs = bestYears();
+  const cur = id => LISTDATA?.lists.find(l => l.id === id);
+  const curated = id => ({curated: true, where: "any", seen: false, src: () => cur(id)?.sources || [], rule: cur(id)?.rule,
+    items: () => { const l = cur(id); if (!l) return null; listPlaceholders(l); return LISTS.resolve(l, DATA.byKey); }});
+  const comp = (fn, note) => () => fn(listPool()).map(t => ({t, note: note ? note(t) : ""}));
+  const imdb = t => `IMDb ${t.ir.toFixed(1)}`;
+  return [
+    {id: "new", eyebrow: "Every week", name: `New on ${ours}`, where: c.owned.size ? "ours" : "any", seen: true, isNew: true,
+      blurb: `What arrived on ${ours}${c.owned.size ? " and the free ones" : ""} in the last few weeks, best for ${c.together ? groupName() : "you"} first, and what has gone.`},
+    {id: "oscars", single: true, eyebrow: "Academy Awards", name: cur("oscars")?.name || "Best Picture winners", blurb: cur("oscars")?.blurb, ...curated("oscars")},
+    {id: "aacta", single: true, eyebrow: "Australian Academy", name: cur("aacta")?.name || "AACTA Best Film winners", blurb: cur("aacta")?.blurb, ...curated("aacta")},
+    {id: "aus", eyebrow: "Made here", name: cur("aus")?.name || "Australian essentials", blurb: cur("aus")?.blurb, ...curated("aus")},
+    ...yrs.map((y, i) => ({id: "y" + i, eyebrow: "Top rated on IMDb", name: `Best of ${y}`, where: "any", seen: true,
+      blurb: `Released in ${y}, highest IMDb rating first. Only titles rated by ${y >= THIS_YEAR ? "5,000" : "10,000"} people or more, so the rating means something.`,
+      items: comp(ts => LISTS.COMPUTED.year(ts, {year: y, thisYear: THIS_YEAR}), imdb)})),
+    {id: "weekend", single: true, eyebrow: "Short series", name: "Finish in a weekend", where: "any", seen: true,
+      blurb: "Series rated 7.8 or more on IMDb that you can watch from start to finish in 8 hours or less.",
+      items: comp(LISTS.COMPUTED.weekend, t => `${plural(t.ep, "episode")} · ${LISTS.hours(t.ep * t.er)}`)},
+    {id: "gems", eyebrow: "Under the radar", name: `Hidden gems${c.owned.size ? " on your services" : ""}`, where: c.owned.size ? "ours" : "any", seen: true,
+      blurb: "Rated 7.5 or more on IMDb, but by fewer than 20,000 people.", items: comp(LISTS.COMPUTED.gems, imdb)},
+    {id: "short", single: true, eyebrow: "Under 100 minutes", name: "Short films, highly rated", where: "any", seen: true,
+      blurb: "Films from an hour to under 100 minutes, rated 7.5 or more on IMDb by 10,000 people or more.",
+      items: comp(LISTS.COMPUTED.short, t => `${t.rt} min · ${imdb(t)}`)},
+  ];
+}
+// Titles on a hand-made list that aren't streaming and aren't in the index get a light entry, so they open like any
+// other title ("Not streaming"). Only once the full index has loaded, so a streaming title is never marked as not.
+function listPlaceholders(l) {
+  if (!ALL) return;
+  for (const it of l.items) { const k = it?.k;
+    if (typeof k === "string" && /^[ms]\d+$/.test(k) && !DATA.byKey.has(k) && typeof it.n === "string")
+      DATA.byKey.set(k, {i: Number(k.slice(1)), t: k[0], n: it.n, y: Number.isInteger(it.y) ? it.y : null, g: [], r: null, v: 0, pop: 0, p: null, b: null, l: null, s: [], lite: 1}); }
+}
+
+// What's new and gone, for the services that count under `where`.
+function newWeeks(where, days = 42) {
+  const svcs = where === "ours" ? ourIds() : where === "free" ? freeIds() : null;
+  return LISTS.weeks(DATA.changes, DATA.byKey, {svcs, today: GAME.today(), days});
+}
+const onWord = (ids) => listJoin(ids.map(id => DATA.svc[id]?.name).filter(Boolean));
+const watchlisted = t => group().some(p => p.list.includes(key(t)) || p.log[key(t)]?.s === "p");
+// Discover's row: the best new arrivals of the last three weeks for this household, and a line when something
+// on a watchlist has gone. Hidden until there are a few worth showing.
+function newRow() {
+  const c = C.c, where = c.owned.size ? "ours" : "any";
+  const wk = newWeeks(where, 21), seen = new Set();
+  const added = wk.flatMap(w => w.added).filter(x => !seen.has(x.t) && seen.add(x.t) && C.typed(x.t) && okForGroup(x.t) && !c.gone.has(key(x.t)) && (!c.liked.size || C.score(x.t) !== null));
+  const items = LISTS.rank(added, C.score).slice(0, 24);
+  const gone = wk.flatMap(w => w.left).filter(x => watchlisted(x.t));
+  if (items.length < 4 && !gone.length) return "";
+  const note = new Map(items.map(x => [x.t, `New on ${DATA.svc[x.ids[0]]?.name || "?"}`]));
+  return `<section class="row" id="newrow">
+    <div class="rh"><div><span class="eyebrow gold">${c.owned.size ? "On your services and the free ones" : "Across Australia"}</span><h2>Just added</h2></div>
+      <button class="textlink" type="button" data-list="new">See all${icon("chev")}</button></div>
+    ${gone.length ? `<p class="rsub lgone">${icon("x")}<span>${esc(gone[0].t.n)} left ${esc(onWord(gone[0].ids))}${gone.length > 1 ? `, and ${plural(gone.length - 1, "other title")} from your list${gone.length > 2 ? "s" : ""}` : ""}.</span></p>` : ""}
+    ${items.length >= 4 ? `<div class="rail">${items.map(x => card(x.t, {note: note.get(x.t)})).join("")}</div>` : ""}
+  </section>`;
+}
+
+// The Lists row in Search's browse area.
+function listsBrowse() {
+  if (!LISTDATA) loadLists();
+  return `<section class="row" id="lists"><div class="rh"><div><span class="eyebrow">Worth a look</span><h2>Lists</h2></div></div>
+    <div class="ltiles">${listDefs().sort((a, b) => !!(a.isNew && !hasChanges()) - !!(b.isNew && !hasChanges())).map(d => listTile(d)).join("")}</div></section>`;
+}
+const hasChanges = () => Object.keys(DATA.changes?.added || {}).length + Object.keys(DATA.changes?.left || {}).length > 0;
+function redrawListsRow() { const el = $("#lists"); if (el) el.outerHTML = listsBrowse(); }
+function listTile(d) {
+  let items, sub;
+  if (d.isNew) { const wk = newWeeks(d.where), n = new Set(wk.flatMap(w => w.added.map(x => x.t))).size;
+    items = LISTS.rank(wk.flatMap(w => w.added), C.score); sub = n ? `${plural(n, "title")} in ${wk.length === 1 ? "a week" : "the last few weeks"}` : hasChanges() ? "Nothing new lately" : "Starts after the next weekly update"; }
+  else { items = d.items(); if (items) items = items.filter(x => !x.t || okForGroup(x.t)); if (items) { const tot = items.length, on = items.filter(x => x.t?.s?.length).length;
+    sub = d.curated ? `${fmt(tot)} titles${ALL ? ` · ${fmt(on)} streaming` : ""}` : plural(LISTS.filter(items, listFilterOpts(d)).length, "title"); } }
+  const art = (items || []).map(x => x.t).filter(t => t?.p).slice(0, 3);
+  return `<button class="ltile" type="button" data-list="${d.id}">
+    <span class="lt-fan" aria-hidden="true">${art.map(t => img(POSTER_SM + t.p)).join("") || `<span class="lt-ph"></span>`}</span>
+    <span class="lt-txt"><span class="eyebrow">${esc(d.eyebrow)}</span><b>${esc(d.name)}</b><small>${items === null ? "Loading…" : esc(sub || "")}</small></span></button>`;
+}
+function listFilterOpts(d) {
+  const p = me(), where = LV.where[d.id] || d.where, hideSeen = LV.seen[d.id] ?? d.seen;
+  return {type: d.single ? "all" : V.type, where, hideSeen, owned: C.c.owned, free: freeIds(), seen: t => !!(p.log[key(t)] || p.hidden.includes(key(t))), ok: okForGroup};
+}
+
+function openList(id) {
+  if (!listDefs().some(d => d.id === id)) return;
+  LV.shown = 60; LV.more = {};
+  if (sheet.open) sheet.close();
+  if (V.tab !== "search") {                 // from Discover: Search shows the list; Back returns to Discover
+    V.list = id; LV.fromY = 0; V.jumpTop = true;
+    addEventListener("hashchange", () => { history.replaceState({list: id}, ""); setTimeout(() => $("#lhead")?.focus({preventScroll: true}), 30); }, {once: true});
+    location.hash = "#search"; return;
+  }
+  LV.fromY = scrollY; V.list = id;
+  history.pushState({list: id}, "");
+  renderView(); scrollTo(0, 0);
+  $("#lhead")?.focus({preventScroll: true});
+}
+function closeList() {
+  const id = V.list; V.list = null; renderView(); scrollTo(0, LV.fromY);
+  requestAnimationFrame(() => { scrollTo(0, LV.fromY); $(`[data-list="${id}"]`)?.focus({preventScroll: true}); });
+}
+
+// The page for one list.
+function vList() {
+  const d = listDefs().find(x => x.id === V.list);
+  if (!d) { V.list = null; return vSearch(); }
+  const o = listFilterOpts(d), many = S.profiles.length > 1;
+  const wheres = [["any", "Any service"], ["ours", `What ${weWord()} can watch`], ["free", "Free only"]];
+  const head = `<section class="row lpage">
+    <div class="backrow"><button class="btn" type="button" data-lback>${icon("back")}Back</button></div>
+    <div class="rh"><div><span class="eyebrow gold">${esc(d.eyebrow)}</span><h2 class="xl" id="lhead" tabindex="-1">${esc(d.name)}</h2></div></div>
+    ${d.blurb ? `<p class="rsub">${esc(d.blurb)}</p>` : ""}
+    <div class="lfilters">${d.single ? "" : typeSeg()}
+      <div class="seg" role="group" aria-label="Where to watch">${wheres.map(([v, l]) => `<button type="button" data-lwhere="${v}" aria-pressed="${o.where === v}">${l}</button>`).join("")}</div>
+      <button class="chip sm" type="button" data-lseen aria-pressed="${o.hideSeen}">${o.hideSeen ? icon("check") : ""}Hide what I've seen</button></div>
+  </section>`;
+  if (d.isNew) return head + vNewBody(o);
+  const all = d.items();
+  if (!all) return head + `<p class="none">${listsLoading || !LISTDATA ? "Loading the list…" : "Couldn't load this list. Check your connection and try again."}</p>`;
+  if (d.curated && !ALL && !allFailed) { loadAll().then(() => { if (V.list === d.id && V.tab === "search") renderView(true); }); return head + `<p class="none">Checking where each one streams…</p>`; }
+  const items = LISTS.filter(all, o), shown = LISTS.filter(all, {...o, where: "any", hideSeen: false});
+  const on = shown.filter(x => x.t?.s?.length).length, now = shown.filter(x => x.t?.s?.some(id => C.c.owned.has(id) || DATA.svc[id]?.free)).length;
+  const count = d.curated ? `${fmt(on)} of ${fmt(shown.length)}${o.type === "s" ? " series" : o.type === "m" && !d.single ? " films" : ""} are streaming in Australia${C.c.owned.size || now ? `, and ${fmt(now)} ${now === 1 ? "is" : "are"} on ${C.c.owned.size ? "your services or free" : "free services"}` : ""}.${allFailed ? " Some couldn't be checked just now." : ""}`
+    : `${plural(items.length, "title")}${o.where !== "any" ? (o.where === "free" ? ", free to watch" : ` ${weWord()} can watch now`) : ""}.`;
+  const src = d.curated ? d.src().filter(s => s && typeof s.name === "string") : [];
+  return head + `<section class="row">
+    <p class="lcount" role="status">${esc(count)}</p>
+    ${items.length ? `<div class="grid">${items.slice(0, LV.shown).map(listCard).join("")}</div>
+      ${items.length > LV.shown ? `<div class="center"><button class="btn" type="button" data-lmore>Show more · ${fmt(items.length - LV.shown)} left</button></div>` : ""}`
+      : `<p class="none">Nothing here with these filters. Try “Any service”${o.hideSeen ? " or show what you've seen" : ""}.</p>`}
+    ${src.length ? `<div class="lsrc">${typeof d.rule === "string" ? `<p class="small muted">${esc(d.rule)}</p>` : ""}<span class="eyebrow">Sources</span><ul>${src.map(s => { const u = safeUrl(s.url);
+      return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s.name)}</a>` : esc(s.name)}${checkedOn(s.checked) ? `<small>Checked ${esc(checkedOn(s.checked))}</small>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+  </section>`;
+}
+function listCard(x) {
+  if (x.t) return card(x.t, {note: x.note || null});
+  return `<div class="card off" role="group" aria-label="${esc(x.n)}${x.y ? `, ${x.y}` : ""}: not streaming in Australia">
+    <span class="poster"><span class="ph">${esc(x.n)}</span></span><span class="cn">${esc(x.n)}</span>
+    ${x.note ? `<span class="cm note">${esc(x.note)}</span>` : `<span class="cm">${x.y || ""}</span>`}<span class="on1 off">Not streaming</span></div>`;
+}
+// The "New" page: a section a week, best for the household first, then what has gone.
+function vNewBody(o) {
+  const all = newWeeks(o.where), any = Object.keys(DATA.changes?.added || {}).length + Object.keys(DATA.changes?.left || {}).length;
+  const base = DATA.changes?.base;
+  if (!any) return `<section class="row"><p class="none">Nothing yet. The guide started keeping track of what arrives and leaves on ${esc(checkedOn(base) || "its last update")}. New titles show here after the next weekly update, early on Monday.</p></section>`;
+  const keep = x => LISTS.filter([x], o).length > 0 && !C.c.gone.has(key(x.t));
+  const label = d => LISTS.weekLabel(d, GAME.today());
+  const sections = all.map(w => ({w, items: LISTS.rank(w.added.filter(keep), C.score)})).filter(s => s.items.length);
+  const left = LISTS.rank(all.flatMap(w => w.left.map(x => ({...x, d: w.d}))).filter(x => LISTS.filter([x], {...o, where: "any", hideSeen: false}).length), C.score)
+    .sort((a, b) => watchlisted(b.t) - watchlisted(a.t));
+  const grid = (id, xs, note) => { const n = LV.more[id] ? xs.length : 24;
+    return `<div class="grid">${xs.slice(0, n).map(x => card(x.t, {note: note(x)})).join("")}</div>
+      ${xs.length > n ? `<div class="center"><button class="btn" type="button" data-lmore="${id}">Show all ${fmt(xs.length)}</button></div>` : ""}`; };
+  return (sections.length ? sections.map(s => `<section class="row">
+      <div class="rh"><div><span class="eyebrow">${esc(label(s.w.d))} · found ${esc(shortDate(s.w.d))}</span><h2>${plural(s.items.length, "new title")}</h2></div></div>
+      ${grid(s.w.d, s.items, x => `New on ${onWord(x.ids)}`)}</section>`).join("")
+    : `<section class="row"><p class="none">Nothing new ${o.where === "ours" ? `on what ${weWord()} can watch` : "here"} in the last six weeks with these filters.</p></section>`)
+    + (left.length ? `<section class="row">
+      <div class="rh"><div><span class="eyebrow">Gone in the last six weeks</span><h2>Left</h2></div></div>
+      <p class="rsub">The guide only knows a title has gone after it leaves, and waits for two weekly checks in a row to be sure. Anything on a watchlist comes first.</p>
+      ${grid("left", left, x => `Left ${onWord(x.ids)} ${shortDate(x.d)}`)}</section>` : "");
+}
+function bindList() {
+  const v = $("#view");
+  v.querySelector("[data-lback]")?.addEventListener("click", () => { if (history.state?.list) history.back(); else closeList(); });
+  v.querySelectorAll("[data-lwhere]").forEach(b => b.addEventListener("click", () => { LV.where[V.list] = b.dataset.lwhere; LV.shown = 60; renderView(true); }));
+  v.querySelector("[data-lseen]")?.addEventListener("click", () => { const d = listDefs().find(x => x.id === V.list); LV.seen[V.list] = !(LV.seen[V.list] ?? d?.seen); renderView(true); });
+  v.querySelectorAll("[data-lmore]").forEach(b => b.addEventListener("click", () => { if (b.dataset.lmore) LV.more[b.dataset.lmore] = 1; else LV.shown += 60; renderView(true); }));
+}
+// Tiles in Search, and Discover's See all, open a list.
+document.addEventListener("click", e => { const b = e.target.closest("[data-list]"); if (b && app.contains(b)) { e.preventDefault(); openList(b.dataset.list); } });
+// Leaving Search closes the list; Back (or a back swipe) from a list returns to the browse page.
+addEventListener("hashchange", () => { if (V.list && location.hash !== "#search") { V.list = null; V.scrolls.search = LV.fromY; V.saved = true; } });
+addEventListener("popstate", () => {
+  // V.tab is still the old tab while a hash change is under way (a popstate comes first): only act inside Search.
+  if (V.list && app.dataset.mode === "shell" && V.tab === "search" && !history.state?.list && location.hash === "#search" && !sheet.open) closeList();
+});
+// Tapping the Search tab while on a list goes back to the browse page.
+document.addEventListener("click", e => {
+  const a = e.target.closest('#tabs a[href="#search"]');
+  if (!a || !V.list || V.tab !== "search") return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (history.state?.list) history.back(); else closeList();
+}, true);

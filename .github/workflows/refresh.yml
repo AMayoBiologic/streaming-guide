@@ -38,6 +38,9 @@ jobs:
       - run: node scripts/index.mjs
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      # Re-match the hand-made lists (Best Picture, AACTA, essentials) to this week's catalogue keys.
+      - run: node scripts/lists.mjs
+        continue-on-error: true
       # The Top 10 is extra: if Netflix's file is down, last week's stays and the rest still ships.
       - run: node scripts/top10.mjs
         continue-on-error: true
