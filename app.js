@@ -688,7 +688,7 @@ function renderView(keepScroll) {
       ${S.profiles.length > 1 ? `<button class="btn tog" type="button" data-act="together" aria-pressed="${!!S.together}">${icon(S.together ? "users" : "user")}<span>For both</span></button>` : ""}
       <button class="avbtn" type="button" data-act="profile" aria-label="${esc(p.name)}'s profile">${avatar(p, "sm")}</button>
     </span>`;
-  $("#tabs").innerHTML = TABS.map(([id, label, ic]) => `<a href="#${id}" class="${V.tab === id ? "on" : ""}" ${V.tab === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "shelf" && p.list.length ? `<i class="dot">${p.list.length > 99 ? "99+" : p.list.length}</i>` : ""}</a>`).join("");
+  $("#tabs").innerHTML = TABS.map(([id, label, ic]) => `<a href="#${id}" class="${V.tab === id ? "on" : ""}" ${V.tab === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "shelf" && p.list.length ? `<i class="dot">${p.list.length > 99 ? "99+" : p.list.length}<span class="sr"> on your watchlist</span></i>` : ""}</a>`).join("");
   const view = $("#view");
   if (V.tab === "search" && keepScroll && $("#results")) { drawResults(); updateSearchMeta(); }
   else {
@@ -1897,10 +1897,11 @@ function episodePicker(k) {
       <div class="epgrid">${Array.from({length: eps[se - 1] || 0}, (_, i) => `<button type="button" data-pe="${i + 1}" aria-pressed="${se === e.se && i + 1 === e.ep}">${i + 1}</button>`).join("")}</div>
     </div>`, "mini");
   paint();
+  ($('[data-pe][aria-pressed="true"]', sheet) || $("[data-pe]", sheet))?.focus();
   $(".sheet", sheet).onclick = ev => {
     const a = ev.target.closest("[data-ps]"), b = ev.target.closest("[data-pe]");
     if (a) { se = Number(a.dataset.ps); paint(); }
-    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); }
+    if (b) { const n = Number(b.dataset.pe); act(p2 => { p2.log[k] = {...(p2.log[k] || {}), s: "p", se, ep: n, d: GAME.today()}; p2.list = p2.list.filter(x => x !== k); p2.hidden = p2.hidden.filter(x => x !== k); }, t.n, `Up to S${se} E${n}`); openDetail(k, true); $("[data-pick]", sheet)?.focus(); }
   };
 }
 function openDetail(k, back) {
@@ -1939,7 +1940,7 @@ function openDetail(k, back) {
         <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${whereRows(t)}${t.mn ? `<p class="muted small">Checked by hand${typeof t.mn === "string" ? ` on ${new Date(t.mn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"})}` : ""}: the usual listing data doesn't cover it.</p>` : ""}</div>
         ${e ? `<div class="rate">
             <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
-            <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
+            <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" aria-pressed="${e.r === i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
             ${e.s === "p" ? (() => { const pr = progressOf(t, e), nx = upNext(t, e); return `<div class="episodes">
               <div class="ep-top"><span class="ep-now"><small>Season</small><b>${pr ? pr.se : e.se || 1}</b><small>Episode</small><b>${e.ep || 0}</b>${pr ? `<small>of ${pr.inSeason}</small>` : ""}</span>
                 ${pr ? `<span class="ep-pct">${Math.round(pr.pct * 100)}%<small>${fmt(pr.done)} of ${fmt(pr.total)} episodes</small></span>` : ""}</div>
