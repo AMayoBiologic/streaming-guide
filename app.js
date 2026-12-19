@@ -643,6 +643,7 @@ function quickActions(k) {
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="qa-head">${t.p ? img(POSTER_SM + t.p, "", true) : ""}<div><b>${esc(t.n)}</b><span class="muted">${[t.y, t.t === "s" ? "Series" : "Film", t.s[0] ? DATA.svc[t.s[0]]?.name : "Not streaming"].filter(Boolean).join(" · ")}</span></div></div>
       ${e?.s === "w" || e?.s === "p" ? `<div class="qa-stars" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" aria-label="${n} star${n > 1 ? "s" : ""}" aria-pressed="${(e.r || 0) >= n}">${icon("star")}</button>`).join("")}</div>` : ""}
+      ${e?.s === "p" && upNext(t, e) ? (nx => `<button class="btn primary qa-ep" type="button" data-qep>${icon("check")}Watched S${nx.se} E${nx.ep}</button>`)(upNext(t, e)) : ""}
       <div class="qa-list">${sts.map(([st, ic, label, onNow]) => `<button type="button" data-st="${st}" aria-pressed="${!!onNow}">${icon(ic)}<span>${label}</span>${onNow ? icon("check", "tick") : ""}</button>`).join("")}
         <button type="button" data-more>${icon(t.t === "s" ? "tv" : "film")}<span>Open details</span>${icon("chev")}</button></div>`, "mini");
     $(".qa-stars", sheet)?.addEventListener("click", ev => {
@@ -651,11 +652,13 @@ function quickActions(k) {
       act(p2 => rate(p2, k, r), t.n, me().log[k]?.r === r ? "Rating cleared" : null);
       setTimeout(() => sheet.open && $(".qa-list", sheet) && sheet.close(), 380);
     });
+    $("[data-qep]", sheet)?.addEventListener("click", () => { act(p2 => bumpEpisode(p2, k, t, 1), t.n); setTimeout(() => sheet.open && $(".qa-list", sheet) && sheet.close(), 450); });
     $(".qa-list", sheet).onclick = ev => {
       const b = ev.target.closest("button"); if (!b) return;
       if (b.hasAttribute("data-more")) return openDetail(k);
       const st = b.dataset.st;
       act(p2 => setStatus(p2, k, st), t.n, undoText(k, st));
+      if (st === "watched" && me().log[k]?.s === "w" && !me().log[k].r) return;   // stay open: the stars are next
       setTimeout(() => sheet.open && $(".qa-list", sheet) && sheet.close(), 280);   // the Undo toast travels with the toast stack
     };
   };
@@ -680,6 +683,9 @@ function globalClick(e) {
     case "compare": compareSheet(arg || null); break;
     case "keep": { const [id, r] = arg.split("|"); act(p => { p.keep[id] = r; }, null, `Keeping ${DATA.svc[id].name}`); break; }
     case "remind": remindCancel(me(), arg); break;
+    case "hww": { const [k, r] = arg.split("|"); const n = Number(r);
+      for (const q of group()) { if (q.tonight?.k === k) delete q.tonight; if (n) { q.log[k] = {s: "w", r: q === me() ? n : q.log[k]?.r || 0, d: GAME.today()}; q.list = q.list.filter(x => x !== k); } }
+      save(); renderView(true); if (n) note("Thanks", group().length > 1 ? "Marked watched for you both" : "Marked watched"); break; }
     case "startdone": me().startDone = 1; save(); renderView(true); break;
     case "toprow": document.querySelector("#toppicks")?.scrollIntoView({behavior: "smooth", block: "start"}); break;
     case "sendpicks": profileSheet(); setTimeout(() => { const b = document.getElementById("share"); b?.scrollIntoView({block: "center"}); b?.classList.add("glow"); }, 60); break;
@@ -824,6 +830,7 @@ function vHome() {
       <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
     ${install}
+    ${howWasIt()}
     ${keepOrCancel()}
     <section class="hero-wrap">${hero}${freeNote}</section>
     ${startHere()}
@@ -850,6 +857,16 @@ function vHome() {
     ${V.type !== "m" ? row({eyebrow: "All-time", title: "The big series", items: top(DATA.bigSeries)}) : ""}
     ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
     ${servicesGrid()}`;
+}
+
+// The film started from Tonight, asked about once a couple of hours have passed (or the next day).
+function howWasIt() {
+  const p = me(), x = p.tonight, t = x && DATA.byKey.get(x.k);
+  if (!t || p.log[x.k]) { if (x && p.log[x.k]) { delete p.tonight; save(); } return ""; }
+  if (x.d === GAME.today() && Date.now() - (x.at || 0) < 2 * 3600e3) return "";
+  return `<section class="hww">${t.p ? img(POSTER_SM + t.p, "", true) : ""}<div><span class="eyebrow gold">Last time you started</span><h2>How was ${esc(t.n)}?</h2>
+    <div class="qa-stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-act="hww" data-arg="${x.k}|${n}" aria-label="${n} star${n > 1 ? "s" : ""}">${icon("star")}</button>`).join("")}</div>
+    <button class="textlink" type="button" data-act="hww" data-arg="${x.k}|0">Didn't watch it</button></div></section>`;
 }
 
 // Start here: the first few things that make the picks good, ticked off as they happen.
@@ -1615,15 +1632,17 @@ function vTrophies() {
 // the close was part of going somewhere else.
 let ignorePop = false, lastFocus = null;
 function openSheet(html, cls = "") {
-  const tb = document.getElementById("toasts");
-  sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`;
+  const tb = document.getElementById("toasts"), cur = sheet.open && $(".sheet", sheet);
+  if (cur) { cur.className = `sheet ${cls}`; cur.innerHTML = html; cur.style.transform = ""; }
+  else { sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`; dragToClose($(".sheet", sheet)); }
   sheet.appendChild(tb);
   if (!sheet.open) { lastFocus = document.activeElement; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
-  dragToClose($(".sheet", sheet));
 }
 sheet.addEventListener("close", () => {
   document.body.appendChild(document.getElementById("toasts"));
+  const extra = detailStack.length; detailStack = []; detailK = null;
+  if (extra) { ignorePop = true; history.go(-extra); }
   document.body.classList.remove("locked"); refreshers = [];
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
   lastFocus = null;
@@ -1631,7 +1650,11 @@ sheet.addEventListener("close", () => {
   setTimeout(() => { if (location.href === at && history.state?.sheet) { ignorePop = true; history.back(); } }, 0);
 });
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
-addEventListener("popstate", () => { if (ignorePop) { ignorePop = false; return; } if (sheet.open) sheet.close(); });
+addEventListener("popstate", () => {
+  if (ignorePop) { ignorePop = false; return; }
+  if (sheet.open && detailStack.length) return openDetail(detailStack.pop(), true);
+  if (sheet.open) sheet.close();
+});
 function dragToClose(el) {
   if (!el || matchMedia("(min-width:901px)").matches) return;
   let y0 = null, x0 = 0, dy = 0, active = false;
@@ -1654,8 +1677,12 @@ function dragToClose(el) {
   });
 }
 
-function openDetail(k) {
+let detailStack = [], detailK = null;
+function openDetail(k, back) {
   const t = DATA.byKey.get(k); if (!t) return;
+  if (!back && sheet.open && detailK && detailK !== k && $(`.sbody[data-k="${detailK}"]`, sheet)) { detailStack.push(detailK); history.pushState({sheet: 1}, ""); }
+  detailK = k;
+  $(".sheet", sheet)?.scrollTo?.(0, 0);
   const c = DATA.svc[t.s[0]]?.color || "#8b94a8";
   let ex;
   extra(t).then(x => { ex = x || {}; if (sheet.open && $(`.sbody[data-k="${k}"]`, sheet)) paint(); });
@@ -1683,6 +1710,8 @@ function openDetail(k) {
         ${isNew(t) ? `<p class="airing new">${icon("bolt")}<span>Just added to ${esc(Object.entries(addedTo(t)).filter(([, d]) => GAME.daysSince(d) <= 21).map(([id]) => DATA.svc[id]?.name).filter(Boolean).join(" and "))}</span></p>` : ""}
         ${friends.length ? `<div class="friends">${friends.map(({o, e: fe, l}) => `<span class="friend">${avatar(o, "xs")}<span>${esc(o.name)}</span>${fe?.r ? stars(fe.r, "sm") : fe?.s === "w" ? "<em>watched it</em>" : fe?.s === "p" ? "<em>watching</em>" : l ? "<em>wants to watch</em>" : ""}</span>`).join("")}</div>` : ""}
         <div class="states s${states.length}">${states.map(([id, ic, l]) => `<button type="button" data-st="${id}" aria-pressed="${st === id}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
+        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
+          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || (s.from ? "from " + money(s.from) + "/month" : "price unknown")}</small></div>`).join("")}</div>
         ${e ? `<div class="rate">
             <div class="rate-top"><span class="rate-l">${e.r ? RATE_WORDS[e.r] : "How was it?"}</span><span class="rate-d">${e.q ? "Seen before" : (e.s === "p" ? "Updated " : "Watched ") + new Date(e.d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})}</span></div>
             <div class="rate-s" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-r="${i}" class="${i <= e.r ? "on" : ""}" aria-label="${i} star${i > 1 ? "s" : ""}: ${RATE_WORDS[i]}">${icon("star")}</button>`).join("")}</div>
@@ -1701,8 +1730,6 @@ function openDetail(k) {
         ${(() => { const recs = (ex?.rec || []).map(r => DATA.byKey.get(r)).filter(r => r && r.p && !p.hidden.includes(key(r)))
             .sort((a, b) => (b.s.length ? 1 : 0) - (a.s.length ? 1 : 0)).slice(0, 12);
           return recs.length ? `<div class="mlt"><span class="eyebrow">More like this</span><div class="rail">${recs.map(r => card(r)).join("")}</div></div>` : ""; })()}
-        <div class="where"><span class="eyebrow">Where to watch</span>${!t.s.length ? `<p class="notstreaming">${icon("x")}<span><b>Not streaming on any of the ${DATA.services.length} services in Australia.</b>${t.rb ? " You can rent or buy it from the digital stores (Apple TV, Google Play, Prime Video)." : ""}</span></p>` : ""}${t.s.map(id => DATA.svc[id]).filter(Boolean).map(s =>
-          `<div style="--c:${s.color}"><span class="sw"></span>${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || (s.from ? "from " + money(s.from) + "/month" : "price unknown")}</small></div>`).join("")}</div>
         <div class="row-btns"><button class="btn" type="button" id="tshare">${icon("share")}Send to someone</button></div>
         <a class="textlink" href="https://www.themoviedb.org/${t.t === "m" ? "movie" : "tv"}/${t.i}?language=en-AU" rel="noopener">Full details on TMDB${icon("chev")}</a>
         ${t.rb && t.s.length ? `<p class="muted small">Also available to rent or buy.</p>` : ""}
@@ -2063,6 +2090,18 @@ function tonightPool(n, o = TONIGHT) {
   }
   return out.sort((a, b) => b.w - a.w).slice(0, n || 30).map(x => n ? x.t : x);
 }
+// Starting something tonight: a series goes to Watching for everyone planning together; a film is
+// remembered and the app asks how it was next time it opens.
+function watchTonight(t, both) {
+  const k = key(t), ps = group();
+  for (const q of ps) {
+    if (t.t === "s") { if (q.log[k]?.s !== "p") setStatus(q, k, "watching"); }
+    else q.tonight = {k, d: GAME.today(), at: Date.now()};
+  }
+  save(); refresh();
+  const where = whereLine(t);
+  note(`Enjoy ${t.n}`, where.have?.length ? `On ${where.have.map(s => s.name).join(" and ")}` : both ? "You both picked it" : t.t === "s" ? "It's in Continue watching" : "");
+}
 function tonightSheet() {
   let i = 0, picks = [];
   const reshuffle = () => { picks = tonightPool(0); i = 0; };
@@ -2094,10 +2133,7 @@ function tonightSheet() {
     $("#tnno")?.addEventListener("click", () => { i = (i + 1) % picks.length; paint(); });
     $("#tntg")?.addEventListener("click", togetherSheet);
     $("#tnmore")?.addEventListener("click", () => openDetail(key(t)));
-    $("#tnyes")?.addEventListener("click", () => {
-      act(p => setStatus(p, key(t), t.t === "s" ? "watching" : "watched"), t.n);
-      sheet.close(); note(t.t === "s" ? `${t.n} is on the go` : `Enjoy ${t.n}`, t.t === "s" ? "Find it in Continue watching" : "Rate it after, for XP");
-    });
+    $("#tnyes")?.addEventListener("click", () => { watchTonight(t); sheet.close(); });
   };
   refreshers = [];
   paint();
@@ -2132,7 +2168,7 @@ function togetherSheet() {
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button><div class="sbody plain together"><div><span class="eyebrow gold">Decide together</span><h2 class="sh2">Swipe and match</h2></div>${body}</div>`, "qr");
     $("#tggo")?.addEventListener("click", () => { phase = "swipe"; i = 0; paint(); });
     $("#tgagain")?.addEventListener("click", () => { TONIGHT.seed++; sheet.close(); setTimeout(togetherSheet, 50); });
-    $("#tgwatch")?.addEventListener("click", () => { const t = deck.find((x, j) => votes[0][j] && votes[1][j]); act(p => setStatus(p, key(t), t.t === "s" ? "watching" : "watched"), t.n); sheet.close(); note(`Enjoy ${t.n}`, "You both picked it"); });
+    $("#tgwatch")?.addEventListener("click", () => { const t = deck.find((x, j) => votes[0][j] && votes[1][j]); watchTonight(t, true); sheet.close(); });
     const vote = v => { votes[who][i] = v; i++; if (i >= deck.length) { if (who === 0) { who = 1; phase = "pass"; } else phase = "done"; } paint(); };
     $(".tg-btns", sheet)?.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) vote(b.dataset.v === "1"); });
     const card_ = $("#tgc");
