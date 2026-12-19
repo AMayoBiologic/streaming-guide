@@ -3009,6 +3009,7 @@ function tpWho(q, t, ex) {
   if (e?.s === "p") return {lv: 2, label: "Watching", why: e.ep ? `Up to season ${e.se || 1}, episode ${e.ep}` : "Just started"};
   if (e?.s === "w") return {lv: 2, label: "Seen it", why: "Not rated yet", seen: true};
   if (q.hidden.includes(k)) return {lv: 0, label: "Not interested", why: `${who} hid it from ${you ? "your" : "their"} picks`};
+  if (q.kids && !kidSafe(t)) return {lv: 0, label: "Not for kids", why: t.c ? `It's rated ${t.c}` : `Only G and PG titles for ${you ? "your" : "this"} profile`};
   const tp = GAME.tasteProfile(q, DATA), w = i => tp[i]?.w || 0;
   // Anime and cartoon series, kids' TV and reality count only for people who like them, as in the picks (niche()).
   const liked = new Set(t.g.filter(i => w(i) >= 2)), nich = niche(t, {liked}) ? t.g.filter(i => ["Animation", "Kids", "Reality"].includes(DATA.genres[i]) && !liked.has(i)) : [];
@@ -3023,7 +3024,7 @@ function tpWho(q, t, ex) {
 function tpFit(t, ex) {
   const rows = [me(), ...others()].slice(0, 4).map(q => ({q, f: tpWho(q, t, ex)})), two = rows.length > 1;
   const head = two ? householdFit(rows.map(x => x.f.lv), rows.map(x => x.q === me() ? "you" : x.q.name), rows.every(x => x.f.seen)) : null;
-  const kids = kidsMode() && !kidSafe(t);
+  const kids = kidsMode() && !kidSafe(t) && !rows.some(x => x.q.kids && x.f.label === "Not for kids");   // else that row already says it
   return `<section class="tfit${two ? "" : " solo"}" aria-labelledby="tfit-h">
     <div class="tfit-h"><span class="eyebrow" id="tfit-h">${two ? "Is it for us?" : "Is it for you?"}</span>${head ? `<b>${esc(head)}</b>` : ""}</div>
     ${two && rows.every(x => x.f.lv < 0 && x.f.why === rows[0].f.why) ? `<p class="tf-one">${esc(rows[0].f.why)}</p>` : `<ul>${rows.map(({q, f}) => `<li class="lv${f.lv < 0 ? "q" : f.lv}">${two ? avatar(q, "sm") : ""}<span class="tf-t">
