@@ -54,6 +54,9 @@ for (const [type, kind] of [["movie", "m"], ["tv", "s"]]) {
         include_adult: "false", language: "en-AU", page
       });
       for (const x of d.results || []) {
+        const name = x.title || x.name || "", date = x.release_date || x.first_air_date || "";
+        if ((x.genre_ids || []).some(id => id === 10767 || id === 10763) || /^WWE\b|\bwrestling\b/i.test(name)) continue;
+        if (date > new Date().toISOString().slice(0, 10) || !/[A-Za-z0-9]/.test(name)) continue;
         const key = kind + x.id;
         let t = titles.get(key);
         if (!t) {
@@ -118,7 +121,7 @@ async function worker() {
       const eps = movie ? null : (d.seasons || []).filter(x => x.season_number > 0).sort((a, b) => a.season_number - b.season_number).map(x => x.episode_count || 0);
       cache[k] = movie ? {v: 4, at: TODAY, rt: d.runtime || 0, c, ...(im ? {im} : {})}
         : {v: 4, at: TODAY, ...(im ? {im} : {}), ...(eps?.length ? {eps} : {}), ss: d.number_of_seasons || 0, ep: d.number_of_episodes || 0,
-           er: (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || 0,
+           er: Math.min(70, (d.episode_run_time || [])[0] || (d.last_episode_to_air?.runtime <= 70 ? d.last_episode_to_air.runtime : 0) || 0),
            en: /ended|canceled/i.test(d.status || "") ? 1 : 0, c,
            ...(nx?.air_date ? {nx: nx.air_date, nxs: nx.season_number, nxe: nx.episode_number} : {})};
       const by = movie ? (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name) : (d.created_by || []).map(x => x.name);
@@ -144,6 +147,8 @@ try {
 for (const [k, t] of titles) {
   const d = cache[k]; if (!d || d.x) continue;
   const {v, at, im, ...rest} = d; Object.assign(t, rest);
+  if (t.er > 70) t.er = 70;                                                           // older cache entries
+  if (t.c) t.c = t.c.replace(/^(MA|R)\s*(\d+)\+?$/i, (m, a, n) => `${a.toUpperCase()} ${n}+`);   // "MA15+" and "MA 15+" are one label
   const ir = im && imdb.get(im);
   if (im) t.im = im;
   if (ir && ir[1] >= 50) { t.ir = ir[0]; t.iv = ir[1]; }
@@ -166,6 +171,12 @@ await fs.mkdir(new URL("../data/", import.meta.url), {recursive: true});
 await fs.writeFile(DETAILS, JSON.stringify(cache));
 await fs.writeFile(SEEN, JSON.stringify(seen));
 for (const [n, sh] of Object.entries(shards)) await fs.writeFile(new URL(`${n}.json`, SHARDS), JSON.stringify(sh));
+{
+  const norm = n => n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const best = new Map();
+  for (const t of titles.values()) { const n = norm(t.n); if ((best.get(n)?.v ?? -1) < t.v) best.set(n, t); }
+  for (const [k, t] of titles) if (t.v <= 1 && best.get(norm(t.n)) !== t) titles.delete(k);
+}
 const out = {
   updated: TODAY, sample: false, region: REGION, genres: GENRES, newSince: seen.base,
   services: services.map(({match, ...s}) => s),

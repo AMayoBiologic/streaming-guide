@@ -410,7 +410,7 @@ const KIDS_G = ["Kids", "Family", "Animation"], ADULT_G = ["Horror", "Thriller",
 function kidSafe(t) {
   const g = certGroup(t.c), names = t.g.map(i => DATA.genres[i]);
   const kidsy = names.some(n => KIDS_G.includes(n)), grown = names.some(n => ADULT_G.includes(n));
-  if (t.t === "s") return kidsy && !grown && (!g || g === "kids");
+  if (t.t === "s") return kidsy && !grown && (g === "kids" || !g && names.some(n => n === "Kids" || n === "Family"));
   if (g) return g === "kids" && !names.includes("Horror");
   return kidsy && !grown;
 }
@@ -1366,7 +1366,8 @@ function vSpend() {
     <div class="vs"><div><span>${K === 1 ? "One at a time" : "Two at a time"}, ${months} months</span><b>${money(sixCost)}</b></div>${total ? `<div><span>What you already pay</span><b>${money(total)}/mo</b></div>` : ""}</div></section>` : "";
 
   // Current deals (expired ones drop off by themselves) and the yearly-plan table.
-  const live = (DATA.deals?.deals || []).filter(d => !d.until || d.until >= GAME.today());
+  const dealsFresh = !DATA.deals?.checked || GAME.daysSince(DATA.deals.checked) <= 60;
+  const live = (DATA.deals?.deals || []).filter(d => d.until ? d.until >= GAME.today() : dealsFresh);
   const ends = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"});
   const dealCards = live.map(d => { const sv = d.svc && DATA.svc[d.svc]; return `<div class="deal" style="--c:${sv ? sv.color : d.color || "var(--gold)"}">
       <span class="deal-top"><span class="sw"></span><span class="deal-who">${esc(sv ? sv.name : d.name)}</span>${d.until ? `<span class="deal-end">Ends ${ends(d.until)}</span>` : `<span class="deal-end quiet">Ongoing</span>`}</span>
