@@ -1094,3 +1094,4 @@ footer a{color:var(--ink2)}
 .ymore summary::after{content:" ›";}
 .ymore[open] summary::after{content:" ‹";}
 .qr-done{align-self:center}
+.qk-t b,.qk-t small{white-space:normal;overflow:visible}

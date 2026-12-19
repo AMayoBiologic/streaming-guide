@@ -631,10 +631,10 @@ function vHome() {
   // Shortcuts to the things people come back for, in one compact block instead of a stack of big cards.
   const bill = billOf(p);
   const tiles = [
-    tn.length ? {act: "tonight", ic: "play", c: "#8b7bff", t: "Tonight", s: "What should we watch?"} : null,
-    rated < 15 ? {act: "quick", ic: "bolt", c: "var(--gold)", t: `Quick rate · ${rated}/15`, s: "Sharper picks, and XP"} : null,
-    {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services side by side"},
-    {href: "#spend", ic: "wallet", c: "var(--good)", t: bill.total ? `Your bill ${money(bill.total)}` : "Plan the year", s: bill.total ? `${plural(bill.subs.length, "service")} · where to save` : "One service at a time"},
+    tn.length ? {act: "tonight", ic: "play", c: "#8b7bff", t: "Tonight", s: "Pick something now"} : null,
+    rated < 15 ? {act: "quick", ic: "bolt", c: "var(--gold)", t: "Quick rate", s: `${rated} of 15 rated`} : null,
+    {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services"},
+    {href: "#spend", ic: "wallet", c: "var(--good)", t: bill.total ? money(bill.total) + "/mo" : "Spend", s: bill.total ? "Your bill" : "Plan the year"},
   ].filter(Boolean);
   const quick = `<nav class="quick" aria-label="Shortcuts">${tiles.map(x => `${x.href ? `<a href="${x.href}"` : `<button type="button" data-act="${x.act}"`} class="qk" style="--c:${x.c}">
       <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
