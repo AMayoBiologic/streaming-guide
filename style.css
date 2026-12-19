@@ -97,7 +97,7 @@ body.has-tabs #app{padding-bottom:calc(var(--tabh) + 40px + var(--sb))}
 /* ---------- hero recommendation ---------- */
 .hero-wrap{display:flex;flex-direction:column;gap:14px}
 .rec{--c:#fff;position:relative;border-radius:26px;overflow:hidden;background:var(--s1);isolation:isolate;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:380px;box-shadow:0 40px 80px -40px color-mix(in srgb,var(--c) 45%,#000),0 0 0 1px rgba(255,255,255,.05)}
-.rec::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,color-mix(in srgb,var(--c) 25%,transparent),transparent 40%);animation:spin 18s linear infinite;z-index:-1;opacity:.5;filter:blur(50px)}
+.rec::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,color-mix(in srgb,var(--c) 25%,transparent),transparent 40%);z-index:-1;opacity:.5;filter:blur(50px)}
 @keyframes spin{to{transform:rotate(1turn)}}
 .rec.solo{grid-template-columns:1fr;min-height:0}
 .rec-art{position:relative;overflow:hidden;background:var(--s2)}
@@ -372,7 +372,7 @@ body.has-tabs #app{padding-bottom:calc(var(--tabh) + 40px + var(--sb))}
 
 /* ---------- welcome and setup ---------- */
 .gate{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:28px;max-width:640px;padding:calc(40px + var(--st)) 0 40px}
-.wall{position:fixed;inset:-12% -12% auto -12%;height:78vh;display:grid;grid-template-columns:repeat(8,1fr);gap:10px;transform:rotate(-8deg);opacity:.3;z-index:-1;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 30%,transparent);mask-image:linear-gradient(to bottom,#000 30%,transparent);animation:drift 60s linear infinite alternate}
+.wall{position:fixed;inset:-12% -12% auto -12%;height:78vh;display:grid;grid-template-columns:repeat(8,1fr);gap:10px;transform:rotate(-8deg);opacity:.3;z-index:-1;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 30%,transparent);mask-image:linear-gradient(to bottom,#000 30%,transparent)}
 @keyframes drift{to{transform:rotate(-8deg) translateY(-6%)}}
 .wall img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}
 .gate h1{font-size:clamp(3.4rem,11vw,6.4rem);font-weight:900}
@@ -544,7 +544,7 @@ footer a{color:var(--ink2)}
   .bar .brand > span:last-child{display:none}
   .chip-stat{height:36px}
   .tog span{font-size:.8rem}
-  .tog{width:38px;padding:0;justify-content:center}
+  .tog{width:auto;padding:0 12px;gap:6px;justify-content:center;white-space:nowrap}
   .tabs{left:10px;right:10px;transform:none;justify-content:space-between}
   .tabs a{flex:1;width:auto}
   .hello{margin-bottom:-20px;font-size:.95rem}
@@ -1228,3 +1228,10 @@ dialog #toasts{bottom:calc(30px + var(--sb))}
 .hww .qa-stars{justify-content:flex-start;padding:0 0 6px}
 .hww .qa-stars button{width:44px;height:40px}
 .qa-ep{width:100%;justify-content:center;margin:0 0 10px}
+
+.paste{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.paste label b{display:block}
+.paste label small{display:block;color:var(--muted);margin:2px 0 8px;font-size:.82rem}
+.paste .field{font-size:16px}
+.copyline input{font-size:16px}
+.tabs .dot{background:var(--s3);color:var(--ink)}

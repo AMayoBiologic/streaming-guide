@@ -150,7 +150,7 @@ const GAME = (() => {
       {id: "critic", icon: "star", name: "Critic", desc: "Rate titles", tiers: [5, 25, 100], have: rated.length},
       {id: "film", icon: "film", name: "Film Buff", desc: "Watch films", tiers: [5, 25, 100], have: ws.filter(x => x.t.t === "m").length},
       {id: "binge", icon: "tv", name: "Box-Set Binger", desc: "Finish series", tiers: [3, 10, 30], have: ws.filter(x => x.t.t === "s").length},
-      {id: "marathon", icon: "clock", name: "Marathoner", desc: "Hours watched", tiers: [50, 250, 1000], have: Math.floor(es.reduce((s, x) => s + minutes(x.t, x.e), 0) / 60)},
+      {id: "marathon", icon: "clock", name: "Marathoner", desc: "Hours watched", tiers: [50, 250, 1000], have: Math.floor(live(es).reduce((s, x) => s + minutes(x.t, x.e), 0) / 60)},
       {id: "explorer", icon: "compass", name: "Genre Explorer", desc: "Genres watched", tiers: [5, 10, 15], have: genresSeen.size},
       {id: "subs", icon: "globe", name: "Subtitles On", desc: "Non-English titles watched", tiers: [2, 10, 25], have: ws.filter(x => x.t.l && x.t.l !== "en").length},
       {id: "classic", icon: "hourglass", name: "Time Traveller", desc: "Titles from before 1990", tiers: [2, 10, 25], have: ws.filter(x => x.t.y && x.t.y < 1990).length},
@@ -164,7 +164,7 @@ const GAME = (() => {
       {id: "quick", icon: "bolt", name: "Rapid Fire", desc: "Titles rated in Quick rate", tiers: [10, 50, 150], have: rated.filter(x => x.e.q).length},
     ];
     if (others.length) {
-      list.push({id: "date", icon: "users", name: "Date Night", desc: "Titles you've both rated", tiers: [1, 10, 30], have: bothRated});
+      list.push({id: "date", icon: "users", name: "Rated Together", desc: "Titles you've both rated", tiers: [1, 10, 30], have: bothRated});
       list.push({id: "twins", icon: "link", name: "Taste Twins", desc: "80% taste match over 5 shared ratings", tiers: [1, 1, 1], have: twin ? 1 : 0, single: true});
     }
     return list.map(b => {
@@ -202,7 +202,7 @@ const GAME = (() => {
       counts: {watched: ws.length, films: ws.filter(e => e.t.t === "m").length, series: ws.filter(e => e.t.t === "s").length,
         watching: es.filter(e => e.e.s === "p").length, rated: rated.length,
         avg: rated.length ? rated.reduce((s, e) => s + e.e.r, 0) / rated.length : null,
-        hours: Math.round(es.reduce((s, e) => s + minutes(e.t, e.e), 0) / 60)},
+        hours: Math.round(live(es).reduce((s, e) => s + minutes(e.t, e.e), 0) / 60)},   // "seen before" ratings aren't hours watched here
     };
   }
 

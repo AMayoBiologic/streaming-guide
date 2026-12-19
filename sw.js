@@ -1,16 +1,21 @@
 // Offline and fast reopen. Pages: network first, so a new version shows straight away.
 // Versioned scripts and styles: cache first (a new ?v= is a new file). Data: fresh when the network answers within 4 s, else the saved copy.
-const CACHE = "which-one-v2";
+const CACHE = "which-one-v3";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();
 })()));
 
-async function networkFirst(req) {
+// Pages: the network, unless it takes more than 3 s and a saved copy exists (weak mobile signal).
+async function networkFirst(req, e) {
   const c = await caches.open(CACHE);
-  try { const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; }
-  catch (e) { return (await c.match(req, {ignoreSearch: true})) || Response.error(); }
+  const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; });
+  e?.waitUntil(net.catch(() => {}));
+  const saved = c.match(req, {ignoreSearch: true});
+  const slow = new Promise(res => setTimeout(async () => res(await saved), 3000));
+  try { const r = await Promise.race([net, slow.then(x => x || net)]); return r || (await saved) || Response.error(); }
+  catch (err) { return (await saved) || Response.error(); }
 }
 async function cacheFirst(req) {
   const c = await caches.open(CACHE), hit = await c.match(req);
@@ -39,7 +44,7 @@ self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
   if (url.origin === location.origin) {
-    if (req.mode === "navigate") return e.respondWith(networkFirst(req));
+    if (req.mode === "navigate") return e.respondWith(networkFirst(req, e));
     if (/\/data\/|deals\.json$/.test(url.pathname)) return e.respondWith(freshOrSaved(req, e));
     if (/\.(js|css|png|json)$/.test(url.pathname)) return e.respondWith(cacheFirst(req));
     return;

@@ -67,7 +67,7 @@ const V = {scrolls: {}, jumpTop: false, mood: null, tab: "home", q: "", type: "a
 
 function load() {
   let s;
-  try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) { try { localStorage.setItem(STORE + "-broken", localStorage.getItem(STORE)); } catch (e2) {} }
   if (!s || !Array.isArray(s.profiles)) s = {profiles: [], current: null, together: false};
   for (const p of s.profiles) migrate(p);
   return s;
@@ -101,7 +101,8 @@ function setOwned(p, id, on) {
     if (open) { if (open.a === GAME.today()) p.subs = p.subs.filter(x => x !== open); else open.b = GAME.today(); }
   }
 }
-function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
+let saveWarned = false;
+function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { if (!saveWarned && document.getElementById("toasts")) { saveWarned = true; note("Couldn't save on this device", "Private browsing or a full phone can stop it"); } } }
 const me = () => S.profiles.find(p => p.id === S.current);
 const others = () => S.profiles.filter(p => p !== me());
 const group = () => (S.together && S.profiles.length > 1) ? S.profiles : [me()];
@@ -125,7 +126,7 @@ window.imgIn = el => { el.classList.add("in"); SEEN_IMG.add(el.getAttribute("src
 const onl = src => SEEN_IMG.has(src) ? "" : ` onload="imgIn(this)"`;
 const inC = (src, cls) => (cls + (SEEN_IMG.has(src) ? " in" : "")).trim();
 const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${inC(src, cls)}" src="${src}" alt=""${onl(src)}>`;
-const backdrop = (path, cls = "") => { const src = `${BD}w780${path}`; return `<img decoding="async" class="${inC(src, cls)}" src="${src}" srcset="${src} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt=""${onl(src)}>`; };
+const backdrop = (path, cls = "") => { const src = `${BD}w780${path}`; return `<img decoding="async" class="${inC(src, cls)}" src="${src}" srcset="${src} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 390px, 60vw" alt=""${onl(src)}>`; };
 const runtime = t => t.t === "m" ? (t.rt ? `${Math.floor(t.rt / 60)}h ${t.rt % 60}m`.replace(/^0h /, "") : "")
   : [t.ss ? plural(t.ss, "season") : "", t.ep ? plural(t.ep, "episode") : "", t.ss ? (t.en ? "Ended" : "Ongoing") : ""].filter(Boolean).join(" · ");
 const stars = (r, cls = "") => `<span class="stars ${cls}" aria-label="${r} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r ? "on" : ""}">${icon("star")}</i>`).join("")}</span>`;
@@ -198,6 +199,11 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b
 // Android Chrome offers its own install prompt; keep it for the banner's button.
 let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (app.dataset.mode === "shell" && V.tab === "home") renderView(true); });
+// Anything unexpected: a way out instead of a frozen loading screen.
+addEventListener("error", e => {
+  if (app.dataset.mode === "shell" || document.querySelector(".gate")) return console.error(e.error || e.message);
+  app.innerHTML = `<div class="gate"><h1>Something <em>went wrong</em></h1><p class="lede">Reload to try again. Your picks are saved on this device.</p><div><button class="btn primary" type="button" onclick="location.reload()">Reload</button></div></div>`;
+});
 async function init() {
   // A link to one title (#t=s1396): open it once the app is ready.
   const tm = location.hash.match(/^#t=([ms]\d+)$/);
@@ -221,6 +227,7 @@ async function init() {
   DATA.byKey = new Map(DATA.titles.map(t => [key(t), t]));
   DATA.svc = Object.fromEntries(DATA.services.map(s => [s.id, s]));
   DATA.paid = DATA.services.filter(s => !s.free);
+  for (const p of S.profiles) { p.owned = p.owned.filter(id => DATA.svc[id]); p.subs = p.subs.filter(x => DATA.svc[x.id]); }
   DATA.byVotes = [...DATA.titles].sort((a, b) => b.v - a.v);
   DATA.bigSeries = DATA.byVotes.filter(t => t.t === "s");
   DATA.blockbusters = DATA.byVotes.filter(t => t.t === "m");
@@ -254,10 +261,9 @@ async function init() {
     if (V.tab !== "search") { V.jumpTop = true; location.hash = "#search"; setTimeout(() => $("#q")?.focus(), 50); } else $("#q")?.focus();
   });
   // Start fetching a title's extras as a finger lands on it, so the sheet opens complete.
-  document.addEventListener("pointerdown", e => { const o = e.target.closest("[data-open]"); const t = o && DATA.byKey.get(o.dataset.open); if (t) extra(t); }, {passive: true});
   route();
   const known = k => DATA.byKey.has(k);
-  if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k)))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
+  if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k))) || (DATA.top10?.top || []).some(x => x.k && !known(x.k))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
 }
 const tabFromHash = () => TABS.some(t => "#" + t[0] === location.hash) ? location.hash.slice(1) : "home";
 function route() {
@@ -354,7 +360,7 @@ function setup() {
       <div class="chips" id="genres">${DATA.genres.map((g, i) => `<button class="chip" type="button" data-g="${i}" aria-pressed="${p.genres.includes(i)}">${esc(g)}</button>`).join("")}</div></div>
     <div><p class="step">Already paying for any? <span class="muted">· we'll suggest what to add</span></p>
       <div class="chips" id="owned">${DATA.paid.map(s => `<button class="chip" type="button" data-s="${s.id}" style="--c:${s.color}" aria-pressed="${p.owned.includes(s.id)}"><span class="sw" style="--c:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div></div>
-    <label class="kidsopt"><input type="checkbox" id="kids" ${p.kids ? "checked" : ""}><span><b>This is a kids' profile</b><small>Only G and PG titles, everywhere in the app, and in Together mode with them.</small></span></label>
+    <label class="kidsopt"><input type="checkbox" id="kids" ${p.kids ? "checked" : ""}><span><b>This is a kids' profile</b><small>Only G and PG titles, everywhere in the app, and when planning together with them.</small></span></label>
     <p class="muted small">Your ratings sharpen this over time: shows you love pull their genres up, ones you don't push them down.</p>
     ${S.profiles.length > 1 ? `<div class="row-btns"><button class="btn quiet" type="button" id="switch">Switch person</button></div>` : ""}
   </section>
@@ -571,7 +577,11 @@ function rate(p, k, r) {
   p.list = p.list.filter(x => x !== k);
 }
 let refreshers = [];
-function refresh() { if (app.dataset.mode === "shell") renderView(true); refreshers.forEach(f => f()); }
+let behindDirty = false;
+function refresh() {
+  if (app.dataset.mode === "shell") { if (sheet.open) { behindDirty = true; C = compute(); } else renderView(true); }
+  refreshers.forEach(f => f());
+}
 
 /* ============================== shell ============================== */
 function shell() {
@@ -638,7 +648,7 @@ function quickActions(k) {
   const t = DATA.byKey.get(k); if (!t) return;
   const paint = () => {
     const p = me(), e = p.log[k], on = p.list.includes(k), hid = p.hidden.includes(k);
-    const sts = [["want", "bookmark", on ? "On my list" : "Add to my list", on], ...(t.t === "s" ? [["watching", "play", e?.s === "p" ? "Watching" : "I'm watching it", e?.s === "p"]] : []),
+    const sts = [["want", "bookmark", on ? "On your watchlist" : "Add to watchlist", on], ...(t.t === "s" ? [["watching", "play", e?.s === "p" ? "Watching" : "I'm watching it", e?.s === "p"]] : []),
       ["watched", "check", e?.s === "w" ? "Watched" : "I've seen it", e?.s === "w"], ["hidden", "x", hid ? "Hidden" : "Not for me", hid]];
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="qa-head">${t.p ? img(POSTER_SM + t.p, "", true) : ""}<div><b>${esc(t.n)}</b><span class="muted">${[t.y, t.t === "s" ? "Series" : "Film", t.s[0] ? DATA.svc[t.s[0]]?.name : "Not streaming"].filter(Boolean).join(" · ")}</span></div></div>
@@ -730,7 +740,7 @@ function row({id, eyebrow, gold, title, sub, items, all, allLabel, sw, big, serv
     <div class="rh"><div>${eyebrow ? `<span class="eyebrow${gold ? " gold" : ""}">${eyebrow}</span>` : ""}<h2>${sw ? `<span class="sw" style="--c:${sw}"></span>` : ""}${title}</h2></div>
       ${all ? `<button class="textlink" type="button" data-act="all" data-arg="${all}">${allLabel || "See all"}${icon("chev")}</button>` : ""}</div>
     ${sub ? `<p class="rsub">${sub}</p>` : ""}
-    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: rank ? i + 1 : 0, note: note ? note(t) : null})).join("")}</div>
+    <div class="rail${big ? " big" : ""}">${items.map((t, i) => card(t, {services, rank: Array.isArray(rank) ? rank[i] : rank ? i + 1 : 0, note: note ? note(t) : null})).join("")}</div>
   </section>`;
 }
 const typeSeg = () => `<div class="seg" role="group" aria-label="Show">${[["all", "All"], ["m", "Films"], ["s", "Series"]].map(([v, l]) => `<button type="button" data-act="type" data-arg="${v}" aria-pressed="${V.type === v}">${l}</button>`).join("")}</div>`;
@@ -780,26 +790,17 @@ function vHome() {
       <p class="rec-why">${toAdd.length ? "Nothing matches your taste yet. Pick a few more genres and it will find you a service." : "You already have every paid service. Enjoy."}</p></div></article>`;
   }
   const bestFree = [...free].sort((a, b) => b.good - a.good)[0];
-  const freeNote = bestFree?.good ? `<p class="freenote"><span class="sw" style="--c:${bestFree.s.color}"></span><span>Free meanwhile: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span></p>` : "";
-
-  const rated = game.counts.rated;
-  const qr = rated < 15 ? `<button class="qr-card" type="button" data-act="quick">
-      <span class="qr-fan">${DATA.byVotes.filter(t => t.p && !p.log[key(t)]).slice(0, 4).map(t => img(POSTER_SM + t.p, "", true)).join("")}</span>
-      <span class="qr-txt"><span class="eyebrow gold">Quick rate · ${rated}/15</span><b>Rate shows you've already seen</b><span>A minute of tapping. Sharper picks, and XP for every rating.</span></span>
-      <span class="qr-go">${icon("bolt")}</span></button>` : "";
+  const freeNote = bestFree?.good ? `<p class="freenote"><span class="sw" style="--c:${bestFree.s.color}"></span><span>Also free: <b>${esc(bestFree.s.name)}</b> has ${plural(bestFree.good, "great title")} for ${who === "you" ? "you" : "you both"}.</span></p>` : "";
 
   const mineOrFree = t => !c.owned.size || t.s.some(id => c.owned.has(id) || DATA.svc[id]?.free);
-  const justAdded = DATA.titles.filter(t => isNew(t) && typed(t) && okForGroup(t) && !c.gone.has(key(t)) && mineOrFree(t) && (!c.liked.size || C.score(t) !== null))
+  const mineIds = c.owned.size ? [...c.owned, ...DATA.services.filter(x => x.free).map(x => x.id)] : undefined;
+  const justAdded0 = DATA.titles.filter(t => isNew(t, mineIds) && typed(t) && okForGroup(t) && !c.gone.has(key(t)) && mineOrFree(t) && (!c.liked.size || C.score(t) !== null))
     .sort((a, b) => Object.values(addedTo(b)).sort().pop().localeCompare(Object.values(addedTo(a)).sort().pop()) || b.pop - a.pop).slice(0, 24);
+  const justAdded = justAdded0.length >= 6 ? justAdded0 : [];
   const mine = k => group().some(x => x.list.includes(k) || (x.log[k] && x.log[k].r !== 1 && x.log[k].r !== 2));
   const comingBack = DATA.titles.filter(t => { const a = airing(t); return okForGroup(t) && a && a.premiere && a.n >= -6 && a.n <= 60 && typed(t) && (mine(key(t)) || (t.v >= 150 && C.score(t) !== null)); })
     .sort((a, b) => (mine(key(b)) - mine(key(a))) || a.nx.localeCompare(b.nx)).slice(0, 24);
   const watching = Object.entries(p.log).filter(([, e]) => e.s === "p").sort((a, b) => b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(Boolean);
-
-  const qs = GAME.quests(p, DATA, C.pick);
-  const quests = `<section class="row"><div class="rh"><div><span class="eyebrow">${monthName()} challenges · ${qs.filter(q => q.done).length}/${qs.length} done</span><h2>This month</h2></div><a class="textlink" href="#trophies">Progress${icon("chev")}</a></div>
-    <div class="rail qrail">${qs.map(q => `<a class="quest${q.done ? " done" : ""}" href="#trophies"><span class="qring">${ring(q.have / q.goal, 52, 5, q.done ? "var(--good)" : "var(--gold)")}<span class="qi">${icon(q.done ? "check" : q.icon)}</span></span>
-      <span class="qt"><b>${esc(q.name)}</b><span>${q.have}/${q.goal} · +${q.xp} XP</span></span></a>`).join("")}</div></section>`;
 
   const loved = Object.entries(p.log).filter(([, e]) => e.r >= 4).sort((a, b) => b[1].r - a[1].r || b[1].d.localeCompare(a[1].d)).map(([k]) => DATA.byKey.get(k)).filter(t => t && !t.lite).slice(0, 1);
   const because = loved.map(x => {
@@ -816,14 +817,12 @@ function vHome() {
   const tn = tonightPool(3);
   const tonight = tn.length ? `<button class="tonight-card" type="button" data-act="tonight">
       <span class="tn-fan">${tn.filter(t => t.p).slice(0, 3).map(t => img(POSTER_SM + t.p, "", true)).join("")}</span>
-      <span class="tn-txt"><span class="eyebrow gold">Tonight${c.together ? `, for ${who}` : ""}</span><b>What should we watch?</b><span>Picks from what ${c.together ? "you both" : "you"} can watch right now, for the time you've got.</span></span>
+      <span class="tn-txt"><span class="eyebrow gold">Tonight${c.together ? `, for ${who}` : ""}</span><b>${c.together ? "What should we watch?" : "What should I watch?"}</b><span>From what ${c.together ? "you both" : "you"} can watch right now, for the time you've got.</span></span>
       <span class="qr-go">${icon("play")}</span></button>` : "";
   // Shortcuts to the things people come back for, in one compact block instead of a stack of big cards.
   const bill = billOf(p);
   const tiles = [
-    tn.length ? {act: "tonight", ic: "play", c: "#8b7bff", t: "Tonight", s: "Pick something now"} : null,
-    rated < 15 ? {act: "quick", ic: "bolt", c: "var(--gold)", t: "Quick rate", s: `${rated} of 15 rated`} : null,
-    {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services"},
+    {act: "compare", ic: "sliders", c: "#5b8cff", t: "Compare", s: "Two services side by side"},
     {href: "#spend", ic: "wallet", c: "var(--good)", t: bill.total ? money(bill.total) + "/mo" : "Spend", s: bill.total ? "Your bill" : "Plan the year"},
   ].filter(Boolean);
   const quick = `<nav class="quick" aria-label="Shortcuts">${tiles.map(x => `${x.href ? `<a href="${x.href}"` : `<button type="button" data-act="${x.act}"`} class="qk" style="--c:${x.c}">
@@ -831,18 +830,19 @@ function vHome() {
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
     ${install}
     ${howWasIt()}
-    ${keepOrCancel()}
+    ${C.done ? `${tonight}${row({title: "Continue watching", items: watching})}` : ""}
     <section class="hero-wrap">${hero}${freeNote}</section>
+    ${keepOrCancel()}
     ${startHere()}
+    ${C.done ? "" : `${tonight}${row({title: "Continue watching", items: watching})}`}
     ${quick}
     <div class="filterbar">${typeSeg()}</div>
-    ${row({eyebrow: "Pick up where you left off", title: "Continue watching", items: watching})}
     ${(() => { const o = others(); if (!o.length) return ""; const both = p.list.filter(k => o.some(x => x.list.includes(k))).map(k => DATA.byKey.get(k)).filter(t => t && typed(t));
       return row({eyebrow: `You and ${esc(o.filter(x => both.some(t => x.list.includes(key(t)))).map(x => x.name).join(" and ") || o[0].name)}`, gold: true, title: "You both want to watch", items: both}); })()}
     ${row({id: "toppicks", eyebrow: c.together ? "For " + groupName() : "For you", gold: true, title: "Top picks", sub: c.liked.size ? "The best-rated titles for your taste, on any service" : "", items: best(() => true, 30), big: true})}
     ${V.type !== "m" ? row({eyebrow: "New seasons, next 2 months", title: "Coming back", sub: "Shows you've watched or listed come first", items: comingBack, note: t => airing(t).short}) : ""}
     ${row({eyebrow: c.owned.size ? "On your services and the free ones" : "Across Australia", gold: true, title: "Just added", items: justAdded,
-      note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !c.owned.size || c.owned.has(id) || DATA.svc[id]?.free).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
+      note: t => { const d = Object.entries(addedTo(t)).filter(([id]) => !mineIds || mineIds.includes(id)).map(([, d]) => d).sort().pop(); return d ? `Added ${shortDate(d)}` : null; }})}
     ${top10Rows()}
     ${because}
     ${(() => { const w = watching.find(t => !t.lite); if (!w) return "";
@@ -850,12 +850,6 @@ function vHome() {
       return row({eyebrow: "Because you're watching", title: esc(w.n), items}); })()}
     ${row({eyebrow: "Under the radar", gold: true, title: "Hidden gems", sub: "Rated highly by the people who've seen them, but few have",
       items: best(t => t.ir >= 7.5 && (t.r || 0) >= 7.3 && t.iv >= 2000 && t.iv < 25000 && fresh(t))})}
-    ${V.type !== "s" ? row({eyebrow: "Tonight", title: "Under 100 minutes", sub: "Great films you can finish before bed", items: best(t => t.t === "m" && t.rt && t.rt <= 100 && t.r >= 7)}) : ""}
-    ${V.type !== "m" ? row({eyebrow: "This weekend", title: "Binge it in a weekend", sub: "Top-rated series of ten episodes or fewer", items: best(t => t.t === "s" && t.ep && t.ep <= 10 && t.r >= 7.3)}) : ""}
-    ${row({eyebrow: "Across Australia", title: "Trending now", items: top(DATA.titles), rank: true})}
-    ${row({eyebrow: `${THIS_YEAR - 1}–${String(THIS_YEAR).slice(2)}`, title: "New releases", items: top(DATA.newReleases)})}
-    ${V.type !== "m" ? row({eyebrow: "All-time", title: "The big series", items: top(DATA.bigSeries)}) : ""}
-    ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
     ${servicesGrid()}`;
 }
 
@@ -877,9 +871,9 @@ function startHere() {
   const rated = Object.values(p.log).filter(e => e.r).length;
   const steps = [
     {done: rated >= 5, act: "quick", t: "Rate five you've already seen", s: rated ? `${rated} of 5 so far` : "Stars teach it your taste"},
-    {done: p.list.length >= 3, act: "toprow", t: "Save three to your list", s: p.list.length ? `${p.list.length} of 3 so far` : "Press and hold any poster"},
+    {done: p.list.length >= 3, act: "toprow", t: "Save three to your watchlist", s: p.list.length ? `${p.list.length} of 3 so far` : "Tap a poster, then Watchlist"},
     {done: !!(p.owned.length || p.seenSpend), href: "#spend", t: "Tick what you already pay for", s: "So it suggests what to add, not what you have"},
-    {done: !!(others().length || p.sentOn), act: "sendpicks", t: S.profiles.length > 1 ? "Decide together" : "Send your picks to your partner", s: S.profiles.length > 1 ? "Done: you're both on this device" : "They tap the link and you plan together"},
+    {done: !!(others().length || p.sentOn), act: "sendpicks", t: S.profiles.length > 1 ? "Plan together" : "Share with your partner", s: S.profiles.length > 1 ? "Done: the guide plans for you both" : "Optional: send a link and plan together"},
   ];
   const n = steps.filter(x => x.done).length;
   if (n === steps.length) return "";
@@ -946,8 +940,8 @@ function top10Rows() {
   const T = DATA.top10; if (!T?.top?.length) return "";
   const wk = new Date(T.week + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"});
   return ["s", "m"].map(kind => {
-    const items = T.top.filter(x => x.cat === kind && x.k && DATA.byKey.get(x.k)).map(x => DATA.byKey.get(x.k)).filter(okForGroup);
-    return items.length ? row({eyebrow: `Netflix Australia · week of ${wk}`, title: kind === "s" ? "Top 10 series" : "Top 10 films", items, rank: true, services: false}) : "";
+    const hits = T.top.filter(x => x.cat === kind && x.k && DATA.byKey.get(x.k) && okForGroup(DATA.byKey.get(x.k)));
+    return hits.length ? row({eyebrow: `Netflix Australia · week of ${wk}`, title: kind === "s" ? "Top 10 series" : "Top 10 films", items: hits.map(x => DATA.byKey.get(x.k)), rank: hits.map(x => x.rank), services: false}) : "";
   }).join("");
 }
 
@@ -1026,7 +1020,12 @@ function vSearch() {
 function bindSearch() {
   const q = $("#q"), qx = $("#qx");
   q.value = V.q; qx.hidden = !V.q;
-  q.oninput = () => { V.q = q.value; V.shown = 60; qx.hidden = !V.q; drawResults(); updateSearchMeta(); };
+  let qt = null;
+  q.oninput = () => {
+    V.q = q.value; V.shown = 60; qx.hidden = !V.q;
+    if (V.q && (V.mood || V.genre !== null)) { V.mood = null; V.genre = null; }
+    clearTimeout(qt); qt = setTimeout(() => { drawResults(); updateSearchMeta(); }, 120);   // don't redraw on every keystroke
+  };
   q.onkeydown = e => { if (e.key === "Enter") { rememberSearch(V.q); q.blur(); } if (e.key === "Escape" && V.q) { e.preventDefault(); qx.click(); } };
   qx.onclick = () => { V.q = ""; q.value = ""; qx.hidden = true; drawResults(); updateSearchMeta(); q.focus(); };
   $("#fopen").onclick = filtersSheet;
@@ -1045,6 +1044,7 @@ function updateSearchMeta() {
     + (V.order !== "you" ? `<button class="chip sm" type="button" data-ox aria-pressed="true">${esc(ORDERS.find(o => o[0] === V.order)[1])}${icon("x")}</button>` : "")
     + (!V.hideSeen ? `<button class="chip sm" type="button" data-hx aria-pressed="true">Including seen${icon("x")}</button>` : "");
   g.hidden = !g.innerHTML;
+  const fb = $("#fopen"); if (fb) { const n = filterCount(); fb.classList.toggle("on", !!n); fb.innerHTML = `${icon("sliders")}Filter and sort${n ? `<i>${n}</i>` : ""}`; }
   $$("[data-fx]", g).forEach(b => b.addEventListener("click", () => { V.f[b.dataset.fx] = F0[b.dataset.fx]; renderView(true); }));
   $$("[data-sx]", g).forEach(b => b.addEventListener("click", () => { V.svcs = V.svcs.filter(x => x !== b.dataset.sx); renderView(true); }));
   $("[data-ox]", g)?.addEventListener("click", () => { V.order = "you"; renderView(true); });
@@ -1077,7 +1077,7 @@ function drawResults() {
     $$("[data-rq]", box).forEach(b => b.addEventListener("click", () => { V.q = b.dataset.rq; const qi = $("#q"); qi.value = V.q; $("#qx").hidden = false; drawResults(); updateSearchMeta(); }));
     return;
   }
-  const hide = k => V.hideSeen && (p.log[k] || p.hidden.includes(k));
+  const hide = k => !ql && V.hideSeen && (p.log[k] || p.hidden.includes(k));   // a typed title always shows
   const person = V.person && PEOPLE ? PEOPLE.find(x => x.name === V.person) : null;
   if (V.person && !PEOPLE) { box.innerHTML = `<p class="none">Loading…</p>`; loadPeople(); return; }
   const pkeys = person ? new Set(person.keys) : null;
@@ -1106,7 +1106,8 @@ function drawResults() {
     hits.sort(V.order === "you" ? (a, b) => rq(a) - rq(b) || fame(b) - fame(a) : orders[V.order]);
   } else if (V.order !== "you") hits.sort(orders[V.order]);
   else {
-    const s = new Map(hits.map(t => [t, C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9]));
+    const can = t => t.s.some(id => DATA.svc[id]?.free || C.c.owned.has(id)) ? 1.2 : 0;
+    const s = new Map(hits.map(t => [t, (C.score(t) ?? (t.r || 5) * 0.7 + Math.log10(t.v + 10) * 0.9) + can(t)]));
     hits.sort((a, b) => s.get(b) - s.get(a));
   }
   const orderLabel = {you: "Best for you first", rated: `Top rated on ${V.f.src === "imdb" ? "IMDb" : "TMDB"} first`, new: "Newest first", pop: "Most popular first"}[V.order];
@@ -1118,15 +1119,35 @@ function drawResults() {
       <span class="poster">${top.p ? img(POSTER_SM + top.p, "", true) : `<span class="ph">${esc(top.n)}</span>`}</span>
       <span class="an-txt"><span class="eyebrow">${top.t === "m" ? "Film" : "Series"}${top.y ? ` · ${top.y}` : ""}</span><b>${esc(top.n)}</b>
         <span class="an-where">${icon(w.yes ? "check" : "x")}${esc(w.text)}</span>
-        ${w.yes ? `<span class="an-svcs">${w.on.map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : me().owned.includes(s.id) ? "You have it" : money(s.from) + "/mo"}</small></span>`).join("")}</span>` : ""}</span>
+        ${w.yes ? `<span class="an-svcs">${w.on.map(s => `<span class="on1" style="--c:${s.color}">${esc(s.name)}<small>${s.free ? "Free" : hasLabel(s.id) || money(s.from) + "/mo"}</small></span>`).join("")}</span>` : ""}</span>
       ${icon("chev")}</button>`; })() : "";
   const live = $("#srlive"); if (live) live.textContent = ql ? (hits.length ? `${plural(hits.length, "result")}${top ? `. ${top.n}: ${whereLine(top).text}` : ""}` : "No results") : "";
   box.innerHTML = ans + pplHtml + (hits.length ? `<section class="row"><div class="rh"><div><span class="eyebrow">${person ? `With ${esc(person.name)} · ` : ""}${V.genre !== null ? esc(DATA.genres[V.genre]) + " · " : ""}${orderLabel}</span><h2>${top ? (hits.length > 1 ? `${plural(hits.length - 1, "more result")}` : "") : plural(hits.length, "result")}</h2></div></div>
       <div class="grid">${hits.slice(top ? 1 : 0, V.shown).map(t => card(t)).join("")}</div>
       ${hits.length > V.shown ? `<div class="center"><button class="btn" type="button" id="smore">Show more · ${fmt(hits.length - V.shown)} left</button></div>` : ""}</section>`
-    : ppl.length ? "" : !ALL && ql ? `<p class="none">Searching everything…</p>` : `<p class="none">Nothing matches${V.q ? ` “${esc(V.q.trim())}”` : ""}. If the spelling's right, it isn't streaming on any of the ${DATA.services.length} services in Australia.${V.q ? ` <a href="https://www.justwatch.com/au/search?q=${encodeURIComponent(V.q.trim())}" rel="noopener">Check JustWatch</a>` : ""}</p>`);
+    : ppl.length ? "" : !ALL && ql && !allFailed ? `<p class="none">Searching everything…</p>` : !ALL && ql && allFailed ? `<p class="none">Couldn't search every title just now. Check your connection and try again.</p>` : (() => { const dm = ql ? didYouMean(ql) : null;
+      return dm ? `<p class="none">Nothing matches “${esc(V.q.trim())}”. Did you mean <button class="textlink" type="button" id="dym">${esc(dm.n)}${dm.y ? ` (${dm.y})` : ""}</button>?</p>`
+        : `<p class="none">Nothing matches${V.q ? ` “${esc(V.q.trim())}”` : ""}.${ql ? ` Check the spelling. If it's right, it isn't on any of the ${DATA.services.length} services in Australia.` : " Try fewer filters."}</p>`; })());
   $(".people", box)?.addEventListener("click", e => { const b = e.target.closest("[data-person]"); if (b) { V.person = b.dataset.person; V.q = ""; $("#q").value = ""; $("#qx").hidden = true; V.shown = 60; updateSearchMeta(); drawResults(); scrollTo(0, 0); } });
   $("#smore")?.addEventListener("click", () => { V.shown += 60; drawResults(); });
+  $("#dym")?.addEventListener("click", () => { const dm = didYouMean(ql); if (!dm) return; V.q = dm.n; $("#q").value = dm.n; $("#qx").hidden = false; drawResults(); updateSearchMeta(); });
+}
+// Nearest title by spelling (edit distance), for typos like "brekaing bad". Best-known wins a tie.
+const dymMemo = new Map();
+function didYouMean(q) {
+  if (q.length < 3) return null;
+  if (dymMemo.has(q + !!ALL)) return dymMemo.get(q + !!ALL);
+  const r = dymFind(q); dymMemo.set(q + !!ALL, r); return r;
+}
+function dymFind(q) {
+  const max = q.length <= 5 ? 1 : q.length <= 10 ? 2 : 3;
+  const dist = (a, b) => { if (Math.abs(a.length - b.length) > max) return 99; let prev = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const cur = [i]; let low = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]); } if (low > max) return 99; prev = cur; }
+    return prev[b.length]; };
+  let best = null, bd = max + 1;
+  const pool = ALL ? DATA.titles.concat(ALL.filter(x => x.t.lite).map(x => x.t)) : DATA.titles;
+  for (const t of pool) { const n = norm(t.n), d = dist(q, n); if (d < bd || d === bd && best && t.v > best.v) { best = t; bd = d; } }
+  return bd <= max ? best : null;
 }
 
 /* ============================== My shows ============================== */
@@ -1147,15 +1168,14 @@ function vShelf() {
         <div><b>${fmt(n.watched)}</b><span>Watched</span></div>
         <div><b>${fmt(n.hours)}<small>h</small></b><span>Hours</span></div>
         <div><b>${n.avg ? n.avg.toFixed(1) : "–"}<small>★</small></b><span>Avg rating</span></div>
-        <div><b>${fmt(n.watching)}</b><span>On the go</span></div>
+        <div><b>${fmt(n.watching)}</b><span>Watching</span></div>
       </div>
-      <button class="btn primary" type="button" data-act="quick">${icon("bolt")}Quick rate</button>
     </section>`;
   const stale = C.others.filter(o => o.shared && o.sharedOn && GAME.daysSince(o.sharedOn) > 14);
   const staleNote = stale.length ? `<p class="stale">${icon("clock")}<span>${esc(stale.map(o => o.name).join(" and "))}'s picks are from ${esc(stale.map(o => new Date(o.sharedOn + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"})).join(", "))}. Ask for a fresh link from their profile, "Send my picks".</span></p>` : "";
   const together = C.others.length ? staleNote + `<section class="tmatch">${C.others.map(o => { const m = GAME.tasteMatch(p, o, DATA); return `<div class="tm${m.pct === null ? " pending" : ""}">
       <span class="tm-av">${avatar(p, "sm")}${avatar(o, "sm")}</span>
-      <span class="tm-txt"><b>${m.pct !== null ? `${m.pct}% taste match` : `Taste match with ${esc(o.name)}`}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
+      <span class="tm-txt"><b>${m.pct !== null ? `You and ${esc(o.name)} agree ${m.pct}% of the time` : `How often you and ${esc(o.name)} agree`}</b><span>${m.pct !== null ? `You and ${esc(o.name)}, over ${plural(m.n, "title")} you've both rated` : `Rate ${3 - m.n} more title${3 - m.n === 1 ? "" : "s"} you've both seen`}</span></span>
       ${m.pct !== null ? `<span class="tm-ring">${ring(m.pct / 100, 56, 5, m.pct >= 80 ? "var(--good)" : "var(--gold)")}<b>${m.pct}</b></span>` : ""}</div>`; }).join("")}</section>
     ${C.others.map(o => row({eyebrow: `${esc(o.name)} wants to watch`, title: "Their list", items: o.list.map(k => DATA.byKey.get(k)).filter(t => t && !p.log[key(t)])})).join("")}` : "";
   const seg = `<div class="seg wide shelf-tabs" role="group" aria-label="Lists">${tabs.map(([id, l, c]) => `<button type="button" data-act="shelf" data-arg="${id}" aria-pressed="${V.shelf === id}">${l}<i>${c}</i></button>`).join("")}</div>`;
@@ -1164,7 +1184,7 @@ function vShelf() {
   if (V.shelf === "list") body = lists.list.length ? listByService(p, lists.list) : empty("Your watchlist is empty", "Tap My list on anything that looks good and it lands here.");
   if (V.shelf === "upcoming") body = upcoming.length ? upcomingView(upcoming) : empty("Nothing scheduled", "New episodes and seasons of shows you watch, are watching or have listed show up here with their dates.");
   if (V.shelf === "hidden") body = lists.hidden.length ? `<div class="grid">${lists.hidden.map(t => card(t)).join("")}</div>` : empty("Nothing hidden", "Titles you mark Not for me disappear from your picks and wait here.");
-  if (V.shelf === "watching") body = lists.watching.length ? `<div class="grid">${lists.watching.map(x => card(x.t)).join("")}</div>` : empty("Nothing on the go", "Mark a series as Watching to track your season and find it here.");
+  if (V.shelf === "watching") body = lists.watching.length ? `<div class="grid">${lists.watching.map(x => card(x.t)).join("")}</div>` : empty("Nothing in progress", "Mark a series as Watching to track your season and find it here.");
   if (V.shelf === "watched") {
     if (!lists.watched.length) body = empty("Nothing watched yet", "Rate shows you've already seen and start levelling up.", true);
     else {
@@ -1182,7 +1202,7 @@ function vShelf() {
       }
     }
   }
-  return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">My shows</h1></div>${head}${together}${seg}<div class="shelf-body">${body}</div>`;
+  return `<div class="pagehead"><span class="eyebrow gold">${esc(p.name)}'s</span><h1 class="ph1">My shows</h1></div>${seg}<div class="shelf-body">${body}</div>${together}${head}`;
 }
 
 /* ============================== Spend ============================== */
@@ -1641,6 +1661,7 @@ function openSheet(html, cls = "") {
 }
 sheet.addEventListener("close", () => {
   document.body.appendChild(document.getElementById("toasts"));
+  if (behindDirty) { behindDirty = false; if (app.dataset.mode === "shell") renderView(true); }
   const extra = detailStack.length; detailStack = []; detailK = null;
   if (extra) { ignorePop = true; history.go(-extra); }
   document.body.classList.remove("locked"); refreshers = [];
@@ -1666,8 +1687,8 @@ function dragToClose(el) {
     if (y0 === null) return;
     dy = e.touches[0].clientY - y0;
     if (!active && (dy < 8 || Math.abs(e.touches[0].clientX - x0) > dy)) { if (dy < 0 || Math.abs(e.touches[0].clientX - x0) > 12) y0 = null; return; }
-    active = true; el.style.transition = "none"; el.style.transform = `translateY(${Math.max(0, dy)}px)`;
-  }, {passive: true});
+    active = true; e.preventDefault(); el.style.transition = "none"; el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, {passive: false});
   el.addEventListener("touchend", () => {
     if (!active) { y0 = null; return; }
     el.style.transition = "transform .25s var(--ease)";
@@ -1693,7 +1714,7 @@ function openDetail(k, back) {
     const st = e?.s === "w" ? "watched" : e?.s === "p" ? "watching" : hid ? "hidden" : on ? "want" : "";
     const scrollTop = $(".sheet", sheet)?.scrollTop || 0;
     const friends = others().map(o => ({o, e: o.log[k], l: o.list.includes(k)})).filter(x => x.e || x.l);
-    const states = [["want", "bookmark", on ? "On my list" : "My list"], ...(t.t === "s" ? [["watching", "play", "Watching"]] : []), ["watched", "check", "Watched"], ["hidden", "x", "Not for me"]];
+    const states = [["want", "bookmark", on ? "On watchlist" : "Watchlist"], ...(t.t === "s" ? [["watching", "play", "Watching"]] : []), ["watched", "check", "Watched"], ["hidden", "x", "Not for me"]];
     openSheet(`
       <div class="art">${t.b ? backdrop(t.b) : t.p ? img(POSTER + t.p, "blur", true) : ""}
         ${ex?.tr ? `<a class="trailer" href="https://www.youtube.com/watch?v=${encodeURIComponent(ex.tr)}" target="_blank" rel="noopener"><span>${icon("play")}</span>Trailer</a>` : ""}</div>
@@ -1801,7 +1822,10 @@ function filtersSheet() {
   const draft = {...V.f}, extra = {order: V.order, svcs: [...V.svcs], hideSeen: V.hideSeen};
   const paint = () => {
     const p = me(), seen = k => p.log[k] || p.hidden.includes(k);
-    const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t) && (!extra.svcs.length || t.s.some(id => extra.svcs.includes(id))) && !(extra.hideSeen && seen(key(t)))).length;
+    const ql = norm(V.q), mood = moodFn(V.mood), person = V.person && PEOPLE ? new Set(PEOPLE.find(x => x.name === V.person)?.keys || []) : null;
+    const n = DATA.titles.filter(t => (V.type === "all" || t.t === V.type) && filterFn(draft)(t) && (!extra.svcs.length || t.s.some(id => extra.svcs.includes(id)))
+      && !(!ql && extra.hideSeen && seen(key(t))) && (!ql || norm(t.n).includes(ql)) && (ql || V.genre === null || t.g.includes(V.genre)) && (ql || !V.mood || mood(t))
+      && (!person || person.has(key(t))) && okForGroup(t)).length;
     openSheet(`<button class="x" type="button" aria-label="Close">${icon("x")}</button>
       <div class="sbody plain fsheet"><div><span class="eyebrow gold">Search</span><h2 class="sh2">Filter and sort</h2></div>
         <div class="fgroup"><span class="eyebrow">Sort by</span><div class="fopts">${ORDERS.map(([v, l]) => `<button type="button" data-ord="${v}" aria-pressed="${extra.order === v}">${l}</button>`).join("")}</div></div>
@@ -1911,8 +1935,10 @@ function compareSheet(a, b) {
 // Every title on every service plus well-known ones that aren't streaming (data/all.json), loaded the
 // first time someone searches. Titles outside the catalogue become light entries: name, year, poster, services.
 let ALL = null, allLoading = null;
+let allFailed = false;
 function loadAll() {
-  allLoading ||= fetch("data/all.json", {cache: "no-cache"}).then(r => r.json()).then(x => {
+  allFailed = false;
+  allLoading ||= fetch("data/all.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
     ALL = [];
     for (let j = 0; j < x.id.length; j++) {
       const id = x.id[j], k = (id < 0 ? "s" : "m") + Math.abs(id), m = x.m[j];
@@ -1926,7 +1952,7 @@ function loadAll() {
       ALL.push({t, n: norm(t.n)});
     }
     if (V.tab === "search") drawResults();
-  }).catch(() => { ALL = []; });
+  }).catch(() => { allLoading = null; allFailed = true; if (V.tab === "search") drawResults(); });
   return allLoading;
 }
 // The one-line answer: where it's streaming, or that it isn't.
@@ -2124,8 +2150,8 @@ function tonightSheet() {
                 <span class="tn-why">${why.join(" · ")}</span>
                 ${svc ? `<span class="on1" style="--c:${svc.color}">${esc(svc.name)}${svc.free ? " · free" : ""}</span>` : ""}</div></div>
           </div>
-          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Can't agree? Swipe together and match${icon("chev")}</button>
-          <div class="tn-btns"><button class="btn" type="button" id="tnno">${icon("x")}Not tonight</button><button class="btn" type="button" id="tnmore">More about it</button><button class="btn primary" type="button" id="tnyes">${icon("play")}Watch this</button></div>`
+          <button class="textlink tg-link" type="button" id="tntg">${icon("users")}Can't agree? Each swipe, and see what you both picked${icon("chev")}</button>
+          <div class="tn-btns"><button class="btn" type="button" id="tnno">${icon("x")}Show another</button><button class="btn" type="button" id="tnmore">More about it</button><button class="btn primary" type="button" id="tnyes">${icon("play")}Watch this</button></div>`
         : `<div class="emptystate">${icon("tv", "big")}<b>Nothing fits</b><p>Try another mood or time, or add services you pay for in Spend.</p></div>`}
       </div>`);
     $(".seg", sheet).onclick = e => { const b = e.target.closest("[data-time]"); if (b) { TONIGHT.time = b.dataset.time; reshuffle(); paint(); } };
@@ -2201,14 +2227,14 @@ function airing(t) {
   if (n < -6) return null;
   const premiere = t.nxe === 1;
   const when = n < 0 ? "out now" : n === 0 ? "today" : n === 1 ? "tomorrow" : shortDate(t.nx);
-  return {n, premiere, short: premiere ? `S${t.nxs} ${n < 0 ? "out now" : when}` : `New ep ${when}`,
+  return {n, premiere, short: premiere ? `Season ${t.nxs} ${n < 0 ? "out now" : when}` : `New episode ${when}`,
     long: premiere ? `Season ${t.nxs} ${n < 0 ? "is out now" : "starts " + (n <= 1 ? when : shortDate(t.nx))}` : `New episode ${n < 0 ? "out now" : (n <= 1 ? when : shortDate(t.nx))} (S${t.nxs} E${t.nxe})`};
 }
 // Arrivals and departures come from the weekly full-index comparison (data/changes.json).
 const addedTo = t => DATA.changes?.added?.[key(t)] || t.a || null;
 const leftFrom = t => DATA.changes?.left?.[key(t)] || null;
 const isNew = (t, ids) => { const a = addedTo(t); return !!a && Object.entries(a).some(([id, d]) => (!ids || ids.includes(id)) && GAME.daysSince(d) <= 21); };
-const recentlyLeft = (t, days = 30) => Object.entries(leftFrom(t) || {}).filter(([id, d]) => DATA.svc[id] && GAME.daysSince(d) <= days);
+const recentlyLeft = (t, days = 30) => Object.entries(leftFrom(t) || {}).filter(([id, d]) => DATA.svc[id] && !t.s.includes(id) && GAME.daysSince(d) <= days);
 
 // Send one title: the share sheet on phones, else copy the link.
 async function shareTitle(t) {
@@ -2297,12 +2323,15 @@ function profileSheet() {
     <div class="sbody plain">
       <div class="shead mid">${avatar(p, "lg")}<div><h2>${esc(p.name)}</h2><div class="meta">${plural(Object.values(p.log).filter(e => e.r).length, "rating")} · ${plural(p.list.length, "title")} on the watchlist</div>
         <div class="meta">${p.genres.length ? esc(p.genres.map(x => DATA.genres[x]).join(" · ")) : "No genres picked"}</div></div></div>
-      <div class="panel"><span class="eyebrow gold">Decide together</span>
-        <p>Send your picks and ratings to your partner. When they open the link and add you, they can switch on <b>Together</b> to plan for you both and see your taste match. Send it again whenever you've watched more.</p>
-        <div class="row-btns"><button class="btn primary" type="button" id="share">${icon("share")}Send my picks</button></div>
-        <div id="shared" aria-live="polite"></div></div>
+      <div class="panel"><span class="eyebrow gold">Share with your partner</span>
+        <p>Send your watchlist and ratings. When they open the link and add you, the guide plans for you both. Send it again whenever you've watched more.</p>
+        <div class="row-btns"><button class="btn primary" type="button" id="share">${icon("share")}Send my watchlist and ratings</button></div>
+        <div id="shared" aria-live="polite"></div>
+        <form class="paste" id="pasteform"><label for="pastelink"><b>Got a link from your partner?</b><small>On iPhone, links open in Safari, not the Home Screen app. Copy the link and paste it here instead.</small></label>
+          <div class="addrow"><input class="field" id="pastelink" placeholder="Paste the link" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" type="submit">Add</button></div>
+          <div id="pastenote" aria-live="polite"></div></form></div>
       <div class="row-btns">
-        <button class="btn" type="button" id="edit">Genres and services</button>
+        <button class="btn" type="button" id="edit">Change genres and services</button>
         <button class="btn" type="button" id="switch">Switch person</button>
       </div>
       <div class="panel import"><span class="eyebrow">Bring your history</span>
@@ -2366,6 +2395,13 @@ function profileSheet() {
     if (what === "prefs") { p.genres = []; [...p.owned].forEach(id => setOwned(p, id, false)); p.setup = false; save(); sheet.close(); route(); }
     if (what === "log") { p.log = {}; p.list = []; p.skip = []; save(); sheet.close(); refresh(); }
     if (what === "all") { S = {profiles: [], current: null, together: false}; save(); sheet.close(); route(); }
+  };
+  $("#pasteform").onsubmit = e => {
+    e.preventDefault();
+    const m = $("#pastelink").value.match(/#share=([A-Za-z0-9_-]+)/);
+    let x = null; try { x = m && dec(m[1]); } catch (err) {}
+    if (!x) { $("#pastenote").innerHTML = `<p class="small">That doesn't look like a link from this guide. Ask them to send it again.</p>`; return; }
+    pendingShare = x; sheet.close(); setTimeout(route, 50);
   };
   $("#share").onclick = async () => {
     const url = shareLink(p), note = $("#shared");
