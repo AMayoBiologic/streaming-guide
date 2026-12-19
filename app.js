@@ -1500,7 +1500,7 @@ function vSpend() {
     <div class="tips">${tips.map(t => `<div class="tip" style="--c:${t.c}"><span class="tip-ic">${icon(t.ic)}</span><p>${t.html}</p>
       <span class="tip-save"><b>${money(t.save)}</b><small>a month</small><small>${money(t.save * 12)} a year</small></span>
       ${t.act ? `<button class="btn sm" type="button" data-act="sub" data-arg="${t.act}">Change</button>` : ""}</div>`).join("")}</div></section>`
-    : subs.length ? `<section class="row"><div class="tips"><div class="tip good" style="--c:var(--good)"><span class="tip-ic">${icon("check")}</span><p><b>Nothing to trim.</b> Everything you pay for is getting watched.</p></div></div></section>` : "";
+    : subs.length ? `<section class="row"><div class="tips"><div class="tip good" style="--c:var(--good)"><span class="tip-ic">${icon("check")}</span><p>${subs.every(x => val[x.s.id]?.n || inUse(x.s.id)) ? `<b>Nothing to trim.</b> Everything you pay for is getting watched.` : `<b>Nothing to trim yet.</b> Log what you watch and this spots what isn't earning its keep.`}</p></div></div></section>` : "";
 
   // The month's pick, priced against the bill.
   const pk = C.pickR;
