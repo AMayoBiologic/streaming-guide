@@ -2,11 +2,16 @@
 
 A small static site: what's on each Australian streaming service, matched to the genres you like, so a household can pick which one to pay for this month.
 
-- `index.html`, `app.js`, `style.css`: the site (Discover, Search, My shows, Progress tabs; Quick rate deck).
-- `game.js`: XP, levels, streaks, badges, monthly challenges and value per title, all derived from each profile's watch log.
-- Original line: Profiles, lists and seen marks are stored in the visitor's browser only; "Send my picks" makes a #share= link that copies a profile to another phone.
-- `services.json`: the paid and free services, their colours and prices (edit prices here).
-- `scripts/fetch.mjs`: builds `data/catalogue.json` from TMDB. Needs `TMDB_API_KEY`.
-- `.github/workflows/refresh.yml`: runs the fetch weekly and on demand.
+- `index.html`, `app.js`, `style.css`: the site (Discover, Search, My shows, Spend and Progress tabs; Quick rate deck).
+- `game.js`: XP, levels, streaks, badges, monthly challenges, value per title and spend history, all derived from each profile's data.
+- Profiles, lists, ratings, subscriptions and prices are stored in the visitor's browser only; "Send my picks" makes a #share= link that copies a profile to another phone.
+- `services.json`: the paid and free services, their colours, monthly and yearly plan prices and free trials (edit prices here; the weekly refresh copies them into the catalogue).
+- `deals.json`: current deals, each with an end date (expired ones hide themselves). Edited by hand.
+- `scripts/fetch.mjs`: builds the data from TMDB. Needs `TMDB_API_KEY`.
+  - `data/catalogue.json`: every title, its services, ratings, runtimes, AU classification, next-episode date and when it first appeared on each service.
+  - `data/details.json`: per-title cache (series still airing are re-read weekly).
+  - `data/t/NN.json`: full overview, tagline, cast, director or creators and trailer, loaded when a title is opened (NN = TMDB id % 100).
+  - `data/seen.json`: first date each title was seen on each service; the first run is the baseline, so "Just added" fills in from the following week.
+- `.github/workflows/refresh.yml`: runs the fetch weekly (Monday 2 am Perth) and on demand.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data comes from JustWatch.
