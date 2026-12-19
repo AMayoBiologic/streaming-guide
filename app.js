@@ -2727,7 +2727,6 @@ const pkUrl = x => `${location.origin}${location.pathname}#pick=${PICK.encode(x)
 const pkPartner = () => (me() && others().find(o => !o.kids)?.name) || "";
 // The other person, as this phone should name them.
 const pkThem = () => PK.role === "a" ? (PK.x.bn || pkPartner() || "your partner") : (PK.x.an || "your partner");
-const pkCap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const pkT = pos => DATA.byKey.get(PK.x.keys[pos]);
 const pkSvc = t => { const owned = new Set(S.profiles.flatMap(p => p.owned)); return DATA.svc[t.s.find(id => owned.has(id)) || t.s.find(id => DATA.svc[id]?.free) || t.s[0]]; };
 const pkMeta = t => [t.t === "m" ? "Film" : "Series", t.y, runtime(t), (t.ir || t.r) ? `★ ${(t.ir || t.r).toFixed(1)}` : ""].filter(Boolean).join(" · ");
@@ -2785,7 +2784,7 @@ function pkOpen(state) {
 }
 
 function pkPaint() {
-  const x = PK.x, them = pkThem(), Them = pkCap(them), n = PK.deck.length;
+  const x = PK.x, them = pkThem(), Them = capFirst(them), n = PK.deck.length;
   let head = "Pick together", body = "";
   if (PK.phase === "empty") {
     body = `<div class="emptystate">${icon("tv", "big")}<b>Not enough to pick from</b><p>Try another mood or time in Tonight, or add the services you pay for in Spend.</p></div>`;
@@ -2927,7 +2926,7 @@ function pkFinish(early) {
 }
 
 function pkResult() {
-  const x = PK.x, them = pkThem(), Them = pkCap(them), b = x.b || [];
+  const x = PK.x, them = pkThem(), Them = capFirst(them), b = x.b || [];
   const score = pos => { const t = pkT(pos); if (!t) return null; const base = t.ir || t.r || 6; return me() && C?.score ? (C.score(t) ?? 0) + base * .3 : base; };
   const ok = pos => PK.deck.includes(pos);
   const hits = PICK.rank(PICK.matches(x.a, b).filter(ok), score), half = PICK.halfYes(x.a, b).filter(ok);
@@ -3154,14 +3153,13 @@ function importSheet(fromProfile) {
 // Step 2: how to get the file, for someone on an iPhone.
 function importHow(id) {
   const h = IMP.HELP[id]; IMPS = {...IMPS, src: id};
-  const when = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"});
   openSheet(`${impHead(esc(h.name), `Get your ${esc(h.name)} file`, "start")}
       <p class="imp-lead">${esc(h.what)} It takes about two minutes.</p>
       <ol class="imp-steps">${h.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
       <div class="imp-go"><button class="btn primary big" type="button" data-impchoose>${icon("upload")}Choose the file</button>${impFile()}</div>
       <div id="impmsg" role="status" aria-live="polite"></div>
       <details class="imp-src-note"><summary>Where these steps come from</summary>
-        <ul>${h.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(new URL(s.url).hostname.replace(/^www\./, ""))}</a>, checked ${when(s.checked)}: ${esc(s.says)}</li>`).join("")}</ul>
+        <ul>${h.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(new URL(s.url).hostname.replace(/^www\./, ""))}</a>, checked ${checkedOn(s.checked)}: ${esc(s.says)}</li>`).join("")}</ul>
         <p class="muted small">If a button has moved, the service has changed its site. The file is the same.</p></details>
     </div>`, "imps");
   impWire(); impFocus();
@@ -3820,7 +3818,7 @@ function rotSeasonText(x, mo) {
 function rotEntryWhy(e, mo) {
   if (e.backInfo?.length) return rotSeasonText(e.backInfo[0], mo) + (e.backInfo.length > 1 ? ` Plus ${plural(e.backInfo.length - 1, "more new season")}.` : "");
   const r = esc(reasons(e));
-  return e.kept ? `Worth keeping: ${r}.` : `${r.charAt(0).toUpperCase() + r.slice(1)}.`;
+  return e.kept ? `Worth keeping: ${r}.` : `${capFirst(r)}.`;
 }
 
 // Discover: this month's best value is a service you already pay for. Say to stay on it.
@@ -4243,7 +4241,7 @@ function sportCard(c, st, have, today) {
     return `<li style="--c:${esc(s.color || "var(--muted)")}"><span class="sw"></span><span class="sp-w"><b>${esc(w.name || s.name)}</b><small>${esc(w.note)}</small></span>
       <span class="sp-tags"><span class="sp-cov ${w.cover === "all" && w.live ? "all" : ""}">${!w.live ? "Replays" : w.cover === "all" ? `Every ${unit}` : `Some ${units}`}</span>${tag ? `<span class="sp-pr${w.free ? " free" : ""}">${esc(tag)}</span>` : ""}</span></li>`; }).join("");
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
-  const src = (c.src || []).filter(u => /^https:\/\/[^\s"<>]+$/.test(u));
+  const src = (c.src || []).filter(safeUrl);
   return `<article class="spc">
     <header><div><span class="eyebrow">${esc(c.sport)}</span><h3>${esc(c.name)}</h3></div><span class="sp-state ${st.state}">${esc(state)}</span></header>
     <p class="sp-season">${esc(c.seasonNote)}</p>
