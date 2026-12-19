@@ -55,7 +55,7 @@ async function allPages(type, params, maxPages = 500) {
   return {results: out, total: first.total_results || 0};
 }
 
-const services = JSON.parse(await fs.readFile(new URL("../services.json", import.meta.url), "utf8"));
+const services = JSON.parse(await fs.readFile(new URL("../services.json", import.meta.url), "utf8")).filter(s => !s.sport);   // sport services (Kayo, Stan Sport) have no film or TV catalogue: the app reads them from services.json itself
 const order = services.map(s => s.id);
 const all = new Map();      // key -> {n, y, p, pop, m: bitmask of services, rb}
 const add = (x, kind) => {

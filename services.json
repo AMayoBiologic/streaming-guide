@@ -387,5 +387,52 @@
     "pages": 5,
     "open": "https://watch.plex.tv/search?query={q}",
     "join": "https://www.plex.tv/sign-up/"
+  },
+  {
+    "id": "kayo",
+    "name": "Kayo Sports",
+    "color": "#2ee88a",
+    "from": 29.99,
+    "sport": true,
+    "tiers": "$29.99 standard (one screen, HD) · $45.99 premium (two screens, 4K on some events) · no lock-in",
+    "plans": [
+      {
+        "n": "Standard",
+        "p": 29.99
+      },
+      {
+        "n": "Premium",
+        "p": 45.99
+      }
+    ],
+    "trial": 0,
+    "join": "https://kayosports.com.au/",
+    "src": [
+      "https://eftm.com/2026/01/kayo-premium-jumps-to-45-99-per-month-while-kayo-standard-drops-in-price-by-1c-270507/amp",
+      "https://www.comparetv.com.au/streaming-tv-guide/kayo/price/"
+    ],
+    "checked": "2026-12-19"
+  },
+  {
+    "id": "stansport",
+    "name": "Stan Sport",
+    "color": "#3f7bff",
+    "from": 20,
+    "sport": true,
+    "addonTo": "stan",
+    "tiers": "$20 a month on top of any Stan plan (Stan starts at $9.99 with ads) · no free trial",
+    "plans": [
+      {
+        "n": "Add-on to a Stan plan",
+        "p": 20
+      }
+    ],
+    "trial": 0,
+    "join": "https://www.stan.com.au/sport",
+    "src": [
+      "https://www.comparetv.com.au/streaming-tv-guide/stan/price/",
+      "https://www.whistleout.com.au/PayTV/News/stan-sport-price-rise-2025"
+    ],
+    "checked": "2026-12-19"
   }
 ]
