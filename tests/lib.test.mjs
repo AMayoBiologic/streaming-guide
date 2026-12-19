@@ -73,3 +73,12 @@ test("Australian classifications group correctly", () => {
   assert.equal(L.certGroup("R 18+"), "adult");
   assert.equal(L.certGroup(""), null);
 });
+
+test("leftOf: whole runtime when not started, the rest when part-way", () => {
+  const film = {t: "m", rt: 120};
+  assert.equal(L.leftOf(film, null, GAME.minutes), 120);
+  const show = {t: "s", eps: [10, 10], ss: 2, ep: 20, er: 30};
+  assert.equal(L.leftOf(show, null, GAME.minutes), 600);
+  assert.equal(L.leftOf(show, {s: "p", se: 2, ep: 0}, GAME.minutes), 300);   // season 1 done
+  assert.equal(L.leftOf(show, {s: "p", se: 2, ep: 10}, GAME.minutes), 0);
+});

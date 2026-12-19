@@ -15,6 +15,14 @@ function parseCSV(text) {
   return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
 }
 
+// Minutes still to watch: all of it for a title not started, the rest for one in progress.
+// `minutes` is GAME.minutes (passed in so this stays testable on its own).
+function leftOf(t, e, minutes) {
+  const whole = minutes(t, {s: "w"});
+  if (!e || e.s !== "p") return whole;
+  return Math.max(0, whole - minutes(t, e));
+}
+
 const epsOf = t => t.eps?.length ? t.eps : t.ss && t.ep ? Array.from({length: t.ss}, () => Math.max(1, Math.round(t.ep / t.ss))) : null;
 
 function progressOf(t, e) {
@@ -59,4 +67,4 @@ const dayBefore = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate()
 
 const certGroup = c => !c ? null : /^(G|PG|E|Exempt)$/i.test(c) ? "kids" : /^M$/i.test(c) ? "m" : /^(MA|R|X)/i.test(c) ? "adult" : null;
 
-if (typeof module !== "undefined") module.exports = {parseCSV, epsOf, progressOf, upNext, bumpEpisode, nextRenewal, dayBefore, certGroup};
+if (typeof module !== "undefined") module.exports = {leftOf, parseCSV, epsOf, progressOf, upNext, bumpEpisode, nextRenewal, dayBefore, certGroup};

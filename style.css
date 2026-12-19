@@ -1134,3 +1134,32 @@ footer a{color:var(--ink2)}
 .kidsopt span{display:flex;flex-direction:column;gap:2px}
 .kidsopt small{color:var(--muted);font-size:.82rem}
 .kidtag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:var(--good);color:#05140d;font-size:.62rem;font-weight:800;letter-spacing:.04em;margin-left:6px;vertical-align:middle}
+
+/* Tab change: the new view eases in. Re-renders after a tap don't animate. */
+#view.enter > *{animation:viewin .28s var(--ease) both}
+#view.enter > *:nth-child(2){animation-delay:.03s}
+#view.enter > *:nth-child(3){animation-delay:.06s}
+@keyframes viewin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){#view.enter > *{animation:none}}
+
+/* Undo toast: the button is tappable even though the toast stack ignores taps. */
+.toast.undo{pointer-events:auto;padding:8px 8px 8px 18px;gap:14px}
+.toast.undo b{font-size:.92rem}
+.toast.undo button{border:0;border-radius:999px;padding:8px 14px;background:var(--gold);color:var(--on-c);font:700 .86rem var(--body);cursor:pointer}
+dialog #toasts{bottom:calc(30px + var(--sb))}
+
+/* Keep or cancel? A service about to renew, and what's left on it. */
+.koc{margin:0 0 22px;padding:16px 18px 14px;border-radius:22px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 20%,var(--s1)),var(--s1) 70%);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.koc-h{display:flex;gap:12px;align-items:flex-start}
+.koc-h .sw{width:10px;height:10px;border-radius:50%;background:var(--c);margin-top:6px;flex:none}
+.koc h2{margin:2px 0 0;font-size:1.25rem;line-height:1.2}
+.koc-h small{display:block;font:600 .82rem var(--body);color:var(--muted);margin-top:2px}
+.koc p{margin:8px 0 10px;color:var(--ink);line-height:1.4;font-size:.94rem}
+.koc-thumbs{display:flex;gap:6px;align-items:center;margin-bottom:12px;overflow:hidden}
+.koc-thumbs button{flex:none;width:40px;aspect-ratio:2/3;border:0;padding:0;border-radius:6px;overflow:hidden;background:var(--s3);cursor:pointer}
+.koc-thumbs img{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s}
+.koc-thumbs img.in{opacity:1}
+.koc-thumbs button span{font-size:.5rem;padding:2px;display:block}
+.koc-thumbs .more{font-size:.8rem;color:var(--muted);font-weight:700;padding-left:4px}
+.koc-btns{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px}
+.koc-btns .btn{justify-content:center;padding-inline:8px;white-space:nowrap}

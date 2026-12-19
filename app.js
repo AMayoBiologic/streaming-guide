@@ -61,7 +61,7 @@ const app = document.getElementById("app");
 const sheet = document.getElementById("detail");
 const reward = document.getElementById("reward");
 let DATA, S = load(), pendingShare = null, pendingTitle = null;
-const V = {tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
+const V = {scrolls: {}, jumpTop: false, tab: "home", q: "", type: "all", genre: null, svcs: [], hideSeen: true, shown: 60, person: null, order: "you",
   f: {src: "imdb", min: 0, era: "any", len: "any", lang: "any", cert: "any", avail: "any"}, shelf: "list", sort: "recent", expanded: null};
 
 function load() {
@@ -77,6 +77,7 @@ function migrate(p) {
   p.price ||= {};
   p.yearly ||= {};
   p.renew ||= {};
+  p.keep ||= {};                                   // service id -> the renewal date you chose to keep it through
   p.updSeen ||= [];                                // ids of updates already shown in the bell                                  // service id -> a billing date, from which the next renewal is stepped                                 // service id -> yearly amount, when paid yearly (p.price holds the monthly equivalent)
   p.subs ||= [];
   for (const id of p.owned) if (!p.subs.some(x => x.id === id && !x.b)) p.subs.push({id, a: GAME.today(), b: null});
@@ -116,8 +117,13 @@ const avatar = (p, cls = "") => `<span class="av ${cls}" style="--c:${AVATARS[p.
 const monthName = (offset = 0) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleString("en-AU", {month: "long"});
 const monthLabel = m => new Date(m + "-15").toLocaleString("en-AU", {month: "long", year: "numeric"});
 const groupName = () => S.profiles.length === 2 ? "both of you" : `all ${S.profiles.length} of you`;
-const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${cls}" src="${src}" alt="" onload="this.classList.add('in')">`;
-const backdrop = (path, cls = "") => `<img decoding="async" class="${cls}" src="${BD}w780${path}" srcset="${BD}w780${path} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt="" onload="this.classList.add('in')">`;
+// Images fade in the first time only; a re-render shows ones already seen at once, so nothing flickers.
+const SEEN_IMG = new Set();
+window.imgIn = el => { el.classList.add("in"); SEEN_IMG.add(el.getAttribute("src")); };
+const onl = src => SEEN_IMG.has(src) ? "" : ` onload="imgIn(this)"`;
+const inC = (src, cls) => (cls + (SEEN_IMG.has(src) ? " in" : "")).trim();
+const img = (src, cls = "", eager = false) => `<img ${eager ? "" : 'loading="lazy" '}decoding="async" class="${inC(src, cls)}" src="${src}" alt=""${onl(src)}>`;
+const backdrop = (path, cls = "") => { const src = `${BD}w780${path}`; return `<img decoding="async" class="${inC(src, cls)}" src="${src}" srcset="${src} 780w, ${BD}w1280${path} 1280w" sizes="(max-width:900px) 100vw, 60vw" alt=""${onl(src)}>`; };
 const runtime = t => t.t === "m" ? (t.rt ? `${Math.floor(t.rt / 60)}h ${t.rt % 60}m`.replace(/^0h /, "") : "")
   : [t.ss ? plural(t.ss, "season") : "", t.ep ? plural(t.ep, "episode") : "", t.ss ? (t.en ? "Ended" : "Ongoing") : ""].filter(Boolean).join(" · ");
 const stars = (r, cls = "") => `<span class="stars ${cls}" aria-label="${r} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= r ? "on" : ""}">${icon("star")}</i>`).join("")}</span>`;
@@ -217,8 +223,24 @@ async function init() {
   DATA.bigSeries = DATA.byVotes.filter(t => t.t === "s");
   DATA.blockbusters = DATA.byVotes.filter(t => t.t === "m");
   DATA.newReleases = DATA.titles.filter(t => t.y >= THIS_YEAR - 1);
-  addEventListener("hashchange", () => { if (app.dataset.mode === "shell") { V.tab = tabFromHash(); V.expanded = null; renderView(); scrollTo(0, 0); } });
+  // Each tab remembers how far down you were, like a phone app.
+  addEventListener("hashchange", () => {
+    if (app.dataset.mode !== "shell") return;
+    V.scrolls[V.tab] = V.expanded ? 0 : scrollY;
+    V.tab = tabFromHash(); V.expanded = null; renderView();
+    scrollTo(0, V.jumpTop ? 0 : V.scrolls[V.tab] || 0); V.jumpTop = false;
+  });
+  document.addEventListener("click", e => {
+    const a = e.target.closest("#tabs a");
+    if (a && a.getAttribute("href") === location.hash || a && !location.hash && a.getAttribute("href") === "#home") {
+      e.preventDefault();
+      if (V.expanded) { V.expanded = null; renderView(); }
+      scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    }
+  }, true);
   document.addEventListener("click", globalClick);
+  // Start fetching a title's extras as a finger lands on it, so the sheet opens complete.
+  document.addEventListener("pointerdown", e => { const o = e.target.closest("[data-open]"); const t = o && DATA.byKey.get(o.dataset.open); if (t) extra(t); }, {passive: true});
   route();
   const known = k => DATA.byKey.has(k);
   if (S.profiles.some(p => [...p.list, ...Object.keys(p.log)].some(k => !known(k)))) loadAll().then(() => { if (app.dataset.mode === "shell") renderView(true); });
@@ -461,9 +483,11 @@ function snapshot() { const s = GAME.summary(me(), DATA, {others: others()}); re
 // Rewards from one action arrive as one card (level and any badges together).
 // During Quick rate they are held in `session` and shown once when the deck closes.
 let session = null;
-function act(fn, label) {
+function act(fn, label, undo) {
   const before = snapshot();
+  const saved = undo ? JSON.stringify(me()) : null;
   fn(me());
+  if (undo) undoToast(undo, saved);
   save();
   const after = snapshot();
   const gained = after.xp - before.xp;
@@ -519,8 +543,10 @@ function shell() {
   renderView();
 }
 let C;
+const railKey = r => { const sec = r.closest("section,.sbody,.together,[id]"); return (sec?.id || sec?.querySelector("h2,h3")?.textContent || "") + "|" + [...(sec || document).querySelectorAll(".rail")].indexOf(r); };
 function renderView(keepScroll) {
   const y = scrollY;
+  const rails = keepScroll ? new Map([...document.querySelectorAll("#view .rail")].filter(r => r.scrollLeft).map(r => [railKey(r), r.scrollLeft])) : null;
   C = compute();
   const p = me(), g = C.game;
   const seenU = new Set(p.updSeen), unread = updates().filter(u => !seenU.has(u.id)).length;
@@ -545,7 +571,10 @@ function renderView(keepScroll) {
     }
     if (V.tab === "shelf") $("#upcal")?.addEventListener("click", upcomingCalendar);
   }
-  if (keepScroll) scrollTo(0, y);
+  if (keepScroll) {
+    scrollTo(0, y);
+    if (rails.size) $$("#view .rail").forEach(r => { const x = rails.get(railKey(r)); if (x) r.scrollLeft = x; });
+  } else view.classList.remove("enter"), void view.offsetWidth, view.classList.add("enter");
 }
 
 function globalClick(e) {
@@ -562,19 +591,22 @@ function globalClick(e) {
     case "why": whySheet(); break;
     case "subscribed": { const p = me(); setOwned(p, arg, true); save(); renderView(); scrollTo(0, 0); note(`${DATA.svc[arg].name} is on your bill`, "Here's what to add after it"); break; }
     case "compare": compareSheet(arg || null); break;
+    case "keep": { const [id, r] = arg.split("|"); act(p => { p.keep[id] = r; }, null, `Keeping ${DATA.svc[id].name}`); break; }
+    case "remind": remindCancel(me(), arg); break;
+    case "cancelled": act(p => setOwned(p, arg, false), null, `${DATA.svc[arg].name} is off your bill`); break;
     case "updates": updatesSheet(); break;
     case "shareyear": shareYear(); break;
     case "noinstall": S.noInstall = 1; save(); renderView(true); break;
     case "install": installEvt?.prompt(); installEvt = null; break;
     case "addsub": { const p = me(); setOwned(p, arg, true); save(); renderView(true); note(`${DATA.svc[arg].name} added`, `${money(GAME.priceOf(p, DATA, arg))} a month`); break; }
     case "quick": quickRate(); break;
-    case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") location.hash = "#home"; renderView(); scrollTo(0, 0); break;
+    case "all": V.expanded = arg; V.shown = 60; if (V.tab !== "home") { V.scrolls[V.tab] = scrollY; V.tab = "home"; history.pushState(null, "", "#home"); } renderView(); scrollTo(0, 0); break;
     case "back": { V.expanded = null; renderView(); document.getElementById("services")?.scrollIntoView(); break; }
     case "more": V.shown += 60; renderView(true); break;
     case "type": V.type = arg; V.shown = 60; renderView(true); break;
     case "shelf": V.shelf = arg; renderView(true); break;
     case "sort": V.sort = arg; renderView(true); break;
-    case "genre": V.genre = Number(arg); V.q = ""; V.shown = 60; if (location.hash !== "#search") location.hash = "#search"; else { renderView(); scrollTo(0, 0); } break;
+    case "genre": V.genre = Number(arg); V.q = ""; V.shown = 60; if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); } break;
   }
 }
 
@@ -687,6 +719,7 @@ function vHome() {
       <span class="qk-ic">${icon(x.ic)}</span><span class="qk-t"><b>${x.t}</b><small>${x.s}</small></span>${x.href ? "</a>" : "</button>"}`).join("")}</nav>`;
   return `<p class="hello">${greeting()}, ${esc(p.name)}</p>
     ${install}
+    ${keepOrCancel()}
     <section class="hero-wrap">${hero}${freeNote}</section>
     ${quick}
     <div class="filterbar">${typeSeg()}</div>
@@ -712,6 +745,38 @@ function vHome() {
     ${V.type !== "s" ? row({eyebrow: "All-time", title: "Blockbuster films", items: top(DATA.blockbusters)}) : ""}
     ${servicesGrid()}`;
 }
+
+// Keep or cancel: the paid service you have that renews soonest (within 10 days), what's left to watch
+// only there, and a plain verdict. "Keep it" hides the card until the renewal after.
+function keepOrCancel() {
+  const p = me();
+  const due = p.owned.filter(id => DATA.svc[id] && !DATA.svc[id].free).map(id => ({id, r: nextRenewal(p, id)}))
+    .filter(x => x.r && daysTo(x.r) <= 10 && p.keep[x.id] !== x.r).sort((a, b) => a.r.localeCompare(b.r))[0];
+  if (!due) return "";
+  const s = DATA.svc[due.id], keepers = new Set([...p.owned.filter(id => id !== due.id), ...DATA.services.filter(x => x.free).map(x => x.id)]);
+  const onlyHere = t => t.s.includes(due.id) && !t.s.some(id => keepers.has(id));
+  const going = Object.entries(p.log).filter(([, e]) => e.s === "p").map(([k, e]) => ({t: DATA.byKey.get(k), e})).filter(x => x.t && onlyHere(x.t) && !upNextDone(x.t, x.e));
+  const listed = p.list.map(k => DATA.byKey.get(k)).filter(t => t && onlyHere(t));
+  const mins = going.reduce((a, x) => a + leftOf(x.t, x.e, GAME.minutes), 0) + listed.reduce((a, t) => a + leftOf(t, null, GAME.minutes), 0);
+  const h = Math.max(1, Math.round(mins / 60)), n = daysTo(due.r), price = p.yearly[due.id] || GAME.priceOf(p, DATA, due.id);
+  const when = n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
+  const next = C.months?.[0]?.s;
+  const left = [going.length ? plural(going.length, "show") + " in progress" : "", listed.length ? listed.length + " on your list" : ""].filter(Boolean).join(" and ");
+  const verdict = !left ? `Nothing you're watching or listed needs it. Cancel before ${shortDate(due.r)} and save ${money(price)}${next ? `, then try <b>${esc(next.name)}</b>` : ""}.`
+    : h <= Math.max(3, n * 1.5) ? `Only there: ${left}, about ${plural(h, "hour")}. Finish ${going.length ? "what you're watching" : "them"} by ${shortDate(due.r)}, then cancel.`
+    : `Only there: ${left}, about ${plural(h, "hour")}. Worth another month.`;
+  const items = [...going.map(x => x.t), ...listed];
+  return `<section class="koc" style="--c:${s.color}">
+    <div class="koc-h"><span class="sw"></span><div><span class="eyebrow">Keep or cancel?</span><h2>${esc(s.name)} renews ${when}</h2><small>${money(price)}${p.yearly[due.id] ? " for the year" : ""} on ${shortDate(due.r)}</small></div></div>
+    <p>${verdict}</p>
+    ${items.length ? `<div class="koc-thumbs">${items.slice(0, 7).map(t => `<button type="button" data-open="${key(t)}" aria-label="${esc(t.n)}">${t.p ? img(POSTER_SM + t.p) : `<span>${esc(t.n)}</span>`}</button>`).join("")}${items.length > 7 ? `<span class="more">+${items.length - 7}</span>` : ""}</div>` : ""}
+    <div class="koc-btns">
+      <button class="btn sm" type="button" data-act="keep" data-arg="${due.id}|${due.r}">Keep it</button>
+      <button class="btn sm" type="button" data-act="remind" data-arg="${due.id}">${icon("calendar")}Remind me</button>
+      <button class="btn sm${left ? "" : " primary"}" type="button" data-act="cancelled" data-arg="${due.id}">Cancelled</button>
+    </div></section>`;
+}
+const upNextDone = (t, e) => { const pr = progressOf(t, e); return pr && pr.pct >= 1; };
 
 // Every service as one tile: what's there for you, and what it costs. Tapping opens the service.
 function servicesGrid() {
@@ -838,7 +903,7 @@ function drawResults() {
         const pickT = C.ranked.concat(DATA.byVotes).find(t => t.g.includes(i) && t.b && !used.has(t));
         if (pickT) used.add(pickT);
         const n = DATA.titles.filter(t => t.g.includes(i)).length;
-        return `<button class="gtile${C.c.liked.has(i) ? " mine" : ""}" type="button" data-act="genre" data-arg="${i}">${pickT ? `<img loading="lazy" src="${BD}w300${pickT.b}" alt="" onload="this.classList.add('in')">` : ""}
+        return `<button class="gtile${C.c.liked.has(i) ? " mine" : ""}" type="button" data-act="genre" data-arg="${i}">${pickT ? `<img loading="lazy" class="${inC(BD + "w300" + pickT.b, "")}" src="${BD}w300${pickT.b}" alt=""${onl(BD + "w300" + pickT.b)}>` : ""}
           <span class="gname">${esc(g)}</span><span class="gn">${fmt(n)}${C.c.liked.has(i) ? " · your taste" : ""}</span></button>`;
       }).join("")}</div></section>`;
     $("#rclear")?.addEventListener("click", () => { S.recent = []; save(); drawResults(); });
@@ -1394,12 +1459,15 @@ function vTrophies() {
 // the close was part of going somewhere else.
 let ignorePop = false, lastFocus = null;
 function openSheet(html, cls = "") {
+  const tb = document.getElementById("toasts");
   sheet.innerHTML = `<div class="sheet ${cls}" tabindex="-1" autofocus>${html}</div>`;
+  sheet.appendChild(tb);
   if (!sheet.open) { lastFocus = document.activeElement; sheet.showModal(); document.body.classList.add("locked"); history.pushState({sheet: 1}, ""); }
   $(".x", sheet)?.addEventListener("click", () => sheet.close());
   dragToClose($(".sheet", sheet));
 }
 sheet.addEventListener("close", () => {
+  document.body.appendChild(document.getElementById("toasts"));
   document.body.classList.remove("locked"); refreshers = [];
   if (lastFocus?.isConnected) lastFocus.focus({preventScroll: true});
   lastFocus = null;
@@ -1489,14 +1557,24 @@ function openDetail(k) {
     $(".sbody", sheet).onclick = ev => {
       const s = ev.target.closest("[data-st]"), r = ev.target.closest("[data-r]"), se = ev.target.closest("[data-se]"), pn = ev.target.closest("[data-person]"), epd = ev.target.closest("[data-epd]");
       if (pn) showPerson(pn.dataset.person);
-      else if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n);
-      else if (r) act(p2 => rate(p2, k, Number(r.dataset.r)), t.n);
+      else if (s) act(p2 => setStatus(p2, k, s.dataset.st), t.n, undoText(k, s.dataset.st));
+      else if (r) act(p2 => rate(p2, k, Number(r.dataset.r)), t.n, me().log[k]?.r === Number(r.dataset.r) ? "Rating cleared" : null);
       else if (se) act(p2 => { const e2 = p2.log[k]; e2.se = Math.max(1, Math.min(epsOf(t)?.length || t.ss || 99, (e2.se || 1) + Number(se.dataset.se))); e2.ep = 0; e2.d = GAME.today(); }, t.n);
       else if (epd) act(p2 => bumpEpisode(p2, k, t, Number(epd.dataset.epd)), t.n);
     };
   };
   refreshers = [paint];
   paint();
+}
+
+// What a status tap takes away, if anything (null when it only adds).
+function undoText(k, st) {
+  const p = me(), e = p.log[k];
+  if (st === "hidden") return p.hidden.includes(k) ? null : "Hidden from your picks";
+  if (st === "want") return p.list.includes(k) ? "Removed from your list" : null;
+  if (st === "watched") return e?.s === "w" ? `No longer marked watched${e.r ? ", rating removed" : ""}` : e?.s === "p" && e.ep ? "Marked watched" : null;
+  if (st === "watching") return e?.s === "p" ? "Progress cleared" : e?.s === "w" && e.r ? "Moved back to watching" : null;
+  return null;
 }
 
 /* ============================== Search filters ============================== */
@@ -1699,7 +1777,7 @@ function peopleMatching(ql) {
 function showPerson(name) {
   V.person = name; V.q = ""; V.genre = null; V.shown = 60;
   if (sheet.open) sheet.close();
-  if (location.hash !== "#search") location.hash = "#search"; else { renderView(); scrollTo(0, 0); }
+  if (location.hash !== "#search") V.jumpTop = true, location.hash = "#search"; else { renderView(); scrollTo(0, 0); }
 }
 
 /* ============================== Updates ============================== */
@@ -1751,7 +1829,7 @@ function updatesSheet() {
         : `<div class="emptystate">${icon("bell", "big")}<b>All quiet</b><p>New seasons of your shows, list titles landing on your services and bills about to renew show up here.</p></div>`}
       <p class="muted small">Follows the shows you've watched, are watching or have on your list. Checked weekly.</p>
     </div>`);
-  $(".upd", sheet)?.addEventListener("click", e => { if (e.target.closest("[data-go]")) { sheet.close(); location.hash = "#spend"; } });
+  $(".upd", sheet)?.addEventListener("click", e => { if (e.target.closest("[data-go]")) { sheet.close(); V.jumpTop = true; location.hash = "#spend"; } });
   p.updSeen = [...new Set([...p.updSeen, ...ups.map(u => u.id)])].slice(-400); save();
   sheet.addEventListener("close", () => renderView(true), {once: true});
 }
@@ -2109,6 +2187,20 @@ function profileSheet() {
 // One XP toast at a time: quick successive gains add up in the same pill.
 let toastEl = null, toastXp = 0, toastTimer = null;
 // Plain message pill, for things that aren't XP.
+// "Removed from your list · Undo": puts the profile back exactly as it was.
+let undoEl = null;
+function undoToast(text, saved) {
+  undoEl?.remove();
+  const el = undoEl = document.createElement("div");
+  el.className = "toast plain undo";
+  el.innerHTML = `<b>${esc(text)}</b><button type="button">Undo</button>`;
+  el.querySelector("button").onclick = () => {
+    const p = me(); for (const k of Object.keys(p)) delete p[k];
+    Object.assign(p, JSON.parse(saved)); save(); el.remove(); refresh();
+  };
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 450); }, 5000);
+}
 function note(big, small) {
   const el = document.createElement("div");
   el.className = "toast plain";
