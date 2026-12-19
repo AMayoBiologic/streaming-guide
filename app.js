@@ -768,6 +768,7 @@ function globalClick(e) {
   switch (a.dataset.act) {
     case "together": S.together = !S.together; save(); V.expanded = null; renderView(true); note(S.together ? "Planning for both of you" : "Planning just for you", ""); break;
     case "profile": profileSheet(); break;
+    case "imports": importSheet(arg === "profile"); break;
     case "sub": subSheet(arg); break;
     case "tonight": tonightSheet(); break;
     case "why": whySheet(); break;
@@ -1013,6 +1014,7 @@ function startHere() {
     <div class="start-bar"><i style="width:${n / steps.length * 100}%"></i></div>
     <ol>${steps.map(x => `<li class="${x.done ? "done" : ""}">${x.href ? `<a href="${x.href}">` : `<button type="button" data-act="${x.act}">`}
       <span class="tick">${x.done ? icon("check") : ""}</span><span><b>${x.t}</b><small>${x.s}</small></span>${x.done ? "" : icon("chev")}${x.href ? "</a>" : "</button>"}</li>`).join("")}</ol>
+    ${importNudge()}
   </section>`;
 }
 
@@ -2323,44 +2325,6 @@ function updatesSheet() {
   sheet.addEventListener("close", () => renderView(true), {once: true});
 }
 
-/* ============================== Import ============================== */
-// Bring ratings and history from IMDb (Your ratings export) or Letterboxd (ratings, diary, watched or
-// watchlist CSV from its data export). Matched by IMDb id where we have it, else by title, year and type.
-async function importHistory(file) {
-  const rows = parseCSV(await file.text());
-  if (!rows.length) return {error: "That file is empty or isn't a CSV."};
-  const h = Object.keys(rows[0]);
-  const kind = h.includes("Const") && h.includes("Your Rating") ? "imdb" : h.includes("Letterboxd URI") ? (/watchlist/i.test(file.name) ? "lbwatch" : "lb") : null;
-  if (!kind) return {error: "That isn't an IMDb ratings export or a Letterboxd export file."};
-  await loadAll();
-  const byIm = new Map(DATA.titles.filter(t => t.im).map(t => [t.im, t]));
-  const byName = new Map();
-  for (const t of DATA.byKey.values()) { const k = `${t.t}|${norm(t.n)}|${t.y || ""}`; if (!byName.has(k) || (byName.get(k).v || 0) < (t.v || 0)) byName.set(k, t); }
-  const find = (type, name, year) => { const n = norm(name || ""), y = Number(year) || 0;
-    for (const yy of [y, y - 1, y + 1]) { const t = byName.get(`${type}|${n}|${yy || ""}`); if (t) return t; }
-    return null; };
-  let added = 0, had = 0; const missing = [];
-  const entries = rows.map(r => {
-    if (kind === "imdb") {
-      const type = /series|mini/i.test(r["Title Type"] || "") ? "s" : /movie|film|video/i.test(r["Title Type"] || "") ? "m" : null;
-      if (!type) return null;
-      return {t: byIm.get(r.Const) || find(type, r.Title, r.Year), name: r.Title, r: Math.round((Number(r["Your Rating"]) || 0) / 2), d: (r["Date Rated"] || "").slice(0, 10)};
-    }
-    return {t: find("m", r.Name, r.Year), name: r.Name, r: Math.round(Number(r.Rating) || 0), d: (r["Watched Date"] || r.Date || "").slice(0, 10), want: kind === "lbwatch"};
-  }).filter(Boolean);
-  act(p => {
-    for (const x of entries) {
-      if (!x.t) { missing.push(x.name); continue; }
-      const k = key(x.t);
-      if (x.want) { if (!p.list.includes(k) && !p.log[k]) { p.list.push(k); added++; } else had++; continue; }
-      if (p.log[k]) { if (!p.log[k].r && x.r) p.log[k].r = Math.max(1, Math.min(5, x.r)); had++; continue; }
-      p.log[k] = {s: "w", r: x.r ? Math.max(1, Math.min(5, x.r)) : 0, d: /^\d{4}-\d\d-\d\d$/.test(x.d) ? x.d : GAME.today(), q: 1};
-      added++;
-    }
-  }, "Imported");
-  return {kind, added, had, missing};
-}
-
 /* ============================== Episodes ============================== */
 // Episodes per season from TMDB (t.eps), else an even split of the total. A Watching entry keeps the season
 // (e.se) and the last episode finished in it (e.ep, 0 = none yet).
@@ -2639,9 +2603,8 @@ function profileSheet() {
         <button class="btn" type="button" id="switch">Switch person</button>
       </div>
       <div class="panel import"><span class="eyebrow">Bring your history</span>
-        <p>Import ratings and watched films from <b>IMDb</b> (Your Ratings, export as CSV) or <b>Letterboxd</b> (Settings, Data, Export: ratings.csv, diary.csv, watched.csv or watchlist.csv).</p>
-        <div class="row-btns"><button class="btn" type="button" onclick="document.getElementById('imp').click()">${icon("upload")}Choose a CSV file</button><input type="file" id="imp" accept=".csv,text/csv" hidden></div>
-        <div id="impnote" aria-live="polite"></div></div>
+        <p>Watched a lot on Netflix, or rate films on Letterboxd or IMDb? Bring it in so the picks fit you from the start.</p>
+        <div class="row-btns"><button class="btn" type="button" data-act="imports" data-arg="profile">${icon("upload")}Bring in what you've watched</button></div></div>
       <div class="panel backup"><span class="eyebrow">Keep it safe</span>
         <p>Your ratings, lists and bills live on this ${/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "device"} only. ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? "Safari can clear them if you don't open the site for a week, unless it's on your Home Screen. " : ""}A backup file brings everything back, here or on a new phone.</p>
         <div class="row-btns"><button class="btn" type="button" id="bk">${icon("download")}Save a backup</button>
@@ -2659,14 +2622,6 @@ function profileSheet() {
       </div>
     </div>`);
   $("#edit").onclick = () => { sheet.close(); p.setup = false; save(); route(); };
-  $("#imp").onchange = async e => {
-    const f = e.target.files[0], out = $("#impnote"); if (!f) return;
-    out.innerHTML = `<p class="muted small">Matching ${esc(f.name)}…</p>`;
-    const r = await importHistory(f);
-    if (r.error) { out.innerHTML = `<p class="small">${esc(r.error)}</p>`; return; }
-    out.innerHTML = `<p class="small"><b>${plural(r.added, "title")} added</b>${r.had ? `, ${fmt(r.had)} already here` : ""}${r.missing.length ? `. ${plural(r.missing.length, "title")} not found${r.missing.length <= 6 ? `: ${esc(r.missing.join(", "))}` : `, such as ${esc(r.missing.slice(0, 4).join(", "))}`}` : ""}.</p>`;
-    e.target.value = "";
-  };
   $("#bk").onclick = () => {
     S.backedUp = GAME.today(); save();
     const blob = new Blob([JSON.stringify({app: "which-one", v: 1, saved: new Date().toISOString(), data: S})], {type: "application/json"});
@@ -3230,3 +3185,197 @@ function tpClick(ev, t, k) {
   if (pn) { tpPerson(pn.dataset.person, k, pn); return true; }
   return false;
 }
+
+/* ===== Imports: bring in what you've watched (Netflix, Letterboxd, IMDb) ===== */
+// One sheet, four steps: pick where from -> how to get the file -> review what was found -> added.
+// The reading and matching live in import.js (tested); nothing here changes a profile until "Add them",
+// which goes through act() so the whole import is one Undo.
+const IMPORT_ACCEPT = ".csv,.zip,text/csv,text/comma-separated-values,application/zip,application/x-zip-compressed";
+const IMPORT_SRC = {netflix: {ic: "tv", sub: "Every show and episode you've watched"}, letterboxd: {ic: "film", sub: "Films, star ratings and your watchlist"}, imdb: {ic: "star", sub: "Your ratings and watchlist"}};
+let IMPS = null;                          // the import in progress: {src, from, files, items, res, picks, off, notes}
+const impSrcOf = kind => kind === "netflix" ? "netflix" : kind.startsWith("lb-") ? "letterboxd" : "imdb";
+const impHead = (eyebrow, h, back) => `<button class="x" type="button" aria-label="Close">${icon("x")}</button>
+  ${back ? `<button class="sback" type="button" data-impback="${back}">${icon("back")}Back</button>` : ""}
+  <div class="sbody plain imp"><div><span class="eyebrow gold">${eyebrow}</span><h2 class="sh2" tabindex="-1">${h}</h2></div>`;
+const impFocus = () => requestAnimationFrame(() => $(".imp h2", sheet)?.focus({preventScroll: true}));
+const impFile = () => `<input type="file" id="impf" accept="${IMPORT_ACCEPT}" multiple hidden>`;
+
+// Step 1: where from.
+function importSheet(fromProfile) {
+  const p = me(); IMPS = {from: fromProfile ? "profile" : null};
+  openSheet(`${impHead(`For ${esc(p.name)}`, "Bring in what you've watched", fromProfile ? "profile" : "")}
+      <p class="imp-lead">Shows and films you've watched and rated somewhere else make the picks fit you from day one. You'll see the list before anything is added.</p>
+      <ul class="upd imp-src">${Object.entries(IMPORT_SRC).map(([id, x]) => `<li><button type="button" data-impsrc="${id}"><span class="ui">${icon(x.ic)}</span>
+        <span class="ut"><b>${esc(IMP.HELP[id].name)}</b><em>${x.sub}</em></span>${icon("chev")}</button></li>`).join("")}</ul>
+      <div class="imp-have"><p class="muted small">Already have the file?</p><button class="btn" type="button" data-impchoose>${icon("upload")}Choose the file</button>${impFile()}</div>
+      <p class="muted small">Your files stay on this ${/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "device"}. Nothing is sent anywhere.</p>
+    </div>`, "imps");
+  impWire(); impFocus();
+}
+// Step 2: how to get the file, for someone on an iPhone.
+function importHow(id) {
+  const h = IMP.HELP[id]; IMPS = {...IMPS, src: id};
+  const when = d => new Date(d + "T12:00").toLocaleDateString("en-AU", {day: "numeric", month: "long", year: "numeric"});
+  openSheet(`${impHead(esc(h.name), `Get your ${esc(h.name)} file`, "start")}
+      <p class="imp-lead">${esc(h.what)} It takes about two minutes.</p>
+      <ol class="imp-steps">${h.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      <div class="imp-go"><button class="btn primary big" type="button" data-impchoose>${icon("upload")}Choose the file</button>${impFile()}</div>
+      <div id="impmsg" role="status" aria-live="polite"></div>
+      <details class="imp-src-note"><summary>Where these steps come from</summary>
+        <ul>${h.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(new URL(s.url).hostname.replace(/^www\./, ""))}</a>, checked ${when(s.checked)}: ${esc(s.says)}</li>`).join("")}</ul>
+        <p class="muted small">If a button has moved, the service has changed its site. The file is the same.</p></details>
+    </div>`, "imps");
+  impWire(); impFocus();
+}
+function impWire() {
+  const f = $("#impf", sheet);
+  $$("[data-impchoose]", sheet).forEach(b => b.onclick = () => f.click());
+  if (f) f.onchange = () => { const files = [...f.files]; f.value = ""; if (files.length) importRead(files); };
+  $$("[data-impsrc]", sheet).forEach(b => b.onclick = () => importHow(b.dataset.impsrc));
+  $$("[data-impback]", sheet).forEach(b => b.onclick = () => b.dataset.impback === "profile" ? profileSheet() : b.dataset.impback === "how" && IMPS?.src ? importHow(IMPS.src) : importSheet(IMPS?.from === "profile"));
+}
+function impMsg(html) {
+  const el = $("#impmsg", sheet);
+  if (el) el.innerHTML = html;
+  else { $(".imp-have, .imp-go", sheet)?.insertAdjacentHTML("afterend", `<div id="impmsg" role="status" aria-live="polite">${html}</div>`); }
+}
+// Read the files (CSVs, or Letterboxd's zip), then match every title against the full index.
+async function importRead(files) {
+  const busy = $$("[data-impchoose]", sheet); busy.forEach(b => b.disabled = true);
+  impMsg(`<p class="imp-busy"><span class="spin" aria-hidden="true"></span>Reading ${esc(files.length === 1 ? files[0].name : plural(files.length, "file"))}…</p>`);
+  const items = [], kinds = new Set(), bad = [];
+  let skipped = 0;
+  for (const file of files) {
+    let parts;
+    try {
+      if (/\.zip$/i.test(file.name) || /zip/.test(file.type)) {
+        if (typeof DecompressionStream === "undefined") { bad.push([file.name, "nozip"]); continue; }
+        parts = IMP.zipPick(await IMP.unzip(await file.arrayBuffer()));
+        if (!parts.length) { bad.push([file.name, "unknown"]); continue; }
+      } else parts = [{name: file.name, text: await file.text()}];
+    } catch (e) { bad.push([file.name, "unknown"]); continue; }
+    for (const x of parts) {
+      const r = IMP.readFile(x.text, x.name);
+      if (r.error) { bad.push([x.name, r.error]); continue; }
+      kinds.add(r.kind); items.push(...r.items); skipped += r.skipped;
+    }
+  }
+  busy.forEach(b => b.disabled = false);
+  if (!sheet.open || !$(".sheet.imps", sheet)) return;
+  if (!items.length) {
+    const why = bad.some(b => b[1] === "nozip") ? "This browser can't open zip files. In Files, tap the zip once to open it, then choose watched.csv, ratings.csv and watchlist.csv from the folder it makes."
+      : bad.some(b => b[1] === "empty") && bad.length === 1 ? "That file is empty."
+      : "That isn't a file we know. Choose NetflixViewingHistory.csv from Netflix, the zip from Letterboxd, or the .csv from IMDb.";
+    impMsg(`<p class="imp-err">${esc(why)}</p>`); return;
+  }
+  impMsg(`<p class="imp-busy"><span class="spin" aria-hidden="true"></span>Matching ${plural(items.length, "title")} with what's streaming…</p>`);
+  await new Promise(r => setTimeout(r, 30));
+  try { await loadAll(); } catch (e) {}
+  if (!sheet.open || !$(".sheet.imps", sheet)) return;            // closed while reading: don't pop back up
+  const index = IMP.makeIndex(DATA.byKey.values());
+  const res = IMP.matchAll(index, items);
+  const srcs = [...new Set([...kinds].map(impSrcOf))];
+  IMPS = {...IMPS, src: srcs.length === 1 ? srcs[0] : IMPS?.src, srcs, items, res, picks: new Map(), off: new Set(), skipped, bad: bad.filter(b => b[1] !== "empty").map(b => b[0])};
+  importReview();
+}
+// The name a not-found or ambiguous item goes by, so one pick covers the same film in several files.
+const impId = it => `${IMP.norm(it.name)}|${it.year || ""}|${it.kind === "show" ? "s" : it.type || ""}`;
+function impState() {
+  const R = IMPS, resolved = [], ask = new Map(), missing = new Map();
+  for (const x of R.res) {
+    if (x.m?.t) resolved.push({item: x.item, t: x.m.t});
+    else if (x.m?.options) { const id = impId(x.item), pk = R.picks.get(id);
+      if (pk) resolved.push({item: x.item, t: pk}); else if (pk === null) missing.set(id, x.item); else if (!ask.has(id)) ask.set(id, x); }
+    else { const id = impId(x.item); if (!missing.has(id)) missing.set(id, x.item); }
+  }
+  const asked = new Map([...R.res.filter(x => x.m?.options).map(x => [impId(x.item), x])]);
+  const ops = IMP.plan(me(), resolved, {epsOf, key});
+  return {ops, ask, asked, missing, matched: ops.length, found: ops.length + ask.size + missing.size};
+}
+const IMP_GROUPS = [["going", "Shows you're part-way through"], ["finished", "Shows you've finished"], ["watched", "Films watched"], ["rating", "Star ratings"], ["want", "Watchlist"]];
+const impStars = r => `<span class="imp-stars" role="img" aria-label="${r} star${r > 1 ? "s" : ""}">${"★".repeat(r)}<i aria-hidden="true">${"★".repeat(5 - r)}</i></span>`;
+function impLine(op) {
+  const t = op.t, yr = t.y ? ` · ${t.y}` : "", kind = t.t === "s" ? "Show" : "Film";
+  const sub = op.kind === "going" || (op.kind === "rating" && op.show) ? `Up to S${op.show.se} E${op.show.ep}${op.show.caught ? ", up to date" : ""}`
+    : op.kind === "rating" && op.keep ? "Adds your rating" : `${kind}${yr}`;
+  return `<li><label class="imp-it"><input type="checkbox" data-k="${esc(op.k)}"${IMPS.off.has(op.k) ? "" : " checked"}><span><b>${esc(t.n)}</b><small>${sub}</small></span>${op.r ? impStars(op.r) : ""}</label></li>`;
+}
+// Step 3: what was found. Nothing changes until "Add them".
+function importReview(repaint) {
+  const R = IMPS, p = me(), st = impState();
+  const groups = IMP_GROUPS.map(([g, label]) => [g, label, st.ops.filter(o => o.kind === g)]).filter(x => x[2].length);
+  const had = st.ops.filter(o => o.kind === "had");
+  const found = st.found;
+  const from = R.srcs.map(s => IMP.HELP[s].name).join(" and ");
+  const cap = 300;
+  openSheet(`${impHead(`From ${esc(from)}`, `Found ${fmt(found)}`, R.src ? "how" : "start")}
+      <p class="imp-sum"><b>${fmt(st.matched)} matched</b>${st.missing.size ? `, ${fmt(st.missing.size)} not found` : ""}${st.ask.size ? `, ${fmt(st.ask.size)} ${st.ask.size === 1 ? "needs" : "need"} a quick pick` : ""}.
+        ${R.skipped ? `<span class="muted">${plural(R.skipped, "single episode or game", "single episodes and games")} left out.</span>` : ""}
+        <span class="muted">Adding to ${esc(p.name)}'s profile. Untick anything that isn't yours.</span></p>
+      ${R.bad.length ? `<p class="muted small">Not used: ${esc(R.bad.join(", "))}.</p>` : ""}
+      ${st.asked.size ? `<section class="panel imp-ask"><span class="eyebrow gold">Which one did you mean?</span>
+        ${[...st.asked].map(([id, x]) => { const pk = R.picks.get(id); return `<div class="imp-q" role="group" aria-label="${esc(x.item.name)}"><b>${esc(x.item.name)}${x.item.year ? ` (${x.item.year})` : ""}</b>
+          <div class="imp-opts">${x.m.options.map(t => `<button class="chip sm" type="button" data-pick="${esc(id)}" data-pk="${esc(key(t))}" aria-pressed="${pk === t}">${t.p ? `<img src="${POSTER_SM + esc(t.p)}" alt="" loading="lazy">` : ""}${esc(t.n)} · ${t.t === "s" ? "show" : "film"}${t.y ? ", " + t.y : ""}</button>`).join("")}
+          <button class="chip sm" type="button" data-pick="${esc(id)}" data-pk="" aria-pressed="${pk === null}">Neither</button></div></div>`; }).join("")}</section>` : ""}
+      ${groups.map(([g, label, ops]) => `<section class="imp-g" data-g="${g}">
+        <label class="imp-gh"><input type="checkbox" data-gall="${g}"${ops.every(o => R.off.has(o.k)) ? "" : " checked"}><span><b>${label}</b><small data-gn="${g}"></small></span></label>
+        <details><summary>See them</summary><ul>${ops.slice(0, cap).map(impLine).join("")}</ul>${ops.length > cap ? `<p class="muted small">And ${fmt(ops.length - cap)} more.</p>` : ""}</details></section>`).join("")}
+      ${had.length ? `<p class="muted small imp-had">${plural(had.length, "title")} you'd already marked or rated here ${had.length === 1 ? "stays" : "stay"} as ${had.length === 1 ? "it is" : "they are"}.</p>` : ""}
+      ${st.missing.size ? `<details class="imp-miss"><summary>${plural(st.missing.size, "title")} not found</summary>
+        <p class="muted small">Not on any service in Australia that we know of, or called something different here. You can still find them in Search.</p>
+        <ul>${[...st.missing.values()].slice(0, cap).map(it => `<li>${esc(it.name)}${it.year ? ` (${it.year})` : ""}</li>`).join("")}</ul></details>` : ""}
+      <button class="textlink" type="button" data-impback="how">Choose a different file</button>
+      <div class="imp-foot"><button class="btn primary big" type="button" id="impadd"></button></div>
+    </div>`, "imps");
+  impWire(); impCounts(st);
+  $$("[data-pick]", sheet).forEach(b => b.onclick = () => {
+    const id = b.dataset.pick, opt = st.asked.get(id)?.m.options.find(t => key(t) === b.dataset.pk) || null;
+    R.picks.set(id, R.picks.get(id) === opt && opt ? undefined : opt);
+    if (R.picks.get(id) === undefined) R.picks.delete(id);
+    importReview(true);
+  });
+  $$(".imp-g input", sheet).forEach(c => c.onchange = () => {
+    if (c.dataset.gall) { const g = c.dataset.gall;
+      $$(`.imp-g[data-g="${g}"] [data-k]`, sheet).forEach(x => { x.checked = c.checked; c.checked ? R.off.delete(x.dataset.k) : R.off.add(x.dataset.k); });
+      st.ops.filter(o => o.kind === g).forEach(o => c.checked ? R.off.delete(o.k) : R.off.add(o.k)); }
+    else c.checked ? R.off.delete(c.dataset.k) : R.off.add(c.dataset.k);
+    impCounts(st);
+  });
+  $("#impadd").onclick = () => importAdd(st);
+  if (!repaint) impFocus();
+}
+function impCounts(st) {
+  const R = IMPS, on = st.ops.filter(o => o.kind !== "had" && !R.off.has(o.k));
+  for (const [g] of IMP_GROUPS) {
+    const all = st.ops.filter(o => o.kind === g), n = all.filter(o => !R.off.has(o.k)).length, el = $(`[data-gn="${g}"]`, sheet);
+    if (el) el.textContent = n === all.length ? fmt(n) : `${fmt(n)} of ${fmt(all.length)}`;
+    const box = $(`[data-gall="${g}"]`, sheet); if (box) { box.checked = n > 0; box.indeterminate = n > 0 && n < all.length; }
+  }
+  const b = $("#impadd", sheet);
+  b.disabled = !on.length;
+  b.textContent = on.length ? `Add ${on.length === 1 ? "it" : on.length === 2 ? "both" : "all " + fmt(on.length)} to my profile` : "Nothing to add";
+}
+// Step 4: add them, in one go, with one Undo.
+function importAdd(st) {
+  const R = IMPS, ops = st.ops.filter(o => o.kind !== "had" && !R.off.has(o.k));
+  if (!ops.length) return;
+  const from = R.srcs.map(s => IMP.HELP[s].name).join(" and "), before = JSON.stringify(S.profiles), pid = S.current;
+  let n = 0;
+  act(p => { n = IMP.apply(p, ops, GAME.today()); p.imported = GAME.today(); }, "Imported", `Added ${plural(ops.length, "title")} from ${from}`);
+  const count = f => ops.filter(f).length, going = count(o => o.kind === "going" || (o.kind === "rating" && o.show)), seen = count(o => o.kind === "watched" || o.kind === "finished");
+  const parts = [seen && `${fmt(seen)} marked as watched`, going && `${plural(going, "show")} in Watching`, count(o => o.r) && plural(count(o => o.r), "rating"), count(o => o.kind === "want") && `${fmt(count(o => o.kind === "want"))} on your watchlist`].filter(Boolean);
+  openSheet(`${impHead(`From ${esc(from)}`, `Added ${fmt(n)}`)}
+      <div class="imp-done">${icon("check", "big")}
+        <p>${parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "Your history is in"}. The picks and the monthly plan now use them.</p></div>
+      <div class="row-btns imp-foot"><button class="btn primary big" type="button" id="impshelf">See them in My shows</button><button class="btn" type="button" id="impundo">${icon("undo")}Undo this import</button></div>
+      <button class="textlink" type="button" data-impback="start">Bring in another file</button>
+    </div>`, "imps");
+  impWire(); impFocus();
+  $("#impshelf").onclick = () => { V.shelf = going ? "watching" : seen || count(o => o.r) ? "watched" : "list"; sheet.close(); V.jumpTop = true; if (location.hash === "#shelf") renderView(true); else location.hash = "#shelf"; };
+  $("#impundo").onclick = () => {
+    S.profiles = JSON.parse(before); S.profiles.forEach(migrate); if (!S.profiles.some(x => x.id === S.current)) S.current = pid;
+    save(); if (undoEl) { undoEl.remove(); undoEl = null; } refresh(); note("Undone", "Nothing was added"); importSheet(R.from === "profile");
+  };
+}
+// A gentle line under Start here, until something has been brought in.
+const importNudge = () => me().imported ? "" : `<button class="textlink start-imp" type="button" data-act="imports">Used Netflix, Letterboxd or IMDb? Bring in what you've watched${icon("chev")}</button>`;
